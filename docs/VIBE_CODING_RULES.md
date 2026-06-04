@@ -88,6 +88,35 @@ main                    ← 稳定版本，随时可部署
   ↑ 从develop拉出                  ↑ PR/MR               ↑ 合并后
 ```
 
+### 2.4 双平台同步策略
+
+本项目同时托管于 **Gitee**（主仓库，校内协作入口）和 **GitHub**（Vercel 部署入口），两个仓库内容**完全镜像**，不做差异化开发。
+
+```
+🔗 远程仓库配置
+  origin  → https://gitee.com/E_D/aethel.git   (默认推送)
+  github  → https://github.com/ED-Z-51/aethel.git (镜像同步)
+```
+
+**每次提交时，必须同时推送两个平台：**
+
+```bash
+# 方案一：分别推送（推荐，可分别处理认证问题）
+git push origin master
+git push github master
+
+# 方案二：一次性推送（需先配置 remote，见下方备注）
+git push --all && git push --tags
+```
+
+> 💡 **为什么不需要担心两个平台内容不一致？**
+> 因为每次 push 都是同一份代码同时发往两个 remote，提交历史、分支、标签完全一致，不存在 "Gitee 严格、GitHub 混乱" 的情况。两个平台只是托管镜像，约束规则由项目的 `VIBE_CODING_RULES.md` 统一定义，不依赖平台侧策略。
+
+**⚠️ 首次设置 GitHub remote：**
+```bash
+git remote add github https://github.com/ED-Z-51/aethel.git
+```
+
 ---
 
 ## 3. 任务分解与提交规则
