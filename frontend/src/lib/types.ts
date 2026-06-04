@@ -65,3 +65,63 @@ export interface Message {
   timestamp: string
   agentId: string
 }
+
+// ========== 规划调整相关类型 ==========
+
+export type AdjustmentStatus = 'pending' | 'accepted' | 'rejected' | 'modified'
+
+export interface PlanAdjustment {
+  id: string
+  planId: string
+  reason: string
+  suggestedChanges: AdjustmentChange[]
+  aiReasoning: string
+  intentionTag?: string         // AI推测的意图标签
+  intentionConfirmed?: boolean  // 用户是否确认了意图
+  status: AdjustmentStatus
+  createdAt: string
+}
+
+export interface AdjustmentChange {
+  type: 'reduce_task' | 'extend_phase' | 'add_task' | 'reschedule' | 'other'
+  phaseId: string
+  taskId?: string
+  description: string
+  newValue: Record<string, any>
+}
+
+export interface IntentionSuggestion {
+  tag: string                    // 意图标签
+  question: string              // 向用户确认的问题
+  details: string               // 推测依据
+}
+
+// ========== 看板仪表盘类型 ==========
+
+export interface DashboardMetrics {
+  todayTasks: { total: number; completed: number }
+  completionRate: number
+  focusMinutes: number
+  streakDays: number
+  weeklyTrend: { date: string; rate: number }[]
+  phaseProgress: { name: string; progress: number; start: string; end: string }
+  recentAdjustments: PlanAdjustment[]
+}
+
+// ========== 冷启动引导类型 ==========
+
+export type OnboardingPath = 'socratic' | 'quick' | null
+
+export interface ColdStartInput {
+  goal: string
+  durationWeeks: number
+  dailyHours: number
+  currentLevel: string
+}
+
+export interface SocraticStep {
+  question: string
+  hint: string
+  field: keyof ColdStartInput
+  type: 'text' | 'number' | 'textarea'
+}
