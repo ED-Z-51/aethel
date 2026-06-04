@@ -4,18 +4,20 @@ import { AppLayout } from "@/components/app-layout"
 import { Send, MessageSquare, Sparkles } from "lucide-react"
 import { useState } from "react"
 
+type ChatMessage = { id: number; role: "user" | "assistant"; content: string }
+
 export default function ChatPage() {
-  const [messages, setMessages] = useState([
-    { id: 1, role: "assistant" as const, content: "你好！我是你的规划 Agent。今天有什么我可以帮助你的吗？" },
+  const [messages, setMessages] = useState<ChatMessage[]>([
+    { id: 1, role: "assistant", content: "你好！我是你的规划 Agent。今天有什么我可以帮助你的吗？" },
   ])
   const [input, setInput] = useState("")
 
   const handleSend = () => {
     if (!input.trim()) return
 
-    const newMessage = {
+    const newMessage: ChatMessage = {
       id: messages.length + 1,
-      role: "user" as const,
+      role: "user",
       content: input,
     }
 
@@ -26,7 +28,7 @@ export default function ChatPage() {
     setTimeout(() => {
       setMessages(prev => [...prev, {
         id: prev.length + 1,
-        role: "assistant" as const,
+        role: "assistant",
         content: "我理解你的需求。让我根据你的当前规划和历史数据为你提供建议...",
       }])
     }, 1000)
