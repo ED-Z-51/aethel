@@ -789,10 +789,14 @@ export default function DashboardPage() {
 
 ### 后端任务 & 前端任务
 
-实现Todo相关的CRUD接口和页面。
+实现Todo相关的CRUD接口和页面。字段需支持：priority(P0/P1/P2), stage, source(planning/manual)。
+
+**新增接口**：
+- `GET /api/timer/today` - 获取今日番茄钟记录及汇总
+- `GET /api/todos/daily-summary` - 获取每日任务完成汇总（供日历使用）
 
 **验收标准**：
-- [ ] 能添加Todo
+- [ ] 能添加Todo（含 priority/stage/source）
 - [ ] 能标记完成
 - [ ] 能显示列表
 

@@ -36,8 +36,8 @@
 
 | 文件 | 作用 | 更新规则 |
 |------|------|:--------:|
-| `docs/《以太伙伴 Aethel》软件需求规格说明书.md` | 需求定义（🏛️ 约） | 讨论后改 |
-| `docs/《以太伙伴 Aethel》软件设计文档.md` | 架构设计（🏛️ 约） | 讨论后改 |
+| `docs/《以太伙伴 Aethel》软件需求规格说明书 3745fa5e3c0480248e89deacff16bc37.md` | 需求定义（🏛️ 约） | 讨论后改 |
+| `docs/《以太伙伴 Aethel》软件设计文档 3725fa5e3c0480f4bb67d22f2a851efc.md` | 架构设计（🏛️ 约） | 讨论后改 |
 | `docs/技术栈与敏捷开发方案.md` | 技术选型（🏛️ 约） | 讨论后改 |
 | `docs/VIBE_CODING_RULES.md` | AI行为约束（🏛️ 约） | 讨论后改 |
 | `docs/人员A任务清单.md` | 人员A任务（🔄 动态） | 自动更新 |
@@ -107,17 +107,25 @@ backend/src/main/java/com/aethel/
 ```
 frontend/
 ├── app/                            # Next.js App Router
-│   ├── auth/login/page.tsx         # 人员A
-│   ├── agent/chat/page.tsx         # 人员A
-│   ├── agent/plan/page.tsx         # 人员A
-│   └── tools/                      # 人员B
-│       ├── timer/page.tsx
-│       ├── dashboard/page.tsx
-│       └── todo/page.tsx
+│   ├── page.tsx                    # 首页（仪表盘）— 人员B
+│   ├── chat/page.tsx               # AI对话 — 人员A
+│   ├── planning/page.tsx           # 智能规划（含冷启动+调整）— 人员A
+│   ├── reports/page.tsx            # 数据报告（含AI洞察）— 人员A
+│   ├── calendar/page.tsx           # 同步日历（含阶段覆盖）— 人员A
+│   ├── timer/page.tsx              # 番茄钟 — 人员B
+│   ├── todos/page.tsx              # 待办清单 — 人员B
+│   ├── agents/page.tsx             # 定制Agent — 人员B
+│   ├── tools/page.tsx              # 工具总览 — 人员B
+│   └── settings/page.tsx           # 设置 — 人员B
 ├── components/
-│   ├── layout/                     # 用户B
-│   ├── agent/                      # 人员A
-│   └── tools/                      # 人员B
+│   ├── app-layout.tsx              # 全局布局
+│   ├── sidebar.tsx                 # 侧边导航
+│   ├── top-bar.tsx                 # 顶栏
+│   ├── dashboard-metrics.tsx       # 仪表盘组件
+│   ├── planning/                   # 规划专用组件 — 人员A
+│   │   ├── onboarding-flow.tsx     #   冷启动引导
+│   │   └── adjust-confirm-card.tsx #   调整确认卡片
+│   └── theme-*.tsx                 # 主题相关
 └── lib/
     ├── api.ts                      # 共同维护
     ├── types.ts                    # 共同维护

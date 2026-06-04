@@ -1004,14 +1004,16 @@ export default function PlanPage() {
 #### 3.2 POST /api/plans/adjust - 请求调整规划
 **优先级**：P1 | **预计时间**：1.5小时 | **依赖**：current接口
 
+**注意**：响应需含 intention 字段（tag/question/details），供前端意图确认卡片使用。
+
 **验收标准**：
-- [ ] 能生成调整建议
+- [ ] 能生成调整建议（含 intention）
 - [ ] 建议格式合理
 
 ---
 
 #### 3.3 POST /api/plans/adjust/accept - 采纳调整
-**优先级**：P1 | **预计时间**：1小时 | **依赖**：adjust接口
+**优先级**：P1 | **预计时间**：0.5小时 | **依赖**：adjust接口
 
 **验收标准**：
 - [ ] 能采纳调整建议
@@ -1019,18 +1021,58 @@ export default function PlanPage() {
 
 ---
 
-### 前端任务
-
-#### 3.4 规划调整页面
-**优先级**：P1 | **预计时间**：1小时 | **依赖**：adjust接口
+#### 3.4 POST /api/plans/adjust/intention - 反馈调整意图（新增）
+**优先级**：P1 | **预计时间**：0.5小时 | **依赖**：adjust接口
 
 **验收标准**：
-- [ ] 能输入调整原因
-- [ ] 能展示调整建议
+- [ ] 能记录用户对意图推测的确认/修正
 
 ---
 
-#### 3.5 对话历史展示
+#### 3.5 POST /api/plans/adjust/reject - 忽略调整建议（新增）
+**优先级**：P1 | **预计时间**：0.5小时 | **依赖**：adjust接口
+
+**验收标准**：
+- [ ] 能正确忽略调整建议
+
+---
+
+#### 3.6 GET /api/dashboard/metrics - 仪表盘数据（新增）
+**优先级**：P1 | **预计时间**：1小时 | **依赖**：current + todo + timer
+
+**验收标准**：
+- [ ] 返回 today_tasks / completion_rate / focus_minutes / weekly_trend / phase_progress / recent_adjustments
+
+---
+
+#### 3.7 GET /api/reports/daily - 获取日报（新增）
+**优先级**：P1 | **预计时间**：1小时 | **依赖**：adjust + stats
+
+**验收标准**：
+- [ ] 返回 stats / ai_insights / adjustment_patterns / suggestions
+
+---
+
+#### 3.8 GET /api/calendar/phases - 获取日历阶段数据（新增）
+**优先级**：P1 | **预计时间**：0.5小时 | **依赖**：current
+
+**验收标准**：
+- [ ] 返回 phases / milestones / daily_tasks
+
+---
+
+### 前端任务
+
+#### 3.9 规划调整页面（含意图确认卡片）
+**优先级**：P1 | **预计时间**：1小时 | **依赖**：adjust接口
+
+**验收标准**：
+- [ ] 能输入调整原因并展示AI意图推测
+- [ ] 能确认/修正意图推测
+
+---
+
+#### 3.10 对话历史展示
 **优先级**：P1 | **预计时间**：0.5小时 | **依赖**：memory接口
 
 **验收标准**：
@@ -1040,8 +1082,9 @@ export default function PlanPage() {
 
 ### Sprint 3 小结
 
-- [ ] 记忆功能完成（如时间允许）
-- [ ] 规划调整功能完成（如时间允许）
+- [ ] 记忆功能完成
+- [ ] 规划调整+意图反馈闭环完成
+- [ ] 仪表盘/报告/日历阶段接口完成
 
 ---
 
