@@ -19,6 +19,11 @@ Content-Type: application/json
 Authorization: Bearer {token}  // 需要登录的接口
 ```
 
+### 日期格式
+- 所有日期统一使用 **ISO 8601** 格式：`YYYY-MM-DD`（如 `2026-06-04`）
+- 时间戳使用 **ISO 8601** 格式：`2026-06-04T10:00:00Z`
+- 日历模块中的 `start_date` / `end_date` 同样使用 `YYYY-MM-DD`
+
 ### 通用响应格式
 
 **成功响应**：
@@ -124,6 +129,8 @@ Content-Type: application/json
 
 **Token说明**：登录后前端存localStorage，后续接口通过 `Authorization: Bearer {token}` 携带，有效期7天。
 
+> ⚠️ **前端实现状态**：登录/注册页面尚未开发，当前为纯前端Mock阶段。联调前需完成auth页面 + api.ts token管理。
+
 ---
 
 ## 2. 规划Agent模块
@@ -215,7 +222,13 @@ Content-Type: application/json
 - `plan_id`: 规划唯一标识
 - `status`: 规划状态（active / paused / completed）
 - `phases[].tasks[].priority`: P0=当日必须完成 / P1=建议完成 / P2=有余力再做
-- `phases[].tasks[].type`: daily / weekly / milestone
+- `phases[].tasks[].type`: daily（每日重复）/ weekly（周任务）/ milestone（里程碑节点）
+- `phases[].tasks[].estimated_minutes`: 预估耗时（分钟），前端番茄钟关联任务时使用
+
+> 🔔 **前后端字段映射说明**：
+> - 后端 API 统一使用 **snake_case**（如 `plan_id`、`estimated_minutes`）
+> - 前端 TypeScript 类型使用 **camelCase**（如 `planId`、`estimatedMinutes`）
+> - 前端会在 api.ts 中做自动转换，后端无需关注
 
 ---
 
@@ -252,6 +265,8 @@ Content-Type: application/json
 
 **新增字段**：
 - `version_history`: 历史版本列表，前端"历史版本"切换使用
+
+> ⚠️ **前端实现状态**：规划看板页的 phases 在前端组件中对应名为 `stages`，联调时需注意 API 返回字段为 `phases`，前端会在 api 层做字段映射。
 
 **错误响应**：
 ```json
@@ -634,6 +649,8 @@ curl -X GET http://localhost:8080/api/dashboard/metrics \
 }
 ```
 
+> ⚠️ **前端实现状态**：记忆系统尚未在前端集成。Chat页面当前使用本地state管理消息，未调用 `/api/memory/recent` 接口。此接口准备就绪后前端再对接。
+
 ---
 
 ## 7. 接口总览（前端→后端映射）
@@ -652,27 +669,128 @@ curl -X GET http://localhost:8080/api/dashboard/metrics \
 | | `GET /api/reports/adjustment-patterns` | 调整模式分析 |
 | `/calendar` 日历 | `GET /api/calendar/phases` | 阶段覆盖数据 |
 | `/todos` 待办 | — | 走人员B的Todo接口 |
+| `/timer` 番茄钟 | `GET /api/plans/current` | 加载规划任务列表用于关联 |
+| | `POST /api/timer/sessions` | 记录番茄钟会话（人员B接口） |
+| `/agents` 定制Agent | `GET /api/agents` | 获取Agent列表（见第9节） |
+| | `POST /api/agents` | 创建Agent |
+| | `PATCH /api/agents/:id/link` | 设置关联状态 |
+| `/settings` 设置 | — | 纯前端配置，无后端接口 |
 
 ---
 
 ## 8. 联调注意事项
 
 1. **跨域问题**：后端需配置CORS
-2. **Token管理**：前端统一通过api.ts携带token
-3. **401处理**：全局拦截，跳转登录页
-4. **慢接口处理**：大模型相关接口可能较慢，前端需展示加载状态
+2. **Token管理**：前端计划统一通过 `src/lib/api.ts` 携带 token（**当前尚未实现**，前端为纯 Mock 状态）
+3. **401处理**：全局拦截，跳转登录页（**登录/注册页面当前前端未实现**，需排期）
+4. **慢接口处理**：大模型相关接口可能较慢，前端需展示加载状态（OnboardingFlow 已预留 `isGenerating` 状态）
 5. **请求重试**：大模型接口失败时可考虑重试1次
+
+### 8.1 前端当前状态
+
+| 模块 | 实现状态 | 说明 |
+|------|---------|------|
+| 页面UI | ✅ 全部完成 | 10个页面均有完整UI |
+| Mock数据 | ✅ 全部Mock | 所有数据为硬编码 |
+| API调用 | ❌ 未开始 | `src/lib/api.ts` 待创建 |
+| Auth登录 | ❌ 未开始 | 前端无登录/注册页面 |
+| Token管理 | ❌ 未开始 | 无token存储/刷新逻辑 |
+
+> 联调前前端需完成：api.ts 构建、auth页面开发、token管理。
 
 ---
 
-## 9. 与人员B的接口协作
+## 9. 定制 Agent 模块（新增）
 
-### 9.1 数据共享
+### 9.1 GET /api/agents - 获取Agent列表
+
+**描述**：获取用户创建的所有自定义Agent。前端 `/agents` 页面打开时调用。
+
+**成功响应**：
+```json
+{
+  "code": 200,
+  "message": "success",
+  "data": {
+    "agents": [
+      {
+        "agent_id": "6d0e8400-e29b-41d4-a716-446655440009",
+        "name": "英语阅读教练",
+        "role": "知识教练型",
+        "type": "planning",
+        "linked_to_main_goal": true,
+        "status": "active",
+        "created_at": "2026-06-03T10:00:00Z"
+      }
+    ]
+  }
+}
+```
+
+### 9.2 POST /api/agents - 创建Agent
+
+**描述**：用户基于模板创建新的自定义Agent。
+
+**请求体**：
+```json
+{
+  "name": "string",        // 必填，Agent名称
+  "role": "string",        // 必填，角色类型（知识教练型/心理陪伴型/效率监督型）
+  "linked_to_main_goal": true   // 是否关联主规划
+}
+```
+
+**成功响应**：
+```json
+{
+  "code": 200,
+  "message": "创建成功",
+  "data": {
+    "agent_id": "6d0e8400-e29b-41d4-a716-446655440009",
+    "name": "英语阅读教练",
+    "role": "知识教练型",
+    "linked_to_main_goal": true,
+    "status": "active",
+    "created_at": "2026-06-03T10:00:00Z"
+  }
+}
+```
+
+### 9.3 PATCH /api/agents/:agent_id/link - 设置关联状态
+
+**描述**：切换Agent与主规划的关联状态。
+
+**请求体**：
+```json
+{
+  "linked_to_main_goal": false
+}
+```
+
+**成功响应**：
+```json
+{
+  "code": 200,
+  "message": "关联状态已更新",
+  "data": {
+    "agent_id": "6d0e8400-...",
+    "linked_to_main_goal": false
+  }
+}
+```
+
+---
+
+## 10. 与人员B的接口协作
+
+### 10.1 数据共享
 - `users`表：人员A维护
 - `plans`表：人员A维护
+- `agents`表：人员A维护
 - 仪表盘中的 `focus_minutes` 和 `today_tasks` 需从人员B的模块汇总
 
-### 9.2 联调排期
+### 10.2 联调排期
 - Day 2下午：对话 + 规划生成联调
 - Day 3下午：规划调整 + 仪表盘联调
 - Day 4下午：完整流程 + 报告联调
+- Day 5上午：定制Agent + 番茄钟关联联调
