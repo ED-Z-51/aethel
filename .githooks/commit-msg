@@ -1,0 +1,44 @@
+#!/bin/sh
+# Aethel Project - Commit Message Validation Hook
+# 安装: git config core.hooksPath .githooks
+
+COMMIT_MSG_FILE="$1"
+COMMIT_MSG=$(cat "$COMMIT_MSG_FILE")
+
+# 允许 Merge commit (自动生成的)
+if echo "$COMMIT_MSG" | grep -E "^Merge" > /dev/null 2>&1; then
+    exit 0
+fi
+
+# 提交信息格式校验
+# 合法格式: <type>(<scope>): <subject>
+VALID_TYPES="feat|fix|docs|style|refactor|test|chore|sync"
+
+if ! echo "$COMMIT_MSG" | grep -E "^(revert: )?($VALID_TYPES)(\(.+\))?: .{1,100}$" > /dev/null 2>&1; then
+    echo ""
+    echo "❌ [Aethel Hook] Commit message 格式不正确!"
+    echo ""
+    echo "   正确格式: <type>(<scope>): <subject>"
+    echo "   示例:"
+    echo "     feat(auth): 实现用户注册接口"
+    echo "     fix(chat): 修复对话历史不显示的问题"
+    echo "     docs(api): 更新register接口文档"
+    echo "     test(auth): 添加注册接口单元测试"
+    echo ""
+    echo "   Type 类型: feat | fix | docs | style | refactor | test | chore | sync"
+    echo ""
+    echo "   你的提交: $COMMIT_MSG"
+    echo ""
+    exit 1
+fi
+
+# 检查提交信息长度
+COMMIT_LEN=${#COMMIT_MSG}
+if [ "$COMMIT_LEN" -gt 200 ]; then
+    echo ""
+    echo "⚠️  [Aethel Hook] 提交信息过长 (${COMMIT_LEN}字符 > 200)"
+    echo "   考虑缩短或使用多行提交 (第一行<100字符, 空行后写详情)"
+    echo ""
+fi
+
+exit 0

@@ -1,0 +1,51 @@
+#!/bin/sh
+# Aethel Project - Pre-commit Validation Hook
+# 安装: git config core.hooksPath .githooks
+# 功能: 在提交前进行基本检查
+
+echo ""
+echo "🔍 [Aethel Hook] 正在执行提交前检查..."
+echo ""
+
+# 检查是否有调试输出被提交
+if git diff --cached | grep -E "(console\.log|System\.out\.println|print\(|print_r\(|var_dump\()" | grep -v "//.*console\.\|//.*System\.out" > /dev/null 2>&1; then
+    echo "⚠️  [Aethel Hook] 检测到可能的调试输出语句:"
+    git diff --cached | grep -n -E "(console\.log|System\.out\.println|print\(|print_r\(|var_dump\()" | head -10
+    echo ""
+    echo "   请确认这些是否应该被提交。如需跳过本检查: git commit --no-verify"
+    echo ""
+fi
+
+# 检查是否有 TODO/FIXME/HACK 标记（仅警告）
+if git diff --cached | grep -E "(TODO|FIXME|HACK|XXX):" > /dev/null 2>&1; then
+    echo "⚠️  [Aethel Hook] 检测到 TODO/FIXME/HACK 标记:"
+    git diff --cached | grep -n -E "(TODO|FIXME|HACK|XXX):" | head -10
+    echo "   请确保这些已在文档中记录。"
+    echo ""
+fi
+
+# 检查是否提交了不该提交的文件类型
+FORBIDDEN_PATTERNS="\.env$ \.env\.local$ \.class$ \.jar$ node_modules target/ \.next/"
+for pattern in $FORBIDDEN_PATTERNS; do
+    if git diff --cached --name-only | grep -E "$pattern" > /dev/null 2>&1; then
+        echo "❌ [Aethel Hook] 检测到不应该提交的文件类型: $pattern"
+        git diff --cached --name-only | grep -E "$pattern"
+        echo ""
+        echo "   请将这些文件添加到 .gitignore 或取消暂存"
+        echo ""
+        exit 1
+    fi
+done
+
+# 检查是否有大文件 (>1MB)
+git diff --cached --name-only -z | xargs -0 ls -l 2>/dev/null | while read -r line; do
+    size=$(echo "$line" | awk '{print $5}')
+    file=$(echo "$line" | awk '{print $9}')
+    if [ "$size" -gt 1048576 ] 2>/dev/null; then
+        echo "⚠️  [Aethel Hook] 大文件警告: $file (${size} bytes)"
+    fi
+done
+
+echo "✅ [Aethel Hook] 基本检查通过"
+echo ""
+exit 0

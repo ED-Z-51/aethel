@@ -69,6 +69,9 @@ frontend/.env*
 *.swo
 *~
 
+# Claude Code (local tool data)
+.claude/
+
 # OS
 .DS_Store
 .DS_Store?
