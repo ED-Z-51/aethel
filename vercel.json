@@ -1,8 +1,0 @@
-{
-  "rootDirectory": "frontend",
-  "git": {
-    "deploymentEnabled": {
-      "master": true
-    }
-  }
-}
