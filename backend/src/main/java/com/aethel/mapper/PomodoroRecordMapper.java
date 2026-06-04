@@ -6,6 +6,7 @@ import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -60,4 +61,83 @@ public interface PomodoroRecordMapper extends BaseMapper<PomodoroRecord> {
      */
     @Select("SELECT COALESCE(SUM(duration_seconds), 0) FROM pomodoro_records WHERE user_id = #{userId} AND status = 'completed' AND completed_at >= CURRENT_DATE")
     long sumTodayDuration(String userId);
+
+    /**
+     * 按日期分组统计每日番茄钟数和完成率。
+     *
+     * @param userId    用户 ID
+     * @param startDate 开始日期
+     * @param endDate   结束日期
+     * @return 统计结果列表（每组包含 date, count, total_seconds）
+     */
+    @Select("SELECT DATE(completed_at) as date, COUNT(*) as count, COALESCE(SUM(duration_seconds), 0) as total_seconds " +
+            "FROM pomodoro_records WHERE user_id = #{userId} AND status = 'completed' " +
+            "AND completed_at >= #{startDate} AND completed_at < #{endDate} " +
+            "GROUP BY DATE(completed_at) ORDER BY DATE(completed_at)")
+    List<DailyStats> getDailyStats(@Param("userId") String userId,
+                                    @Param("startDate") LocalDateTime startDate,
+                                    @Param("endDate") LocalDateTime endDate);
+
+    /**
+     * 统计用户所有完成记录中连续打卡的最大天数。
+     *
+     * @param userId 用户 ID
+     * @return 最大连续天数
+     */
+    @Select("SELECT COALESCE(MAX(streak), 0) FROM (" +
+            "  SELECT COUNT(*) as streak FROM (" +
+            "    SELECT DATE(completed_at) as d, " +
+            "           DATE(completed_at) - ROW_NUMBER() OVER (ORDER BY DATE(completed_at)) as grp " +
+            "    FROM pomodoro_records WHERE user_id = #{userId} AND status = 'completed' " +
+            "    GROUP BY DATE(completed_at)" +
+            "  ) sub GROUP BY grp" +
+            ") streak_sub")
+    long getLongestStreak(String userId);
+
+    /**
+     * 统计各标签的番茄钟分布。
+     *
+     * @param userId    用户 ID
+     * @param startDate 开始日期
+     * @param endDate   结束日期
+     * @return 标签统计列表
+     */
+    @Select("SELECT tag, COUNT(*) as count FROM pomodoro_records " +
+            "WHERE user_id = #{userId} AND status = 'completed' AND tag IS NOT NULL " +
+            "AND completed_at >= #{startDate} AND completed_at < #{endDate} " +
+            "GROUP BY tag ORDER BY count DESC")
+    List<TagStat> getTagDistribution(@Param("userId") String userId,
+                                      @Param("startDate") LocalDateTime startDate,
+                                      @Param("endDate") LocalDateTime endDate);
+
+    // ========== 统计查询结果内嵌类 ==========
+
+    /**
+     * 每日统计：日期、完成数、总时长
+     */
+    public static class DailyStats {
+        public LocalDate date;
+        public long count;
+        public long totalSeconds;
+
+        public LocalDate getDate() { return date; }
+        public void setDate(LocalDate date) { this.date = date; }
+        public long getCount() { return count; }
+        public void setCount(long count) { this.count = count; }
+        public long getTotalSeconds() { return totalSeconds; }
+        public void setTotalSeconds(long totalSeconds) { this.totalSeconds = totalSeconds; }
+    }
+
+    /**
+     * 标签统计：标签名、出现次数
+     */
+    public static class TagStat {
+        public String tag;
+        public long count;
+
+        public String getTag() { return tag; }
+        public void setTag(String tag) { this.tag = tag; }
+        public long getCount() { return count; }
+        public void setCount(long count) { this.count = count; }
+    }
 }

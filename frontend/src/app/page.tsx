@@ -4,32 +4,62 @@ import { AppLayout } from "@/components/app-layout"
 import { DashboardMetricsPanel } from "@/components/dashboard-metrics"
 import { Sparkles, MessageSquare, Kanban, Clock, CheckSquare, Calendar, Users, BarChart3 } from "lucide-react"
 import Link from "next/link"
+import { useEffect, useState } from "react"
+import { statsApi, timerApi, type StatsData } from "@/lib/api"
+import { useAuthStore } from "@/lib/store"
 import type { DashboardMetrics } from "@/lib/types"
 
 export default function HomePage() {
-  const metrics: DashboardMetrics = {
-    todayTasks: { total: 12, completed: 10 },
-    completionRate: 0.85,
-    focusMinutes: 156,
-    streakDays: 7,
-    weeklyTrend: [
-      { date: "05-29", rate: 0.6 }, { date: "05-30", rate: 0.75 },
-      { date: "05-31", rate: 0.8 }, { date: "06-01", rate: 0.7 },
-      { date: "06-02", rate: 0.85 }, { date: "06-03", rate: 0.9 },
-      { date: "06-04", rate: 0.83 },
-    ],
-    phaseProgress: { name: "第一阶段：基础巩固", progress: 0.5, start: "2026.06.03", end: "2026.07.15" },
-    recentAdjustments: [
-      {
-        id: "adj-1", planId: "plan-1",
-        reason: "最近学校有考试，每天只能投入2小时",
-        suggestedChanges: [],
-        aiReasoning: "",
-        intentionTag: "时间压力",
-        status: "accepted",
-        createdAt: "2026-06-04",
+  const { isLoggedIn, restoreSession } = useAuthStore()
+  const [metrics, setMetrics] = useState<DashboardMetrics | null>(null)
+
+  useEffect(() => {
+    restoreSession()
+  }, [restoreSession])
+
+  useEffect(() => {
+    if (!isLoggedIn) return
+    loadData()
+  }, [isLoggedIn])
+
+  const loadData = async () => {
+    // 加载番茄钟统计数据
+    const statsRes = await statsApi.getSummary("week")
+    const timerRes = await timerApi.getToday()
+
+    const stats: StatsData | null = statsRes.data
+    const today = timerRes.data
+
+    // 构建 DashboardMetrics（规划相关字段仍用 mock，等待人员A完成）
+    setMetrics({
+      todayTasks: {
+        total: today?.summary.completed_count ?? 0,
+        completed: today?.summary.completed_count ?? 0,
       },
-    ],
+      completionRate: stats?.daily_completion_rates?.length
+        ? stats.daily_completion_rates[stats.daily_completion_rates.length - 1]
+        : 0,
+      focusMinutes: today?.summary.total_minutes ?? 0,
+      streakDays: stats?.longest_streak ?? 0,
+      weeklyTrend: buildWeeklyTrend(stats),
+      phaseProgress: {
+        name: "暂无活跃规划",
+        progress: 0,
+        start: "-",
+        end: "-",
+      },
+      recentAdjustments: [],
+    })
+  }
+
+  const buildWeeklyTrend = (stats: StatsData | null): { date: string; rate: number }[] => {
+    if (!stats?.daily_pomodoros) return []
+
+    const days = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
+    return stats.daily_pomodoros.map((count, i) => ({
+      date: days[i] || `Day${i}`,
+      rate: Math.min(count / 10, 1), // 归一化到 0-1 之间
+    }))
   }
 
   const features = [
@@ -56,7 +86,16 @@ export default function HomePage() {
 
         {/* Dashboard Metrics */}
         <div className="max-w-5xl mx-auto mb-10">
-          <DashboardMetricsPanel metrics={metrics} />
+          {metrics ? (
+            <DashboardMetricsPanel metrics={metrics} />
+          ) : (
+            <div className="p-8 text-center text-muted-foreground">
+              <BarChart3 className="h-8 w-8 mx-auto mb-2 opacity-50" />
+              <p className="text-sm">
+                {isLoggedIn ? "加载中..." : "请先登录以查看数据"}
+              </p>
+            </div>
+          )}
         </div>
 
         {/* Features Grid */}
