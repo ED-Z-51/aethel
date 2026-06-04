@@ -1,7 +1,7 @@
 # 人员A接口文档 - 规划Agent模块
 
 **负责人**：人员A
-**负责模块**：用户认证、规划Agent、记忆系统
+**负责模块**：用户认证、规划Agent、记忆系统、仪表盘、报告、日历阶段
 
 ---
 
@@ -70,17 +70,6 @@ Content-Type: application/json
 }
 ```
 
-**请求示例**：
-```bash
-curl -X POST http://localhost:8080/api/auth/register \
-  -H "Content-Type: application/json" \
-  -d '{
-    "username": "student001",
-    "password": "password123",
-    "email": "student@example.com"
-  }'
-```
-
 **成功响应**：
 ```json
 {
@@ -93,21 +82,10 @@ curl -X POST http://localhost:8080/api/auth/register \
 }
 ```
 
-**错误响应示例**：
+**错误响应**：
 ```json
-// 用户名已存在
-{
-  "code": 400,
-  "message": "用户名已存在",
-  "data": null
-}
-
-// 参数错误
-{
-  "code": 400,
-  "message": "用户名长度必须在3-20字符之间",
-  "data": null
-}
+{ "code": 400, "message": "用户名已存在", "data": null }
+{ "code": 400, "message": "用户名长度必须在3-20字符之间", "data": null }
 ```
 
 ---
@@ -122,16 +100,6 @@ curl -X POST http://localhost:8080/api/auth/register \
   "username": "string",  // 必填
   "password": "string"   // 必填
 }
-```
-
-**请求示例**：
-```bash
-curl -X POST http://localhost:8080/api/auth/login \
-  -H "Content-Type: application/json" \
-  -d '{
-    "username": "student001",
-    "password": "password123"
-  }'
 ```
 
 **成功响应**：
@@ -151,18 +119,10 @@ curl -X POST http://localhost:8080/api/auth/login \
 
 **错误响应**：
 ```json
-// 用户名或密码错误
-{
-  "code": 401,
-  "message": "用户名或密码错误",
-  "data": null
-}
+{ "code": 401, "message": "用户名或密码错误", "data": null }
 ```
 
-**Token使用说明**：
-- 登录成功后，前端将token存储在localStorage
-- 后续需要认证的接口在请求头中携带：`Authorization: Bearer {token}`
-- Token有效期：7天（可配置）
+**Token说明**：登录后前端存localStorage，后续接口通过 `Authorization: Bearer {token}` 携带，有效期7天。
 
 ---
 
@@ -172,27 +132,11 @@ curl -X POST http://localhost:8080/api/auth/login \
 
 **描述**：与AI规划助手进行对话
 
-**请求头**：
-```
-Content-Type: application/json
-Authorization: Bearer {token}
-```
-
 **请求体**：
 ```json
 {
   "message": "string"  // 用户消息
 }
-```
-
-**请求示例**：
-```bash
-curl -X POST http://localhost:8080/api/agent/chat \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." \
-  -d '{
-    "message": "我考研英语，目标80分，每天最多3小时"
-  }'
 ```
 
 **成功响应**：
@@ -201,27 +145,10 @@ curl -X POST http://localhost:8080/api/agent/chat \
   "code": 200,
   "message": "success",
   "data": {
-    "reply": "好的，我了解了。你的目标是考研英语达到80分，每天可投入3小时。建议按以下阶段规划...",
+    "reply": "好的，我了解了。你的目标是考研英语达到80分...",
     "is_suggestion": false,
     "suggestion_id": null
   }
-}
-```
-
-**错误响应**：
-```json
-// 未登录
-{
-  "code": 401,
-  "message": "未登录",
-  "data": null
-}
-
-// 大模型调用失败
-{
-  "code": 500,
-  "message": "AI服务暂时不可用",
-  "data": null
 }
 ```
 
@@ -230,17 +157,17 @@ curl -X POST http://localhost:8080/api/agent/chat \
 - `is_suggestion`: 是否为调整建议
 - `suggestion_id`: 建议ID（如有）
 
+**错误响应**：
+```json
+{ "code": 401, "message": "未登录", "data": null }
+{ "code": 500, "message": "AI服务暂时不可用", "data": null }
+```
+
 ---
 
 ### 2.2 POST /api/agent/generate-plan - 生成规划
 
-**描述**：根据用户输入生成长期规划
-
-**请求头**：
-```
-Content-Type: application/json
-Authorization: Bearer {token}
-```
+**描述**：根据用户输入生成长期规划。前端冷启动引导（苏格拉底提问 / 一句话快速输入）最终都调用此接口。
 
 **请求体**：
 ```json
@@ -250,19 +177,6 @@ Authorization: Bearer {token}
   "daily_hours": 3,           // 必填，每天可用时间（小时）
   "current_level": "string"   // 选填，当前水平描述
 }
-```
-
-**请求示例**：
-```bash
-curl -X POST http://localhost:8080/api/agent/generate-plan \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." \
-  -d '{
-    "goal": "考研英语，目标80分",
-    "duration_weeks": 12,
-    "daily_hours": 3,
-    "current_level": "英语四级500分"
-  }'
 ```
 
 **成功响应**：
@@ -286,37 +200,10 @@ curl -X POST http://localhost:8080/api/agent/generate-plan \
             "task_id": "680e8400-e29b-41d4-a716-446655440003",
             "title": "每日背诵50个核心词汇",
             "type": "daily",
+            "priority": "P0",
             "estimated_minutes": 30
-          },
-          {
-            "task_id": "690e8400-e29b-41d4-a716-446655440004",
-            "title": "每周完成2套真题阅读",
-            "type": "weekly",
-            "estimated_minutes": 120
-          },
-          {
-            "task_id": "6a0e8400-e29b-41d4-a716-446655440005",
-            "title": "完成语法专项训练",
-            "type": "milestone",
-            "estimated_minutes": 300
           }
         ]
-      },
-      {
-        "phase_id": "670e8400-e29b-41d4-a716-446655440006",
-        "name": "第二阶段：能力提升（第5-8周）",
-        "week_start": 5,
-        "week_end": 8,
-        "description": "强化阅读和写作能力，熟悉题型",
-        "tasks": [...]
-      },
-      {
-        "phase_id": "670e8400-e29b-41d4-a716-446655440007",
-        "name": "第三阶段：冲刺模拟（第9-12周）",
-        "week_start": 9,
-        "week_end": 12,
-        "description": "全真模拟，查漏补缺",
-        "tasks": [...]
       }
     ],
     "created_at": "2026-06-03T10:00:00Z"
@@ -326,34 +213,15 @@ curl -X POST http://localhost:8080/api/agent/generate-plan \
 
 **字段说明**：
 - `plan_id`: 规划唯一标识
-- `status`: 规划状态（active=进行中，paused=暂停，completed=完成）
-- `phases`: 阶段列表
-  - `phase_id`: 阶段ID
-  - `name`: 阶段名称
-  - `week_start/week_end`: 起止周数
-  - `description`: 阶段描述
-  - `tasks`: 任务列表
-    - `type`: 任务类型（daily=每日，weekly=每周，milestone=里程碑）
-    - `estimated_minutes`: 预计用时（分钟）
+- `status`: 规划状态（active / paused / completed）
+- `phases[].tasks[].priority`: P0=当日必须完成 / P1=建议完成 / P2=有余力再做
+- `phases[].tasks[].type`: daily / weekly / milestone
 
 ---
 
 ### 2.3 GET /api/plans/current - 获取当前规划
 
-**描述**：获取用户的当前活跃规划
-
-**请求头**：
-```
-Authorization: Bearer {token}
-```
-
-**查询参数**：无
-
-**请求示例**：
-```bash
-curl -X GET http://localhost:8080/api/plans/current \
-  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
-```
+**描述**：获取用户的当前活跃规划。前端规划看板页打开时调用。
 
 **成功响应**：
 ```json
@@ -364,7 +232,7 @@ curl -X GET http://localhost:8080/api/plans/current \
     "plan_id": "660e8400-e29b-41d4-a716-446655440001",
     "goal": "考研英语，目标80分",
     "status": "active",
-    "phases": [...],  // 同generate-plan响应
+    "phases": [...],
     "current_phase": {
       "phase_id": "670e8400-e29b-41d4-a716-446655440002",
       "name": "第一阶段：基础夯实（第1-4周）",
@@ -372,37 +240,29 @@ curl -X GET http://localhost:8080/api/plans/current \
       "week_start": 1,
       "week_end": 4
     },
+    "version_history": [
+      { "version": "v1.0", "updated_at": "2026-06-03T10:00:00Z", "description": "初始版本" },
+      { "version": "v1.1", "updated_at": "2026-06-04T14:00:00Z", "description": "已调整（缩减词汇量）" }
+    ],
     "created_at": "2026-06-03T10:00:00Z",
-    "updated_at": "2026-06-03T10:00:00Z"
+    "updated_at": "2026-06-04T14:00:00Z"
   }
 }
 ```
 
-**字段说明**：
-- `current_phase`: 当前所在阶段
-  - `progress`: 当前进度（0-1）
+**新增字段**：
+- `version_history`: 历史版本列表，前端"历史版本"切换使用
 
 **错误响应**：
 ```json
-// 无规划
-{
-  "code": 404,
-  "message": "暂无规划",
-  "data": null
-}
+{ "code": 404, "message": "暂无规划", "data": null }
 ```
 
 ---
 
 ### 2.4 POST /api/plans/adjust - 请求调整规划
 
-**描述**：用户请求调整当前规划，AI生成调整建议
-
-**请求头**：
-```
-Content-Type: application/json
-Authorization: Bearer {token}
-```
+**描述**：用户请求调整当前规划，AI生成调整建议。前端点击"调整规划"→ 填写原因 → 调用此接口。
 
 **请求体**：
 ```json
@@ -410,17 +270,6 @@ Authorization: Bearer {token}
   "plan_id": "string",     // 必填，规划ID
   "reason": "string"       // 必填，调整原因
 }
-```
-
-**请求示例**：
-```bash
-curl -X POST http://localhost:8080/api/plans/adjust \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." \
-  -d '{
-    "plan_id": "660e8400-e29b-41d4-a716-446655440001",
-    "reason": "最近学校有考试，每天只能投入2小时"
-  }'
 ```
 
 **成功响应**：
@@ -431,13 +280,12 @@ curl -X POST http://localhost:8080/api/plans/adjust \
   "data": {
     "adjustment_id": "6b0e8400-e29b-41d4-a716-446655440008",
     "plan_id": "660e8400-e29b-41d4-a716-446655440001",
-    "original_plan": {...},  // 原始规划（完整）
     "suggested_changes": [
       {
         "type": "reduce_task",
         "phase_id": "670e8400-e29b-41d4-a716-446655440002",
         "task_id": "680e8400-e29b-41d4-a716-446655440003",
-        "description": "每日背诵词汇从50个减到30个",
+        "description": "每日背诵词汇从50个减到30个，预计时间从30分钟减到20分钟",
         "new_value": {
           "title": "每日背诵30个核心词汇",
           "estimated_minutes": 20
@@ -446,52 +294,41 @@ curl -X POST http://localhost:8080/api/plans/adjust \
       {
         "type": "extend_phase",
         "phase_id": "670e8400-e29b-41d4-a716-446655440002",
-        "description": "第一阶段延长2周，确保基础打牢",
+        "description": "第一阶段延长2周（从第4周延长至第6周）",
         "new_value": {
           "week_end": 6,
           "name": "第一阶段：基础夯实（第1-6周）"
         }
       }
     ],
-    "reasoning": "根据你的情况，建议减少每日词汇量，从50个减到30个，同时延长第一阶段2周。这样既保证基础扎实，又不至于压力过大。",
+    "reasoning": "根据你的情况，建议减少每日词汇量并延长第一阶段周期...",
+    "intention": {
+      "tag": "时间压力",
+      "question": "看起来你近期学业压力增大，所以主动缩减了每日任务量，对吗？",
+      "details": "基于你将每日词汇从50减到30，且延长了第一阶段周期，推测你的主要意图是减轻每日负荷"
+    },
     "created_at": "2026-06-03T10:00:00Z"
   }
 }
 ```
 
-**字段说明**：
-- `adjustment_id`: 调整建议ID
-- `suggested_changes`: 建议的变更列表
-  - `type`: 变更类型（reduce_task=减少任务，extend_phase=延长阶段，add_task=添加任务）
-- `reasoning`: AI给出的理由
+**新增响应字段**：
+- `intention`: AI对用户调整意图的推测
+  - `tag`: 意图标签（时间压力 / 进度超前 / 目标调整 / 其他）
+  - `question`: 向用户确认的提问
+  - `details`: 推测依据
 
 ---
 
 ### 2.5 POST /api/plans/adjust/accept - 采纳调整建议
 
-**描述**：用户采纳AI的调整建议，应用变更
-
-**请求头**：
-```
-Content-Type: application/json
-Authorization: Bearer {token}
-```
+**描述**：用户采纳AI的调整建议，应用变更。前端点击"采纳建议"时调用。
 
 **请求体**：
 ```json
 {
   "adjustment_id": "string"  // 必填，调整建议ID
 }
-```
-
-**请求示例**：
-```bash
-curl -X POST http://localhost:8080/api/plans/adjust/accept \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..." \
-  -d '{
-    "adjustment_id": "6b0e8400-e29b-41d4-a716-446655440008"
-  }'
 ```
 
 **成功响应**：
@@ -501,8 +338,9 @@ curl -X POST http://localhost:8080/api/plans/adjust/accept \
   "message": "调整已应用",
   "data": {
     "plan_id": "660e8400-e29b-41d4-a716-446655440001",
-    "updated_phases": [...],  // 更新后的阶段列表
+    "updated_phases": [...],
     "updated_at": "2026-06-03T10:00:00Z",
+    "version": "v1.1",
     "change_log": [
       {
         "time": "2026-06-03T10:00:00Z",
@@ -515,25 +353,67 @@ curl -X POST http://localhost:8080/api/plans/adjust/accept \
 
 ---
 
-## 3. 记忆系统模块
+### 2.6 POST /api/plans/adjust/intention - 反馈调整意图
 
-### 3.1 GET /api/memory/recent - 获取最近对话
+**描述**：用户对AI推测的调整意图进行确认或修正。前端意图推测确认卡片中点击"是的，没错"或"不太准确"时调用。
 
-**描述**：获取用户最近的对话历史，用于上下文记忆
-
-**请求头**：
+**请求体**：
+```json
+{
+  "adjustment_id": "string",  // 必填，调整建议ID
+  "intention_tag": "string",  // 必填，意图标签
+  "confirmed": true,          // 必填，true=确认，false=修正
+  "correction": "string"      // 选填，如果修正，用户给出的正确意图
+}
 ```
-Authorization: Bearer {token}
+
+**成功响应**：
+```json
+{
+  "code": 200,
+  "message": "意图已记录",
+  "data": {
+    "adjustment_id": "6b0e8400-e29b-41d4-a716-446655440008",
+    "intention_tag": "时间压力",
+    "confirmed": true,
+    "recorded": true
+  }
+}
 ```
 
-**查询参数**：
-| 参数 | 类型 | 必填 | 默认值 | 说明 |
-|------|------|------|--------|------|
-| limit | integer | 否 | 10 | 返回的对话数量 |
+---
+
+### 2.7 POST /api/plans/adjust/reject - 忽略调整建议
+
+**描述**：用户忽略调整建议。前端点击"忽略"时调用。
+
+**请求体**：
+```json
+{
+  "adjustment_id": "string"  // 必填，调整建议ID
+}
+```
+
+**成功响应**：
+```json
+{
+  "code": 200,
+  "message": "已忽略",
+  "data": null
+}
+```
+
+---
+
+## 3. 仪表盘模块（新增）
+
+### 3.1 GET /api/dashboard/metrics - 获取仪表盘数据
+
+**描述**：获取首页仪表盘需要的核心指标数据。前端首页打开时调用。
 
 **请求示例**：
 ```bash
-curl -X GET "http://localhost:8080/api/memory/recent?limit=5" \
+curl -X GET http://localhost:8080/api/dashboard/metrics \
   -H "Authorization: Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
 ```
 
@@ -543,33 +423,209 @@ curl -X GET "http://localhost:8080/api/memory/recent?limit=5" \
   "code": 200,
   "message": "success",
   "data": {
-    "conversations": [
+    "today_tasks": {
+      "total": 12,
+      "completed": 10
+    },
+    "completion_rate": 0.85,
+    "focus_minutes": 156,
+    "streak_days": 7,
+    "weekly_trend": [
+      { "date": "2026-05-29", "rate": 0.60 },
+      { "date": "2026-05-30", "rate": 0.75 },
+      { "date": "2026-05-31", "rate": 0.80 },
+      { "date": "2026-06-01", "rate": 0.70 },
+      { "date": "2026-06-02", "rate": 0.85 },
+      { "date": "2026-06-03", "rate": 0.90 },
+      { "date": "2026-06-04", "rate": 0.83 }
+    ],
+    "phase_progress": {
+      "name": "第一阶段：基础巩固",
+      "progress": 0.50,
+      "start": "2026-06-03",
+      "end": "2026-07-15"
+    },
+    "recent_adjustments": [
       {
-        "conversation_id": "6c0e8400-e29b-41d4-a716-446655440009",
-        "created_at": "2026-06-03T09:30:00Z",
-        "messages": [
-          {
-            "role": "user",
-            "content": "我考研英语，目标80分"
-          },
-          {
-            "role": "assistant",
-            "content": "好的，我了解了。你的目标是考研英语达到80分..."
-          }
-        ]
+        "adjustment_id": "6b0e8400-...",
+        "reason": "最近学校有考试，每天只能投入2小时",
+        "intention_tag": "时间压力",
+        "status": "accepted",
+        "created_at": "2026-06-04"
+      }
+    ]
+  }
+}
+```
+
+**字段说明**：
+- `today_tasks`: 今日任务完成情况（数据来自Todo模块，规划侧需汇总）
+- `completion_rate`: 今日完成率（0-1）
+- `focus_minutes`: 今日专注时长（分钟，数据来自番茄钟模块）
+- `streak_days`: 连续打卡天数
+- `weekly_trend`: 近7天完成率趋势
+- `phase_progress`: 当前阶段进度
+- `recent_adjustments`: 最近3条调整记录
+
+---
+
+## 4. 报告模块（新增）
+
+### 4.1 GET /api/reports/daily - 获取日报
+
+**描述**：获取每日报告数据，含AI洞察和建议。前端报告页打开时调用。
+
+**查询参数**：
+| 参数 | 类型 | 必填 | 默认值 | 说明 |
+|------|------|------|--------|------|
+| date | string | 否 | 今天 | 日期（YYYY-MM-DD） |
+
+**成功响应**：
+```json
+{
+  "code": 200,
+  "message": "success",
+  "data": {
+    "date": "2026-06-04",
+    "stats": {
+      "completion_rate": 0.83,
+      "focus_minutes": 156,
+      "streak_days": 7,
+      "adoption_rate": 0.72
+    },
+    "ai_insights": {
+      "strengths": [
+        { "title": "趋势向好", "description": "任务完成率连续3天提升，专注时长保持稳定" }
+      ],
+      "risks": [
+        { "title": "需要注意", "description": "统计心理学专项训练进度落后于规划" }
+      ]
+    },
+    "adjustment_patterns": [
+      {
+        "tag": "时间压力",
+        "count": 2,
+        "trend": "up",
+        "description": "因外部事务主动缩减任务量"
       },
       {
-        "conversation_id": "6c0e8400-e29b-41d4-a716-446655440010",
-        "created_at": "2026-06-02T14:20:00Z",
+        "tag": "进度超前",
+        "count": 1,
+        "trend": "stable",
+        "description": "提前完成阶段目标，申请加速"
+      }
+    ],
+    "suggestions": [
+      "将统计心理学训练拆分为2个25分钟番茄钟，降低单次压力",
+      "明日上午优先完成P0任务，下午处理P1任务",
+      "建议明日增加15分钟长难句专项训练"
+    ]
+  }
+}
+```
+
+### 4.2 GET /api/reports/adjustment-patterns - 调整模式分析
+
+**描述**：获取用户近期的调整模式汇总，用于报告中展示。
+
+**查询参数**：
+| 参数 | 类型 | 必填 | 默认值 | 说明 |
+|------|------|------|--------|------|
+| days | integer | 否 | 7 | 统计天数范围 |
+
+**成功响应**：
+```json
+{
+  "code": 200,
+  "message": "success",
+  "data": {
+    "total_adjustments": 3,
+    "patterns": [
+      { "tag": "时间压力", "count": 2, "trend": "up", "description": "因外部事务主动缩减任务量" },
+      { "tag": "进度超前", "count": 1, "trend": "stable", "description": "提前完成阶段目标" }
+    ],
+    "ai_summary": "本周你共调整了3次规划，其中有2次是缩减任务量，是否考虑重新评估每日总负荷？"
+  }
+}
+```
+
+---
+
+## 5. 日历阶段模块（新增）
+
+### 5.1 GET /api/calendar/phases - 获取日历阶段数据
+
+**描述**：获取规划阶段的时间范围，用于日历页的阶段覆盖层展示。
+
+**成功响应**：
+```json
+{
+  "code": 200,
+  "message": "success",
+  "data": {
+    "phases": [
+      {
+        "phase_id": "670e8400-...",
+        "name": "第一阶段：基础巩固",
+        "start_date": "2026-06-03",
+        "end_date": "2026-07-15",
+        "progress": 0.50,
+        "task_completion": {
+          "total": 10,
+          "completed": 5
+        }
+      },
+      {
+        "phase_id": "670e8400-...",
+        "name": "第二阶段：强化提升",
+        "start_date": "2026-07-16",
+        "end_date": "2026-08-31",
+        "progress": 0,
+        "task_completion": { "total": 8, "completed": 0 }
+      }
+    ],
+    "milestones": [
+      { "date": "2026-06-10", "title": "第一阶段节点", "description": "准备第一阶段总结报告" }
+    ],
+    "daily_tasks": [
+      { "date": "2026-06-03", "completed": 2, "total": 2 },
+      { "date": "2026-06-04", "completed": 1, "total": 3 }
+    ]
+  }
+}
+```
+
+**字段说明**：
+- `phases`: 各阶段的时间范围和进度
+- `milestones`: 关键节点列表
+- `daily_tasks`: 每日任务完成情况（用于日历格子上标记✓）
+
+---
+
+## 6. 记忆系统模块
+
+### 6.1 GET /api/memory/recent - 获取最近对话
+
+**描述**：获取用户最近的对话历史，用于上下文记忆。
+
+**查询参数**：
+| 参数 | 类型 | 必填 | 默认值 | 说明 |
+|------|------|------|--------|------|
+| limit | integer | 否 | 10 | 返回的对话数量 |
+
+**成功响应**：
+```json
+{
+  "code": 200,
+  "message": "success",
+  "data": {
+    "conversations": [
+      {
+        "conversation_id": "6c0e8400-...",
+        "created_at": "2026-06-03T09:30:00Z",
         "messages": [
-          {
-            "role": "user",
-            "content": "今天很累，能不能调整一下计划"
-          },
-          {
-            "role": "assistant",
-            "content": "理解你的情况。建议今天可以适当减少任务量..."
-          }
+          { "role": "user", "content": "我考研英语，目标80分" },
+          { "role": "assistant", "content": "好的，我了解了..." }
         ]
       }
     ],
@@ -578,112 +634,45 @@ curl -X GET "http://localhost:8080/api/memory/recent?limit=5" \
 }
 ```
 
-**字段说明**：
-- `conversations`: 对话列表
-  - `conversation_id`: 对话ID
-  - `messages`: 消息列表
-    - `role`: 角色（user/assistant）
-    - `content`: 消息内容
-- `total`: 总对话数
+---
+
+## 7. 接口总览（前端→后端映射）
+
+| 前端页面 | 调用的接口 | 说明 |
+|----------|-----------|------|
+| `/` 首页 | `GET /api/dashboard/metrics` | 仪表盘数据 |
+| `/planning` 规划页 | `GET /api/plans/current` | 加载规划 |
+| | `POST /api/agent/generate-plan` | 冷启动生成规划 |
+| | `POST /api/plans/adjust` | 请求调整 |
+| | `POST /api/plans/adjust/accept` | 采纳调整 |
+| | `POST /api/plans/adjust/intention` | 意图确认反馈 |
+| | `POST /api/plans/adjust/reject` | 忽略调整 |
+| `/chat` 对话页 | `POST /api/agent/chat` | AI对话 |
+| `/reports` 报告页 | `GET /api/reports/daily` | 日报数据 |
+| | `GET /api/reports/adjustment-patterns` | 调整模式分析 |
+| `/calendar` 日历 | `GET /api/calendar/phases` | 阶段覆盖数据 |
+| `/todos` 待办 | — | 走人员B的Todo接口 |
 
 ---
 
-## 4. 前端调用示例
+## 8. 联调注意事项
 
-### 4.1 使用fetch调用
-
-```typescript
-// 登录
-const login = async (username: string, password: string) => {
-  const res = await fetch('http://localhost:8080/api/auth/login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username, password })
-  });
-  const data = await res.json();
-  if (data.code === 200) {
-    localStorage.setItem('token', data.data.token);
-    localStorage.setItem('user', JSON.stringify(data.data.user));
-  }
-  return data;
-};
-
-// 调用AI对话
-const chat = async (message: string) => {
-  const token = localStorage.getItem('token');
-  const res = await fetch('http://localhost:8080/api/agent/chat', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${token}`
-    },
-    body: JSON.stringify({ message })
-  });
-  const data = await res.json();
-  return data.data.reply;
-};
-```
-
-### 4.2 使用axios调用
-
-```typescript
-import axios from 'axios';
-
-const api = axios.create({
-  baseURL: 'http://localhost:8080/api',
-});
-
-// 请求拦截器：自动添加token
-api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('token');
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
-  }
-  return config;
-});
-
-// 登录
-const login = async (username: string, password: string) => {
-  const res = await api.post('/auth/login', { username, password });
-  if (res.data.code === 200) {
-    localStorage.setItem('token', res.data.data.token);
-  }
-  return res.data;
-};
-```
+1. **跨域问题**：后端需配置CORS
+2. **Token管理**：前端统一通过api.ts携带token
+3. **401处理**：全局拦截，跳转登录页
+4. **慢接口处理**：大模型相关接口可能较慢，前端需展示加载状态
+5. **请求重试**：大模型接口失败时可考虑重试1次
 
 ---
 
-## 5. 联调注意事项
+## 9. 与人员B的接口协作
 
-1. **跨域问题**：后端需要配置CORS
-2. **Token存储**：使用localStorage存储token
-3. **错误处理**：统一处理401错误，跳转登录页
-4. **超时处理**：大模型接口可能较慢，建议设置超时时间
-5. **请求重试**：大模型接口失败时可考虑重试
+### 9.1 数据共享
+- `users`表：人员A维护
+- `plans`表：人员A维护
+- 仪表盘中的 `focus_minutes` 和 `today_tasks` 需从人员B的模块汇总
 
----
-
-## 6. 与人员B的接口协作
-
-### 6.1 番茄钟数据联动
-
-当用户完成番茄钟时，人员B的后端会调用以下接口（如需实现）：
-
-```
-POST /api/plans/timer-completed
-通知规划系统用户完成了番茄钟
-```
-
-### 6.2 共享数据
-
-双方都需要访问的数据库表：
-- `users` - 用户表（共同维护）
-- `plans` - 规划表（人员A维护）
-
-### 6.3 调度联调时间
-
-建议在以下时间点进行联调：
-- Day 2下午：对话功能联调
-- Day 3下午：规划展示联调
-- Day 4下午：完整流程联调
+### 9.2 联调排期
+- Day 2下午：对话 + 规划生成联调
+- Day 3下午：规划调整 + 仪表盘联调
+- Day 4下午：完整流程 + 报告联调
