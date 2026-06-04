@@ -1,34 +1,84 @@
 "use client"
 
-import { useState } from "react"
+import { useState, useEffect } from "react"
 import { AppLayout } from "@/components/app-layout"
-import { CheckSquare, Plus, Circle, Kanban, ChevronDown, Filter } from "lucide-react"
-
-interface Todo {
-  id: number
-  title: string
-  completed: boolean
-  priority: "P0" | "P1" | "P2"
-  stage?: string
-  source: "planning" | "manual"
-}
+import { CheckSquare, Plus, Circle, Kanban, Filter, X, Loader2 } from "lucide-react"
+import { todoApi, type TodoItem, type TodoListData } from "@/lib/api"
+import { useAuthStore } from "@/lib/store"
 
 export default function TodosPage() {
-  const [todos, setTodos] = useState<Todo[]>([
-    { id: 1, title: "心理学基础理论复习", completed: true, priority: "P0", stage: "第一阶段", source: "planning" },
-    { id: 2, title: "实验心理学精读", completed: true, priority: "P0", stage: "第一阶段", source: "planning" },
-    { id: 3, title: "统计心理学专项训练", completed: false, priority: "P0", stage: "第一阶段", source: "planning" },
-    { id: 4, title: "测量心理学知识梳理", completed: false, priority: "P1", stage: "第一阶段", source: "planning" },
-    { id: 5, title: "历年真题第1套", completed: false, priority: "P1", stage: "第二阶段", source: "planning" },
-    { id: 6, title: "整理错题本", completed: false, priority: "P2", source: "manual" },
-  ])
+  const { isLoggedIn, restoreSession } = useAuthStore()
 
+  const [todos, setTodos] = useState<TodoItem[]>([])
+  const [summary, setSummary] = useState<TodoListData["summary"] | null>(null)
   const [filter, setFilter] = useState<"all" | "planning" | "manual">("all")
   const [showFilter, setShowFilter] = useState(false)
+  const [loading, setLoading] = useState(true)
 
-  const toggleTodo = (id: number) => {
-    setTodos(todos.map((todo) => (todo.id === id ? { ...todo, completed: !todo.completed } : todo)))
+  // 新增弹窗
+  const [showNew, setShowNew] = useState(false)
+  const [newTitle, setNewTitle] = useState("")
+  const [newPriority, setNewPriority] = useState("P1")
+  const [newStage, setNewStage] = useState("")
+
+  useEffect(() => {
+    restoreSession()
+  }, [restoreSession])
+
+  useEffect(() => {
+    if (isLoggedIn) fetchTodos()
+  }, [isLoggedIn, filter])
+
+  const fetchTodos = async () => {
+    setLoading(true)
+    const source = filter === "all" ? "all" : filter
+    const res = await todoApi.list({ source })
+    if (res.code === 200 && res.data) {
+      setTodos(res.data.todos)
+      setSummary(res.data.summary)
+    }
+    setLoading(false)
   }
+
+  const handleToggle = async (todo: TodoItem) => {
+    if (todo.status === "completed") return
+    const res = await todoApi.complete(todo.todo_id)
+    if (res.code === 200) {
+      fetchTodos()
+    }
+  }
+
+  const handleDelete = async (todoId: string) => {
+    const res = await todoApi.delete(todoId)
+    if (res.code === 200) {
+      fetchTodos()
+    }
+  }
+
+  const handleCreate = async () => {
+    if (!newTitle.trim()) return
+    const res = await todoApi.create({
+      title: newTitle.trim(),
+      priority: newPriority,
+      stage: newStage || undefined,
+      source: "manual",
+    })
+    if (res.code === 200) {
+      setNewTitle("")
+      setNewPriority("P1")
+      setNewStage("")
+      setShowNew(false)
+      fetchTodos()
+    } else {
+      alert(res.message || "创建失败")
+    }
+  }
+
+  const filteredTodos =
+    filter === "all" ? todos : todos.filter((t) => t.source === filter)
+
+  const progress = todos.filter((t) => t.status === "completed").length
+  const total = todos.length
 
   const priorityColors: Record<string, string> = {
     P0: "text-red-500 bg-red-500/10",
@@ -36,9 +86,17 @@ export default function TodosPage() {
     P2: "text-green-500 bg-green-500/10",
   }
 
-  const filteredTodos = filter === "all" ? todos : todos.filter((t) => t.source === filter)
-  const progress = todos.filter((t) => t.completed).length
-  const total = todos.length
+  if (!isLoggedIn) {
+    return (
+      <AppLayout>
+        <div className="p-6 text-center py-20">
+          <CheckSquare className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
+          <h2 className="text-lg font-semibold mb-2">请先登录</h2>
+          <p className="text-sm text-muted-foreground">登录后即可管理待办事项</p>
+        </div>
+      </AppLayout>
+    )
+  }
 
   return (
     <AppLayout>
@@ -75,7 +133,10 @@ export default function TodosPage() {
                 </div>
               )}
             </div>
-            <button className="flex items-center gap-2 px-4 py-2 rounded-md border border-border hover:bg-muted transition-colors">
+            <button
+              onClick={() => setShowNew(true)}
+              className="flex items-center gap-2 px-4 py-2 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors text-sm"
+            >
               <Plus className="h-4 w-4" />
               <span>新增任务</span>
             </button>
@@ -86,60 +147,133 @@ export default function TodosPage() {
         <div className="mb-6 p-4 rounded-lg border border-border bg-card">
           <div className="flex items-center justify-between mb-2">
             <div className="flex items-center gap-2">
-              <span className="text-sm font-medium">今日进度</span>
-              <span className={"text-xs px-1.5 py-0.5 rounded-full " + (progress === total ? "bg-green-500/10 text-green-600" : "bg-muted text-muted-foreground")}>
-                {progress === total ? "全部完成" : "进行中"}
+              <span className="text-sm font-medium">总进度</span>
+              <span className={"text-xs px-1.5 py-0.5 rounded-full " + (progress === total && total > 0 ? "bg-green-500/10 text-green-600" : "bg-muted text-muted-foreground")}>
+                {progress === total && total > 0 ? "全部完成" : "进行中"}
               </span>
             </div>
             <span className="text-sm text-muted-foreground">{progress}/{total}</span>
           </div>
           <div className="h-2 rounded-full bg-muted overflow-hidden">
-            <div className="h-full bg-primary transition-all" style={{ width: (progress / total) * 100 + "%" }} />
+            <div className="h-full bg-primary transition-all" style={{ width: total > 0 ? (progress / total) * 100 + "%" : "0%" }} />
           </div>
           <div className="flex items-center gap-4 mt-2 text-xs text-muted-foreground">
-            <span>规划同步: {todos.filter((t) => t.source === "planning").length} 项</span>
-            <span>手动添加: {todos.filter((t) => t.source === "manual").length} 项</span>
+            <span>规划同步: {summary?.from_planning ?? 0} 项</span>
+            <span>手动添加: {summary?.from_manual ?? 0} 项</span>
           </div>
         </div>
 
+        {/* New Todo Modal */}
+        {showNew && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30" onClick={() => setShowNew(false)}>
+            <div className="bg-card border border-border rounded-xl p-6 w-full max-w-md mx-4 shadow-xl" onClick={(e) => e.stopPropagation()}>
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="font-semibold">新建任务</h3>
+                <button onClick={() => setShowNew(false)} className="p-1 hover:bg-muted rounded">
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+              <input
+                type="text"
+                placeholder="任务名称"
+                value={newTitle}
+                onChange={(e) => setNewTitle(e.target.value)}
+                className="w-full px-4 py-2.5 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring mb-3"
+                autoFocus
+                onKeyDown={(e) => e.key === "Enter" && handleCreate()}
+              />
+              <div className="flex gap-2 mb-3">
+                {(["P0", "P1", "P2"] as const).map((p) => (
+                  <button
+                    key={p}
+                    onClick={() => setNewPriority(p)}
+                    className={`px-3 py-1.5 rounded-md text-sm border transition-colors ${
+                      newPriority === p
+                        ? "bg-primary text-primary-foreground border-primary"
+                        : "border-border hover:bg-muted"
+                    }`}
+                  >
+                    {p}
+                  </button>
+                ))}
+              </div>
+              <input
+                type="text"
+                placeholder="所属阶段（选填）"
+                value={newStage}
+                onChange={(e) => setNewStage(e.target.value)}
+                className="w-full px-4 py-2.5 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring mb-4"
+              />
+              <div className="flex gap-2">
+                <button onClick={handleCreate} className="flex-1 px-4 py-2.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors text-sm font-medium">
+                  创建
+                </button>
+                <button onClick={() => setShowNew(false)} className="px-4 py-2.5 rounded-lg border border-border hover:bg-muted transition-colors text-sm">
+                  取消
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Todo List */}
         <div className="space-y-2">
-          {filteredTodos.length === 0 && (
+          {loading ? (
+            <div className="text-center py-12">
+              <Loader2 className="h-6 w-6 mx-auto animate-spin text-muted-foreground" />
+            </div>
+          ) : filteredTodos.length === 0 ? (
             <div className="text-center py-12 text-muted-foreground">
               <CheckSquare className="h-8 w-8 mx-auto mb-2 opacity-50" />
               <p className="text-sm">暂无待办任务</p>
-            </div>
-          )}
-          {filteredTodos.map((todo) => (
-            <div
-              key={todo.id}
-              className="flex items-center gap-3 p-4 rounded-lg border border-border bg-card hover:bg-muted/50 transition-colors"
-            >
               <button
-                onClick={() => toggleTodo(todo.id)}
-                className={"p-1 rounded flex-shrink-0 " + (todo.completed ? "bg-primary text-primary-foreground" : "bg-muted")}
+                onClick={() => setShowNew(true)}
+                className="mt-3 text-sm text-primary hover:underline"
               >
-                {todo.completed ? <CheckSquare className="h-4 w-4" /> : <Circle className="h-4 w-4" />}
+                + 新建一个
               </button>
-              <div className="flex-1 min-w-0">
-                <p className={"text-sm " + (todo.completed ? "text-muted-foreground line-through" : "")}>{todo.title}</p>
-                <div className="flex items-center gap-2 mt-1">
-                  <span className={"text-[10px] px-1.5 py-0.5 rounded-full " + priorityColors[todo.priority]}>
-                    {todo.priority}
-                  </span>
-                  {todo.stage && (
-                    <span className="text-[10px] text-muted-foreground flex items-center gap-1">
-                      <Kanban className="h-2.5 w-2.5" />
-                      {todo.stage}
-                    </span>
-                  )}
-                  <span className={"text-[10px] " + (todo.source === "planning" ? "text-primary" : "text-muted-foreground")}>
-                    {todo.source === "planning" ? "规划同步" : "手动"}
-                  </span>
-                </div>
-              </div>
             </div>
-          ))}
+          ) : (
+            filteredTodos.map((todo) => (
+              <div
+                key={todo.todo_id}
+                className="flex items-center gap-3 p-4 rounded-lg border border-border bg-card hover:bg-muted/50 transition-colors group"
+              >
+                <button
+                  onClick={() => handleToggle(todo)}
+                  className={"p-1 rounded flex-shrink-0 transition-colors " + (todo.status === "completed" ? "bg-primary text-primary-foreground" : "bg-muted hover:bg-primary/20")}
+                >
+                  {todo.status === "completed" ? <CheckSquare className="h-4 w-4" /> : <Circle className="h-4 w-4" />}
+                </button>
+                <div className="flex-1 min-w-0">
+                  <p className={"text-sm " + (todo.status === "completed" ? "text-muted-foreground line-through" : "")}>
+                    {todo.title}
+                  </p>
+                  <div className="flex items-center gap-2 mt-1">
+                    <span className={"text-[10px] px-1.5 py-0.5 rounded-full " + priorityColors[todo.priority]}>
+                      {todo.priority}
+                    </span>
+                    {todo.stage && (
+                      <span className="text-[10px] text-muted-foreground flex items-center gap-1">
+                        <Kanban className="h-2.5 w-2.5" />
+                        {todo.stage}
+                      </span>
+                    )}
+                    <span className={"text-[10px] " + (todo.source === "planning" ? "text-primary" : "text-muted-foreground")}>
+                      {todo.source === "planning" ? "规划同步" : "手动"}
+                    </span>
+                  </div>
+                </div>
+                <button
+                  onClick={() => handleDelete(todo.todo_id)}
+                  className="p-1.5 rounded-md opacity-0 group-hover:opacity-100 hover:bg-red-500/10 text-red-500 transition-all"
+                  title="删除"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ))
+          )}
         </div>
       </div>
     </AppLayout>
