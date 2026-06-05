@@ -124,8 +124,8 @@ Auth Page  ←— 前端入口，不登录进不去
 | | Agent 实体 + agents 表 | Agent A | ⏳ | |
 | | application.yml 配置 | Agent A | ⏳ | |
 | | api.ts 补充类型 | Agent A | ⏳ | |
-| | Auth 前端页面 | Agent B | ⏳ | |
-| | AuthStore 路由守卫 | Agent B | ⏳ | |
+| | Auth 前端页面 | Agent B | ✅ | 2026-06-05 |
+| | AuthStore 路由守卫 | Agent B | ✅ | 2026-06-05 |
 | | LLMService 集成 | Agent C | ⏳ | |
 | | AgentController.chat | Agent C | ⏳ | |
 | | Chat DTO | Agent C | ⏳ | |

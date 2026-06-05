@@ -32,7 +32,7 @@
 | `/agent/chat` | `/chat` | ✅ Mock |
 | `/agent/plan/initial` | `/planning`（冷启动集成在此） | ✅ Mock |
 | `/agent/plan` | `/planning`（展示在此） | ✅ Mock |
-| `/auth/login`, `/auth/register` | `/auth/`（待创建） | ❌ |
+| `/auth/login`, `/auth/register` | `/auth/login`, `/auth/register` | ✅ |
 | `/reports` | `/reports` | ✅ Mock |
 | `/calendar` | `/calendar` | ✅ Mock |
 
@@ -389,7 +389,7 @@ public class AuthService {
 #### 1.5 登录页面
 **优先级**：P0 | **预计时间**：1小时 | **依赖**：login接口
 
-**当前状态**：❌ 未创建 — `frontend/src/app/auth/` 目录不存在，需要新建
+**当前状态**：✅ 已完成 — 登录/注册页面已创建，路由守卫已接入，api.ts 重定向已配置
 
 **任务内容**：
 
@@ -506,7 +506,7 @@ export const useUserStore = create<UserStore>((set) => ({
 
 - [x] 项目初始化完成 ✅（人员B已完成全套Spring Boot搭建）
 - [x] 用户认证功能完成 ✅（人员B已完成 register + login + JWT）
-- [ ] 前端能登录并跳转（登录页待创建 🔴）
+- [x] 前端能登录并跳转 ✅（AgentB已完成登录/注册页 + 路由守卫 + AuthInitializer）
 - [x] 前端页面UI已搭建 ✅（10个页面 + Mock数据）
 - [x] types.ts 类型定义 ✅
 - [x] store.ts UserStore ✅（人员B已补充）
