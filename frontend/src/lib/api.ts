@@ -382,3 +382,26 @@ export const memoryApi = {
     return get<{ conversations: ApiConversation[]; total: number }>(`/memory/recent?limit=${limit}`)
   },
 }
+
+// ========== 设置 API ==========
+
+export interface ApiKeyConfig {
+  hasCustomKey: boolean
+  provider: string
+  model: string
+  api_url: string
+}
+
+export const settingsApi = {
+  getApiKey() {
+    return get<ApiKeyConfig>("/settings/api-key")
+  },
+
+  saveApiKey(apiKey: string, model?: string, apiUrl?: string) {
+    return post<void>("/settings/api-key", { api_key: apiKey, model, api_url: apiUrl })
+  },
+
+  deleteApiKey() {
+    return del<void>("/settings/api-key")
+  },
+}
