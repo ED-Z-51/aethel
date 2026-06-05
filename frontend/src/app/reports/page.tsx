@@ -39,6 +39,15 @@ export default function ReportsPage() {
     )
   }
 
+        return (
+    <AppLayout>
+      <div className="p-6">
+        {/* Header */}
+        <div className="mb-6">
+          <h1 className="text-xl font-semibold mb-1">数据报告</h1>
+          <p className="text-sm text-muted-foreground">日/周/月洞察与分析</p>
+        </div>
+
         {/* Tab Switcher */}
         <div className="flex gap-1 mb-6 p-1 rounded-lg bg-muted w-fit">
           {(["daily", "weekly", "monthly"] as const).map((tab) => (
