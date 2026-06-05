@@ -1,98 +1,177 @@
 "use client"
 
 import { AppLayout } from "@/components/app-layout"
-import { Clock, Play, Pause, RotateCcw, CheckCircle, ListTodo, BarChart3, Zap } from "lucide-react"
-import { useState, useEffect, useRef } from "react"
-
-interface TodoTask {
-  id: number
-  title: string
-  stage: string
-}
-
-interface Session {
-  task: string
-  duration: string
-  durationSeconds: number
-  status: "completed" | "interrupted"
-  timestamp: string
-}
+import { Clock, Play, Pause, RotateCcw, CheckCircle, ListTodo, BarChart3, Zap, Loader2 } from "lucide-react"
+import { useState, useEffect, useRef, useCallback } from "react"
+import { timerApi, type ActiveTimer, type TodayData } from "@/lib/api"
+import { useAuthStore } from "@/lib/store"
 
 export default function TimerPage() {
-  const [isRunning, setIsRunning] = useState(false)
-  const [time, setTime] = useState(25 * 60)
-  const [selectedTask, setSelectedTask] = useState("")
-  const [sessions, setSessions] = useState<Session[]>([
-    { task: "心理学基础理论复习", duration: "25:00", durationSeconds: 1500, status: "completed", timestamp: "09:30" },
-    { task: "实验心理学精读", duration: "25:00", durationSeconds: 1500, status: "completed", timestamp: "10:15" },
-    { task: "统计心理学专项训练", duration: "18:30", durationSeconds: 1110, status: "interrupted", timestamp: "11:00" },
-  ])
-  const intervalRef = useRef<NodeJS.Timeout | null>(null)
+  const { restoreSession, isLoggedIn } = useAuthStore()
 
-  const todoTasks: TodoTask[] = [
-    { id: 1, title: "心理学基础理论复习", stage: "第一阶段" },
-    { id: 2, title: "实验心理学精读", stage: "第一阶段" },
-    { id: 3, title: "统计心理学专项训练", stage: "第一阶段" },
-    { id: 4, title: "测量心理学知识梳理", stage: "第一阶段" },
-    { id: 5, title: "历年真题第1套", stage: "第二阶段" },
-  ]
+  // 番茄钟状态
+  const [timer, setTimer] = useState<ActiveTimer | null>(null)
+  const [remaining, setRemaining] = useState(0)
+  const [loading, setLoading] = useState(true)
+  const [today, setToday] = useState<TodayData | null>(null)
+
+  // 开始表单
+  const [taskName, setTaskName] = useState("")
+  const [duration, setDuration] = useState(25)
+  const [showForm, setShowForm] = useState(false)
+
+  const pollingRef = useRef<NodeJS.Timeout | null>(null)
+  const actionRef = useRef(false) // 防止操作时的竞态
+
+  // ========== 初始化 ==========
 
   useEffect(() => {
-    if (isRunning) {
-      intervalRef.current = setInterval(() => {
-        setTime((prev) => {
-          if (prev <= 1) {
-            handleTimerComplete()
-            return 25 * 60
-          }
-          return prev - 1
-        })
-      }, 1000)
-    }
-    return () => {
-      if (intervalRef.current) clearInterval(intervalRef.current)
-    }
-  }, [isRunning])
+    restoreSession()
+  }, [restoreSession])
 
-  const handleTimerComplete = () => {
-    setIsRunning(false)
-    if (selectedTask) {
-      const newSession: Session = {
-        task: selectedTask,
-        duration: formatTime(0),
-        durationSeconds: 25 * 60,
-        status: "completed",
-        timestamp: new Date().toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" }),
+  useEffect(() => {
+    if (!isLoggedIn) return
+
+    fetchCurrent()
+    fetchToday()
+
+    // 轮询：每1秒查一次当前状态
+    pollingRef.current = setInterval(() => {
+      if (!actionRef.current) {
+        fetchCurrent()
       }
-      setSessions([newSession, ...sessions])
+    }, 1000)
+
+    return () => {
+      if (pollingRef.current) clearInterval(pollingRef.current)
     }
-    if (intervalRef.current) clearInterval(intervalRef.current)
+  }, [isLoggedIn])
+
+  // ========== 数据获取 ==========
+
+  const fetchCurrent = useCallback(async () => {
+    const res = await timerApi.getCurrent()
+    if (res.code === 200 && res.data) {
+      setTimer(res.data)
+      setRemaining(res.data.remaining_seconds)
+    } else {
+      setTimer(null)
+      setRemaining(0)
+    }
+    setLoading(false)
+  }, [])
+
+  const fetchToday = useCallback(async () => {
+    const res = await timerApi.getToday()
+    if (res.code === 200 && res.data) {
+      setToday(res.data)
+    }
+  }, [])
+
+  // 页面可见时更新倒计时（本地平滑递减）
+  useEffect(() => {
+    if (!timer || timer.status !== "running") return
+
+    const interval = setInterval(() => {
+      setRemaining((prev) => {
+        if (prev <= 1) {
+          // 时间到了，重新查服务端确认
+          fetchCurrent()
+          return 0
+        }
+        return prev - 1
+      })
+    }, 1000)
+
+    return () => clearInterval(interval)
+  }, [timer?.timer_id, timer?.status])
+
+  // ========== 操作 ==========
+
+  const handleStart = async () => {
+    actionRef.current = true
+    const res = await timerApi.start({
+      task_name: taskName || undefined,
+      duration_minutes: duration,
+    })
+    actionRef.current = false
+    if (res.code === 200 && res.data) {
+      setTimer(res.data)
+      setRemaining(res.data.remaining_seconds)
+      setShowForm(false)
+    } else {
+      alert(res.message || "启动失败")
+    }
   }
 
-  const toggleTimer = () => {
-    if (!isRunning && time === 25 * 60 && !selectedTask) {
-      alert("请先选择关联任务")
-      return
+  const handlePause = async () => {
+    if (!timer) return
+    actionRef.current = true
+    const res = await timerApi.pause(timer.timer_id)
+    actionRef.current = false
+    if (res.code === 200 && res.data) {
+      setTimer(res.data)
+      setRemaining(res.data.remaining_seconds)
     }
-    setIsRunning(!isRunning)
   }
 
-  const resetTimer = () => {
-    setIsRunning(false)
-    setTime(25 * 60)
-    if (intervalRef.current) clearInterval(intervalRef.current)
+  const handleResume = async () => {
+    if (!timer) return
+    actionRef.current = true
+    const res = await timerApi.resume(timer.timer_id)
+    actionRef.current = false
+    if (res.code === 200 && res.data) {
+      setTimer(res.data)
+      setRemaining(res.data.remaining_seconds)
+    }
   }
+
+  const handleComplete = async () => {
+    if (!timer) return
+    actionRef.current = true
+    const res = await timerApi.complete(timer.timer_id)
+    actionRef.current = false
+    if (res.code === 200) {
+      setTimer(null)
+      setRemaining(0)
+      setTaskName("")
+      fetchToday()
+    }
+  }
+
+  const handleReset = () => {
+    setTimer(null)
+    setRemaining(0)
+    setTaskName("")
+    setDuration(25)
+  }
+
+  // ========== 工具函数 ==========
 
   const formatTime = (seconds: number) => {
-    const mins = Math.floor(seconds / 60)
-    const secs = seconds % 60
-    return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`
+    if (seconds <= 0) return "00:00"
+    const m = Math.floor(seconds / 60)
+    const s = seconds % 60
+    return `${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`
   }
 
-  const completedCount = sessions.filter((s) => s.status === "completed").length
-  const totalMinutes = sessions
-    .filter((s) => s.status === "completed")
-    .reduce((sum, s) => sum + s.durationSeconds, 0) / 60
+  const completedCount = today?.summary.completed_count ?? 0
+  const totalMinutes = today?.summary.total_minutes ?? 0
+  const streakCount = today?.summary.streak_count ?? 0
+
+  // ========== 渲染 ==========
+
+  if (!isLoggedIn) {
+    return (
+      <AppLayout>
+        <div className="p-6 max-w-3xl mx-auto text-center py-20">
+          <Clock className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
+          <h2 className="text-lg font-semibold mb-2">请先登录</h2>
+          <p className="text-sm text-muted-foreground">登录后即可使用番茄钟功能</p>
+        </div>
+      </AppLayout>
+    )
+  }
 
   return (
     <AppLayout>
@@ -120,63 +199,162 @@ export default function TimerPage() {
               <BarChart3 className="h-3 w-3" />
               <span>专注时长</span>
             </div>
-            <div className="text-xl font-bold">{Math.round(totalMinutes)} 分钟</div>
+            <div className="text-xl font-bold">{totalMinutes} 分钟</div>
           </div>
           <div className="p-3 rounded-lg border border-border bg-card">
             <div className="flex items-center gap-2 text-sm text-muted-foreground mb-1">
               <Zap className="h-3 w-3" />
-              <span>当前连续</span>
+              <span>连续完成</span>
             </div>
-            <div className="text-xl font-bold">{completedCount > 0 ? completedCount : 0} 个</div>
+            <div className="text-xl font-bold">{streakCount} 个</div>
           </div>
         </div>
 
-        {/* Timer + Task */}
+        {/* Timer + Controls */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
           {/* Timer Display */}
           <div className="p-8 rounded-xl border border-border bg-card text-center">
-            <div className="text-5xl font-bold mb-6 font-mono tracking-wider">
-              {formatTime(time)}
-            </div>
-            <div className="flex items-center justify-center gap-3">
-              <button
-                onClick={toggleTimer}
-                className="flex items-center gap-2 px-6 py-3 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
-              >
-                {isRunning ? (
-                  <><Pause className="h-4 w-4" /><span>暂停</span></>
-                ) : (
-                  <><Play className="h-4 w-4" /><span>开始</span></>
+            {loading ? (
+              <div className="py-8 flex items-center justify-center">
+                <Loader2 className="h-6 w-6 animate-spin" />
+              </div>
+            ) : (
+              <>
+                <div className="text-5xl font-bold mb-6 font-mono tracking-wider">
+                  {formatTime(timer ? remaining : duration * 60)}
+                </div>
+                {timer && timer.task_name && (
+                  <p className="text-sm text-muted-foreground mb-4">{timer.task_name}</p>
                 )}
-              </button>
-              <button onClick={resetTimer} className="p-3 rounded-lg border border-border hover:bg-muted transition-colors">
-                <RotateCcw className="h-4 w-4" />
-              </button>
-            </div>
+                <div className="flex items-center justify-center gap-3">
+                  {timer ? (
+                    // 有活跃番茄钟
+                    <>
+                      {timer.status === "running" && (
+                        <>
+                          <button
+                            onClick={handlePause}
+                            className="flex items-center gap-2 px-6 py-3 rounded-lg bg-yellow-500 text-white hover:bg-yellow-600 transition-colors"
+                          >
+                            <Pause className="h-4 w-4" />
+                            <span>暂停</span>
+                          </button>
+                          <button
+                            onClick={handleComplete}
+                            className="flex items-center gap-2 px-6 py-3 rounded-lg bg-green-600 text-white hover:bg-green-700 transition-colors"
+                          >
+                            <CheckCircle className="h-4 w-4" />
+                            <span>完成</span>
+                          </button>
+                        </>
+                      )}
+                      {timer.status === "paused" && (
+                        <>
+                          <button
+                            onClick={handleResume}
+                            className="flex items-center gap-2 px-6 py-3 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
+                          >
+                            <Play className="h-4 w-4" />
+                            <span>继续</span>
+                          </button>
+                          <button
+                            onClick={handleComplete}
+                            className="flex items-center gap-2 px-6 py-3 rounded-lg bg-green-600 text-white hover:bg-green-700 transition-colors"
+                          >
+                            <CheckCircle className="h-4 w-4" />
+                            <span>完成</span>
+                          </button>
+                        </>
+                      )}
+                      <button
+                        onClick={handleReset}
+                        className="p-3 rounded-lg border border-border hover:bg-muted transition-colors"
+                      >
+                        <RotateCcw className="h-4 w-4" />
+                      </button>
+                    </>
+                  ) : !showForm ? (
+                    // 无活跃番茄钟，显示"开始专注"按钮
+                    <button
+                      onClick={() => setShowForm(true)}
+                      className="flex items-center gap-2 px-6 py-3 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
+                    >
+                      <Play className="h-4 w-4" />
+                      <span>开始专注</span>
+                    </button>
+                  ) : null}
+                </div>
+              </>
+            )}
           </div>
 
-          {/* Task Selector */}
+          {/* Start Form / Task Info */}
           <div className="p-5 rounded-xl border border-border bg-card">
-            <label className="text-sm font-medium mb-3 block flex items-center gap-2">
-              <ListTodo className="h-4 w-4" />
-              关联任务
-            </label>
-            <select
-              value={selectedTask}
-              onChange={(e) => setSelectedTask(e.target.value)}
-              className="w-full px-4 py-2.5 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring mb-3"
-            >
-              <option value="">选择待办任务...</option>
-              {todoTasks.map((task) => (
-                <option key={task.id} value={task.title}>
-                  {task.title} ({task.stage})
-                </option>
-              ))}
-            </select>
-            {selectedTask && (
-              <div className="p-3 rounded-md bg-primary/5 border border-primary/10">
-                <p className="text-xs text-muted-foreground">当前专注</p>
-                <p className="text-sm font-medium">{selectedTask}</p>
+            {showForm && !timer ? (
+              <div>
+                <label className="text-sm font-medium mb-3 block flex items-center gap-2">
+                  <ListTodo className="h-4 w-4" />
+                  任务名称
+                </label>
+                <input
+                  type="text"
+                  placeholder="学习内容（选填）"
+                  value={taskName}
+                  onChange={(e) => setTaskName(e.target.value)}
+                  className="w-full px-4 py-2.5 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring mb-3"
+                />
+                <label className="text-sm font-medium mb-2 block">时长（分钟）</label>
+                <div className="flex gap-2 mb-4">
+                  {[15, 25, 30, 45, 60].map((m) => (
+                    <button
+                      key={m}
+                      onClick={() => setDuration(m)}
+                      className={`px-3 py-1.5 rounded-md text-sm border transition-colors ${
+                        duration === m
+                          ? "bg-primary text-primary-foreground border-primary"
+                          : "border-border hover:bg-muted"
+                      }`}
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    onClick={handleStart}
+                    className="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors text-sm"
+                  >
+                    <Play className="h-4 w-4" />
+                    <span>开始 {duration}分钟</span>
+                  </button>
+                  <button
+                    onClick={() => setShowForm(false)}
+                    className="px-4 py-2.5 rounded-lg border border-border hover:bg-muted transition-colors text-sm"
+                  >
+                    取消
+                  </button>
+                </div>
+              </div>
+            ) : timer && timer.task_name ? (
+              <div>
+                <label className="text-sm font-medium mb-3 block flex items-center gap-2">
+                  <ListTodo className="h-4 w-4" />
+                  当前专注
+                </label>
+                <div className="p-3 rounded-md bg-primary/5 border border-primary/10">
+                  <p className="text-xs text-muted-foreground">任务</p>
+                  <p className="text-sm font-medium">{timer.task_name}</p>
+                  {timer.tag && (
+                    <span className="inline-block mt-1 text-xs px-2 py-0.5 rounded-full bg-muted">
+                      {timer.tag}
+                    </span>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="text-center py-8 text-muted-foreground">
+                <ListTodo className="h-8 w-8 mx-auto mb-2 opacity-50" />
+                <p className="text-sm">点击「开始专注」开始计时</p>
               </div>
             )}
           </div>
@@ -186,32 +364,65 @@ export default function TimerPage() {
         <div>
           <div className="flex items-center justify-between mb-3">
             <h2 className="text-sm font-medium">今日记录</h2>
-            <span className="text-xs text-muted-foreground">共 {sessions.length} 条</span>
+            <span className="text-xs text-muted-foreground">
+              共 {today?.sessions.length ?? 0} 条
+            </span>
           </div>
           <div className="space-y-2">
-            {sessions.map((session, index) => (
-              <div key={index} className="flex items-center justify-between p-3 rounded-md border border-border bg-card">
-                <div className="flex items-center gap-3">
-                  <div className={"p-1 rounded " + (session.status === "completed" ? "bg-green-500/10" : "bg-yellow-500/10")}>
-                    {session.status === "completed" ? (
-                      <CheckCircle className={"h-3 w-3 text-green-600"} />
-                    ) : (
-                      <Clock className={"h-3 w-3 text-yellow-600"} />
-                    )}
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium">{session.task}</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">{session.timestamp}</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-sm text-muted-foreground">{session.duration}</span>
-                  <span className={"px-2 py-0.5 rounded text-xs " + (session.status === "completed" ? "bg-green-500/10 text-green-600" : "bg-yellow-500/10 text-yellow-600")}>
-                    {session.status === "completed" ? "完成" : "中断"}
-                  </span>
-                </div>
+            {!today || today.sessions.length === 0 ? (
+              <div className="text-center py-8 text-muted-foreground">
+                <Clock className="h-8 w-8 mx-auto mb-2 opacity-50" />
+                <p className="text-sm">暂无今日记录</p>
               </div>
-            ))}
+            ) : (
+              today.sessions.map((session) => (
+                <div
+                  key={session.record_id}
+                  className="flex items-center justify-between p-3 rounded-md border border-border bg-card"
+                >
+                  <div className="flex items-center gap-3">
+                    <div
+                      className={
+                        "p-1 rounded " +
+                        (session.status === "completed" ? "bg-green-500/10" : "bg-yellow-500/10")
+                      }
+                    >
+                      {session.status === "completed" ? (
+                        <CheckCircle className="h-3 w-3 text-green-600" />
+                      ) : (
+                        <Clock className="h-3 w-3 text-yellow-600" />
+                      )}
+                    </div>
+                    <div>
+                      <p className="text-sm font-medium">{session.task_name || "未命名任务"}</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {session.completed_at
+                          ? new Date(session.completed_at).toLocaleTimeString("zh-CN", {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                            })
+                          : ""}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-sm text-muted-foreground">
+                      {formatTime(session.duration_seconds)}
+                    </span>
+                    <span
+                      className={
+                        "px-2 py-0.5 rounded text-xs " +
+                        (session.status === "completed"
+                          ? "bg-green-500/10 text-green-600"
+                          : "bg-yellow-500/10 text-yellow-600")
+                      }
+                    >
+                      {session.status === "completed" ? "完成" : "中断"}
+                    </span>
+                  </div>
+                </div>
+              ))
+            )}
           </div>
         </div>
       </div>
