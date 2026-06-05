@@ -45,9 +45,3 @@ springdoc:
 jwt:
   secret: aethel-secret-key-for-jwt-token-2026-06-04   # 签名密钥（生产环境务必修改）
   expiration: 604800000                                  # 过期时间：7天（单位毫秒）
-
-# ── DeepSeek 大模型 API 配置 ──
-deepseek:
-  api:
-    key: ${DEEPSEEK_API_KEY:sk-placeholder}            # API 密钥（从环境变量读取）
-    url: https://api.deepseek.com/v1/chat/completions   # API 端点
