@@ -270,3 +270,227 @@ export const todoApi = {
     )
   },
 }
+
+// ========== 字段命名转换 ==========
+
+function snakeToCamel(obj: any): any {
+  if (obj === null || obj === undefined) return obj
+  if (Array.isArray(obj)) return obj.map(snakeToCamel)
+  if (typeof obj !== "object" || obj instanceof Date) return obj
+  const result: Record<string, any> = {}
+  for (const [key, value] of Object.entries(obj)) {
+    const camelKey = key.replace(/_([a-z])/g, (_, c) => c.toUpperCase())
+    result[camelKey] = snakeToCamel(value)
+  }
+  return result
+}
+
+// ========== 规划 Agent API ==========
+
+import type {
+  ApiChatResponse, ApiAdjustment, ApiDashboardMetrics,
+  ApiDailyReport, ApiCalendarData, ApiConversation,
+  ApiGeneratePlanResponse, ApiPlan,
+} from "./types"
+
+export const agentApi = {
+  chat(message: string) {
+    return post<ApiChatResponse>("/agent/chat", { message })
+  },
+  generatePlan(params: { goal: string; duration_weeks: number; daily_hours: number; current_level?: string }) {
+    return post<ApiGeneratePlanResponse>("/agent/generate-plan", params)
+  },
+}
+
+// ========== 规划管理 API ==========
+
+export const planningApi = {
+  async getCurrent() {
+    const res = await get<ApiPlan>("/plans/current")
+    if (res.data) res.data = snakeToCamel(res.data)
+    return res as any
+  },
+  adjust(planId: string, reason: string) {
+    return post<ApiAdjustment>("/plans/adjust", { plan_id: planId, reason })
+  },
+  acceptAdjustment(adjustmentId: string) {
+    return post<{ plan_id: string; updated_at: string; version: string; change_log: { time: string; changes: string[] }[] }>(
+      "/plans/adjust/accept", { adjustment_id: adjustmentId }
+    )
+  },
+  feedbackIntention(params: { adjustment_id: string; intention_tag: string; confirmed: boolean; correction?: string }) {
+    return post<{ adjustment_id: string; intention_tag: string; confirmed: boolean; recorded: boolean }>(
+      "/plans/adjust/intention", params
+    )
+  },
+  rejectAdjustment(adjustmentId: string) {
+    return post<void>("/plans/adjust/reject", { adjustment_id: adjustmentId })
+  },
+}
+
+// ========== 仪表盘 API ==========
+
+export const dashboardApi = {
+  async getMetrics() {
+    const res = await get<ApiDashboardMetrics>("/dashboard/metrics")
+    if (res.data) res.data = snakeToCamel(res.data)
+    return res as any
+  },
+}
+
+// ========== 报告 API ==========
+
+export const reportsApi = {
+  getDaily(date?: string) {
+    return get<ApiDailyReport>(`/reports/daily${date ? "?date=" + date : ""}`)
+  },
+  getAdjustmentPatterns(days: number = 7) {
+    return get<{ total_adjustments: number; patterns: any[]; ai_summary: string }>(
+      `/reports/adjustment-patterns?days=${days}`
+    )
+  },
+}
+
+// ========== 日历 API ==========
+
+export const calendarApi = {
+  getPhases() {
+    return get<ApiCalendarData>("/calendar/phases")
+  },
+}
+
+// ========== 定制 Agent API ==========
+
+import type { ApiAgent } from "./types"
+
+export const agentsApi = {
+  list() {
+    return get<{ agents: ApiAgent[] }>("/agents")
+  },
+  create(data: { name: string; role: string; linked_to_main_goal: boolean }) {
+    return post<ApiAgent>("/agents", data)
+  },
+  setLinkStatus(agentId: string, linked: boolean) {
+    return patch<ApiAgent>(`/agents/${agentId}/link`, { linked_to_main_goal: linked })
+  },
+}
+
+// ========== 记忆系统 API ==========
+
+export const memoryApi = {
+  getRecentConversations(limit: number = 10) {
+    return get<{ conversations: ApiConversation[]; total: number }>(`/memory/recent?limit=${limit}`)
+  },
+}
+
+// ========== 字段命名转换 ==========
+
+function snakeToCamel(obj: any): any {
+  if (obj === null || obj === undefined) return obj
+  if (Array.isArray(obj)) return obj.map(snakeToCamel)
+  if (typeof obj !== "object" || obj instanceof Date) return obj
+  const result: Record<string, any> = {}
+  for (const [key, value] of Object.entries(obj)) {
+    const camelKey = key.replace(/_([a-z])/g, (_, c) => c.toUpperCase())
+    result[camelKey] = snakeToCamel(value)
+  }
+  return result
+}
+
+// ========== 规划 Agent API ==========
+
+import type {
+  ApiChatResponse, ApiAdjustment, ApiDashboardMetrics,
+  ApiDailyReport, ApiCalendarData, ApiConversation,
+  ApiGeneratePlanResponse, ApiPlan,
+} from "./types"
+
+export const agentApi = {
+  chat(message: string) {
+    return post<ApiChatResponse>("/agent/chat", { message })
+  },
+  generatePlan(params: { goal: string; duration_weeks: number; daily_hours: number; current_level?: string }) {
+    return post<ApiGeneratePlanResponse>("/agent/generate-plan", params)
+  },
+}
+
+// ========== 规划管理 API ==========
+
+export const planningApi = {
+  async getCurrent() {
+    const res = await get<ApiPlan>("/plans/current")
+    if (res.data) res.data = snakeToCamel(res.data)
+    return res as any
+  },
+  adjust(planId: string, reason: string) {
+    return post<ApiAdjustment>("/plans/adjust", { plan_id: planId, reason })
+  },
+  acceptAdjustment(adjustmentId: string) {
+    return post<{ plan_id: string; updated_at: string; version: string; change_log: { time: string; changes: string[] }[] }>(
+      "/plans/adjust/accept", { adjustment_id: adjustmentId }
+    )
+  },
+  feedbackIntention(params: { adjustment_id: string; intention_tag: string; confirmed: boolean; correction?: string }) {
+    return post<{ adjustment_id: string; intention_tag: string; confirmed: boolean; recorded: boolean }>(
+      "/plans/adjust/intention", params
+    )
+  },
+  rejectAdjustment(adjustmentId: string) {
+    return post<void>("/plans/adjust/reject", { adjustment_id: adjustmentId })
+  },
+}
+
+// ========== 仪表盘 API ==========
+
+export const dashboardApi = {
+  async getMetrics() {
+    const res = await get<ApiDashboardMetrics>("/dashboard/metrics")
+    if (res.data) res.data = snakeToCamel(res.data)
+    return res as any
+  },
+}
+
+// ========== 报告 API ==========
+
+export const reportsApi = {
+  getDaily(date?: string) {
+    return get<ApiDailyReport>(`/reports/daily${date ? "?date=" + date : ""}`)
+  },
+  getAdjustmentPatterns(days: number = 7) {
+    return get<{ total_adjustments: number; patterns: any[]; ai_summary: string }>(
+      `/reports/adjustment-patterns?days=${days}`
+    )
+  },
+}
+
+// ========== 日历 API ==========
+
+export const calendarApi = {
+  getPhases() {
+    return get<ApiCalendarData>("/calendar/phases")
+  },
+}
+
+// ========== 定制 Agent API ==========
+
+import type { ApiAgent } from "./types"
+
+export const agentsApi = {
+  list() {
+    return get<{ agents: ApiAgent[] }>("/agents")
+  },
+  create(data: { name: string; role: string; linked_to_main_goal: boolean }) {
+    return post<ApiAgent>("/agents", data)
+  },
+  setLinkStatus(agentId: string, linked: boolean) {
+    return patch<ApiAgent>(`/agents/${agentId}/link`, { linked_to_main_goal: linked })
+  },
+}
+
+// ========== 记忆系统 API ==========
+
+export const memoryApi = {
+  getRecentConversations(limit: number = 10) {
+    return get<{ conversations: ApiConversation[]; total: number }>(`/memory/recent?limit=${limit}`)
+  },
+}
