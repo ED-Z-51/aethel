@@ -89,3 +89,64 @@
 2. 建议先创建 `feature/agent-init` 分支再开始后端开发
 3. 数据库使用 H2 开发模式，无需安装 PostgreSQL
 4. CLAUDE.md 中描述的人员B已完成内容（如后端认证等）与实际不符，实际 backend/ 目录不存在
+
+---
+
+## 2026-06-05 Session 2 — Agent C Phase 2
+
+### 做了什么
+- **Dashboard 模块**: `DashboardService` + `DashboardController` — 聚合 Plan/Todo/PomodoroRecord/Adjustment 生成 7 项核心指标
+- **Reports 模块**: `ReportsService` + `ReportsController` — 日报数据 + 调整模式分析，AI 洞察调用 LLMService
+- **Calendar 模块**: `CalendarService` + `CalendarController` — 阶段/里程碑/每日任务聚合
+- **依赖合并**: 从 `feature/agent-manager-planning` cherry-pick 实体+Mapper 到 agentc 分支
+- **修复编译错误**: PlanningController 的 `ApiResponse.success(int, String)` 错误调用
+
+### 当前进度
+| 模块 | 状态 |
+|------|:----:|
+| Dashboard (GET /api/dashboard/metrics) | ✅ |
+| Reports (GET /api/reports/daily + patterns) | ✅ |
+| Calendar (GET /api/calendar/phases) | ✅ |
+| Planning (generate/current/adjust) | 🟡 已提交但未完整测试 |
+
+### 已提交的 commit
+```
+40e83df feat(calendar): 实现日历阶段模块 Service + Controller
+be12cb4 feat(reports): 实现报告模块 Service + Controller
+7b5748b feat(dashboard): 实现仪表盘模块 Service + Controller
+60b5cf1 feat(backend): 创建规划Agent模块实体与Mapper (cherry-pick)
+```
+
+### 下次开始前要了解的事
+1. Agent C Phase 2 全部完成，分支 `feature/agentc-planning` 可安全合并到 agentb
+2. 所有新接口需 JWT 认证
+3. ReportsService 的 AI 洞察依赖 `DEEPSEEK_API_KEY` 环境变量
+4. 前端尚未对接，等待后端合并后统一联调
+
+---
+
+## 2026-06-05 Session 3 — 3-Agent 分支合并
+
+### 做了什么
+- **分支合并**: 将 3 个 Agent 分支全部合并到 `feature/agent-manager-planning`
+  - `feature/agentb-planning` (Agent B) — 最完整，含 auth 页面 + 全部控制器/服务
+  - `feature/agent-planning` (Agent A) — 含 Phase 3 前端对接 + 记忆系统
+- **冲突解决**: 修复 api.ts 注释编码冲突、Java 文件格式化冲突、前端页面冲突
+- **进度表更新**: 同步 3-Agent 并行开发调度方案的进度跟踪表，反映真实完成状态
+- **编译验证**: TypeScript `tsc --noEmit` ✅ | Maven `compile` ✅
+
+### 当前分支状态
+| 文件 | 状态 |
+|------|:----:|
+| `feature/agent-manager-planning` | 三个 Agent 工作已合并 |
+| `feature/agentb-planning` | 保持不动 |
+| `feature/agentc-planning` | 保持不动 |
+| `feature/agent-planning` | 保持不动 |
+
+### 已知问题 / TODO
+- [ ] **路由守卫 middleware.ts** — 所有分支均缺失，需创建
+- [ ] **规划调整系列**（adjust/accept/intention/reject）— 后端 DTO 已存在，但未实现完整的 Service 逻辑
+- [ ] **应用启动配置** — 当前 application.yml 使用 PostgreSQL + DeepSeek 环境变量，需确认本地开发环境配置
+
+### 联调状态
+- 未开始联调（需要先确认应用能启动）

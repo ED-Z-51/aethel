@@ -1,25 +1,45 @@
 "use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { AppLayout } from "@/components/app-layout"
-import { BarChart3, TrendingUp, Target, AlertCircle, Sparkles, Check, Edit3, Lightbulb } from "lucide-react"
+import { BarChart3, TrendingUp, Target, AlertCircle, Sparkles, Check, Edit3, Lightbulb, Loader2 } from "lucide-react"
+import { reportsApi } from "@/lib/api"
+import type { ApiDailyReport } from "@/lib/types"
 
 export default function ReportsPage() {
   const [activeTab, setActiveTab] = useState<"daily" | "weekly" | "monthly">("daily")
+  const [report, setReport] = useState<ApiDailyReport | null>(null)
+  const [loading, setLoading] = useState(true)
 
-  const stats = [
-    { label: "任务完成率", value: "85%", trend: "+5%" },
-    { label: "专注时长", value: "156分钟", trend: "+23%" },
-    { label: "连续天数", value: "7天", trend: "+2天" },
-    { label: "建议采纳率", value: "72%", trend: "+8%" },
-  ]
+  useEffect(() => {
+    loadReport()
+  }, [activeTab])
 
-  const adjustmentPatterns = [
-    { tag: "时间压力", count: 2, trend: "↑ 本周增加", description: "因外部事务主动缩减任务量" },
-    { tag: "进度超前", count: 1, trend: "→ 持平", description: "提前完成阶段目标，申请加速" },
-  ]
+  const loadReport = async () => {
+    setLoading(true)
+    try {
+      const res = await reportsApi.getDaily()
+      if (res.code === 200 && res.data) {
+        setReport(res.data)
+      }
+    } catch {
+      // ignore
+    } finally {
+      setLoading(false)
+    }
+  }
 
-  return (
+  if (loading) {
+    return (
+      <AppLayout>
+        <div className="flex items-center justify-center min-h-[60vh]">
+          <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        </div>
+      </AppLayout>
+    )
+  }
+
+        return (
     <AppLayout>
       <div className="p-6">
         {/* Header */}
@@ -45,16 +65,39 @@ export default function ReportsPage() {
 
         {/* Stats */}
         <div className="grid grid-cols-4 gap-4 mb-6">
-          {stats.map((stat, index) => (
-            <div key={index} className="p-4 rounded-lg border border-border bg-card">
-              <div className="text-sm text-muted-foreground mb-1">{stat.label}</div>
-              <div className="text-2xl font-bold mb-1">{stat.value}</div>
-              <div className="text-xs text-green-600 flex items-center gap-1">
-                <TrendingUp className="h-3 w-3" />
-                {stat.trend}
-              </div>
+          <div className="p-4 rounded-lg border border-border bg-card">
+            <div className="text-sm text-muted-foreground mb-1">任务完成率</div>
+            <div className="text-2xl font-bold mb-1">{Math.round((report?.stats.completion_rate ?? 0) * 100)}%</div>
+            <div className="text-xs text-green-600 flex items-center gap-1">
+              <TrendingUp className="h-3 w-3" />当日
             </div>
-          ))}
+          </div>
+          <div className="p-4 rounded-lg border border-border bg-card">
+            <div className="text-sm text-muted-foreground mb-1">专注时长</div>
+            <div className="text-2xl font-bold mb-1">{report?.stats.focus_minutes ?? 0}分钟</div>
+            <div className="text-xs text-green-600 flex items-center gap-1">
+              <TrendingUp className="h-3 w-3" />今日累计
+            </div>
+          </div>
+          <div className="p-4 rounded-lg border border-border bg-card">
+            <div className="text-sm text-muted-foreground mb-1">连续天数</div>
+            <div className="text-2xl font-bold mb-1">{report?.stats.streak_days ?? 0}天</div>
+            <div className="text-xs text-green-600 flex items-center gap-1">
+              <TrendingUp className="h-3 w-3" />最长连续
+            </div>
+          </div>
+          <div className="p-4 rounded-lg border border-border bg-card">
+            <div className="text-sm text-muted-foreground mb-1">建议采纳率</div>
+            <div className="text-2xl font-bold mb-1">{Math.round((report?.stats.adoption_rate ?? 0) * 100)}%</div>
+            <div className="text-xs text-green-600 flex items-center gap-1">
+              <TrendingUp className="h-3 w-3" />总体
+            </div>
+          </div>
+        </div>
+
+        {/* 动态日期 */}
+        <div className="mb-4 text-xs text-muted-foreground">
+          报告日期：{report?.date ?? "今日"}
         </div>
 
         {/* AI Insights */}
@@ -64,24 +107,28 @@ export default function ReportsPage() {
             <h2 className="font-semibold">AI 洞察</h2>
           </div>
           <div className="space-y-3">
-            <div className="flex items-start gap-3">
-              <div className="p-1.5 rounded-md bg-green-500/10 text-green-600 mt-0.5">
-                <TrendingUp className="h-3 w-3" />
+            {report?.ai_insights.strengths.map((s, i) => (
+              <div key={`s-${i}`} className="flex items-start gap-3">
+                <div className="p-1.5 rounded-md bg-green-500/10 text-green-600 mt-0.5">
+                  <TrendingUp className="h-3 w-3" />
+                </div>
+                <div>
+                  <p className="text-sm font-medium">{s.title}</p>
+                  <p className="text-sm text-muted-foreground">{s.description}</p>
+                </div>
               </div>
-              <div>
-                <p className="text-sm font-medium">趋势向好</p>
-                <p className="text-sm text-muted-foreground">任务完成率连续 3 天提升，专注时长保持稳定，说明当前规划节奏适合你。</p>
+            ))}
+            {report?.ai_insights.risks.map((r, i) => (
+              <div key={`r-${i}`} className="flex items-start gap-3">
+                <div className="p-1.5 rounded-md bg-yellow-500/10 text-yellow-600 mt-0.5">
+                  <AlertCircle className="h-3 w-3" />
+                </div>
+                <div>
+                  <p className="text-sm font-medium">{r.title}</p>
+                  <p className="text-sm text-muted-foreground">{r.description}</p>
+                </div>
               </div>
-            </div>
-            <div className="flex items-start gap-3">
-              <div className="p-1.5 rounded-md bg-yellow-500/10 text-yellow-600 mt-0.5">
-                <AlertCircle className="h-3 w-3" />
-              </div>
-              <div>
-                <p className="text-sm font-medium">需要注意</p>
-                <p className="text-sm text-muted-foreground">统计心理学专项训练进度落后于规划，建议适当调整时间分配。</p>
-              </div>
-            </div>
+            ))}
           </div>
         </div>
 
@@ -91,68 +138,58 @@ export default function ReportsPage() {
             <Edit3 className="h-5 w-5 text-primary" />
             <h2 className="font-semibold">调整模式分析</h2>
           </div>
-          <p className="text-sm text-muted-foreground mb-4">本周你共调整了 3 次规划，其中有 2 次是缩减任务量，是否考虑重新评估每日总负荷？</p>
-          <div className="space-y-2">
-            {adjustmentPatterns.map((pattern, i) => (
-              <div key={i} className="flex items-center justify-between p-3 rounded-md bg-muted/50">
-                <div className="flex items-center gap-3">
-                  <div className="p-1.5 rounded-md bg-primary/10 text-primary">
-                    <Lightbulb className="h-3 w-3" />
+          {report?.adjustment_patterns && report.adjustment_patterns.length > 0 ? (
+            <>
+              <p className="text-sm text-muted-foreground mb-4">
+                共 {report.adjustment_patterns.reduce((s, p) => s + p.count, 0)} 次调整
+              </p>
+              <div className="space-y-2">
+                {report.adjustment_patterns.map((pattern, i) => (
+                  <div key={i} className="flex items-center justify-between p-3 rounded-md bg-muted/50">
+                    <div className="flex items-center gap-3">
+                      <div className="p-1.5 rounded-md bg-primary/10 text-primary">
+                        <Lightbulb className="h-3 w-3" />
+                      </div>
+                      <div>
+                        <p className="text-sm font-medium">{pattern.tag}</p>
+                        <p className="text-xs text-muted-foreground">{pattern.description}</p>
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-sm font-medium">{pattern.count}次</span>
+                      <span className="text-xs text-muted-foreground">
+                        {pattern.trend === "up" ? "↑ 增加" : pattern.trend === "down" ? "↓ 减少" : "→ 持平"}
+                      </span>
+                    </div>
                   </div>
-                  <div>
-                    <p className="text-sm font-medium">{pattern.tag}</p>
-                    <p className="text-xs text-muted-foreground">{pattern.description}</p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-sm font-medium">{pattern.count}次</span>
-                  <span className="text-xs text-muted-foreground">{pattern.trend}</span>
-                </div>
+                ))}
               </div>
-            ))}
-          </div>
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground">暂无调整记录</p>
+          )}
         </div>
 
-        {/* AI Suggestions for Tomorrow */}
+        {/* AI Suggestions */}
         <div className="mb-6 p-5 rounded-lg border border-primary/20 bg-primary/5">
           <div className="flex items-center gap-2 mb-3">
             <Sparkles className="h-5 w-5 text-primary" />
-            <h2 className="font-semibold">明日建议</h2>
+            <h2 className="font-semibold">AI 建议</h2>
           </div>
-          <div className="space-y-2">
-            {[
-              "将统计心理学训练拆分为 2 个 25 分钟番茄钟，降低单次压力",
-              "明日上午优先完成 P0 任务，下午处理 P1 任务",
-              "建议明日增加 15 分钟长难句专项训练（基于本周调整模式分析）",
-            ].map((suggestion, i) => (
-              <div key={i} className="flex items-start gap-2 p-2">
-                <div className="p-1 rounded bg-primary/10 text-primary mt-0.5">
-                  <Check className="h-3 w-3" />
+          {report?.suggestions && report.suggestions.length > 0 ? (
+            <div className="space-y-2">
+              {report.suggestions.map((suggestion, i) => (
+                <div key={i} className="flex items-start gap-2 p-2">
+                  <div className="p-1 rounded bg-primary/10 text-primary mt-0.5">
+                    <Check className="h-3 w-3" />
+                  </div>
+                  <p className="text-sm">{suggestion}</p>
                 </div>
-                <p className="text-sm">{suggestion}</p>
-              </div>
-            ))}
-          </div>
-          <button className="mt-3 flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-primary text-primary-foreground text-sm hover:bg-primary/90 transition-colors">
-            <Check className="h-3 w-3" />
-            一键采纳所有建议
-          </button>
-        </div>
-
-        {/* History */}
-        <div>
-          <h2 className="text-sm font-medium mb-3">历史报告</h2>
-          <div className="space-y-2">
-            {["2026-06-03", "2026-06-02", "2026-06-01", "2026-05-31", "2026-05-30"].map((date, index) => (
-              <div key={index} className="flex items-center justify-between p-4 rounded-lg border border-border bg-card hover:bg-muted/50 transition-colors cursor-pointer">
-                <div className="flex items-center gap-3">
-                  <BarChart3 className="h-4 w-4 text-muted-foreground" />
-                  <span className="text-sm font-medium">{date}</span>
-                </div>
-                <span className="text-xs text-muted-foreground">已完成</span>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">暂无建议</p>
+          )}
         </div>
       </div>
     </AppLayout>

@@ -1,0 +1,53 @@
+package com.aethel.controller;
+
+import com.aethel.dto.request.ChatRequest;
+import com.aethel.dto.response.ApiResponse;
+import com.aethel.dto.response.ChatResponse;
+import com.aethel.service.LLMService;
+import com.aethel.service.MemoryService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.web.bind.annotation.*;
+
+import java.io.IOException;
+import java.time.LocalDate;
+
+@Slf4j
+@Tag(name = "规划Agent", description = "AI 规划助手相关接口")
+@RestController
+@RequestMapping("/api/agent")
+@RequiredArgsConstructor
+@CrossOrigin(origins = "*")
+public class AgentController {
+
+    private final LLMService llmService;
+    private final MemoryService memoryService;
+
+    @Operation(summary = "AI 对话")
+    @PostMapping("/chat")
+    public ApiResponse<ChatResponse> chat(@RequestBody ChatRequest request) {
+        try {
+            String userId = SecurityContextHolder.getContext().getAuthentication().getName();
+
+            // 按日期分组会话（同一天的对话属于同一会话）
+            String conversationId = "chat_" + userId + "_" + LocalDate.now();
+
+            // 保存用户消息
+            memoryService.saveMessage(userId, conversationId, "user", request.getMessage());
+
+            String reply = llmService.chat(request.getMessage());
+
+            // 保存 AI 回复
+            memoryService.saveMessage(userId, conversationId, "assistant", reply);
+
+            ChatResponse data = new ChatResponse(reply, false, null);
+            return ApiResponse.success(data);
+        } catch (IOException e) {
+            log.error("AI 对话失败: {}", e.getMessage());
+            return ApiResponse.error("AI 服务暂时不可用，请稍后再试");
+        }
+    }
+}

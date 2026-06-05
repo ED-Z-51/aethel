@@ -140,7 +140,8 @@ Content-Type: application/json
 
 ## 2. 规划Agent模块
 
-### 2.1 POST /api/agent/chat - AI对话
+### 2.1 POST /api/agent/chat - AI对话  ✅
+_状态：已实现，Agent C 完成_
 
 **描述**：与AI规划助手进行对话
 
@@ -624,7 +625,9 @@ curl -X GET http://localhost:8080/api/dashboard/metrics \
 
 ## 6. 记忆系统模块
 
-### 6.1 GET /api/memory/recent - 获取最近对话
+### 6.1 GET /api/memory/recent - 获取最近对话  ✅
+
+_状态：已实现，人员A完成。AgentController.chat 自动持久化消息到 chat_messages 表。_
 
 **描述**：获取用户最近的对话历史，用于上下文记忆。
 
@@ -654,7 +657,7 @@ curl -X GET http://localhost:8080/api/dashboard/metrics \
 }
 ```
 
-> ⚠️ **前端实现状态**：记忆系统尚未在前端集成。Chat页面当前使用本地state管理消息，未调用 `/api/memory/recent` 接口。此接口准备就绪后前端再对接。
+> ✅ **前端实现状态**：记忆系统已在前端集成。Chat 页面调用 `memoryApi.getRecentConversations()` 加载历史记录。
 
 ---
 
@@ -685,25 +688,27 @@ curl -X GET http://localhost:8080/api/dashboard/metrics \
 
 ## 8. 联调注意事项
 
-1. **跨域问题**：后端需配置CORS
-2. **Token管理**：前端计划统一通过 `src/lib/api.ts` 携带 token（**当前尚未实现**，前端为纯 Mock 状态）
-3. **401处理**：全局拦截，跳转登录页（**登录/注册页面当前前端未实现**，需排期）
-4. **慢接口处理**：大模型相关接口可能较慢，前端需展示加载状态（OnboardingFlow 已预留 `isGenerating` 状态）
-5. **请求重试**：大模型接口失败时可考虑重试1次
+1. **跨域问题**：后端已配置 CORS（`@CrossOrigin(origins = "*")`）
+2. **Token管理**：前端已通过 `src/lib/api.ts` 统一携带 token（自动从 localStorage 读取 + 401 跳转登录）
+3. **慢接口处理**：大模型相关接口可能较慢，前端已展示加载状态（chat/planning 均有 spinner）
+4. **请求重试**：大模型接口失败时可考虑重试1次
 
 ### 8.1 当前对接状态
 
 | 模块 | 实现状态 | 说明 |
 |------|---------|------|
 | 页面UI | ✅ 全部完成 | 10个页面均有完整UI |
-| Mock数据 | ✅ 全部Mock | 所有数据为硬编码 |
-| API调用 | ✅ 已完成 | `src/lib/api.ts` 由人员B创建（272行统一封装） |
-| Token管理 | ✅ 已完成 | api.ts中统一管理，store.ts UserStore持久化 |
-| Auth登录 | ❌ 未开始 | 前端登录/注册页面待创建 |
+| API调用 | ✅ 已完成 | `src/lib/api.ts` 统一封装（含 Token 管理 + snakeToCamel） |
+| Token管理 | ✅ 已完成 | api.ts 统一携带 + 401 跳转 + store.ts 持久化 |
+| Auth登录/注册 | ✅ 已完成 | 前端 login/register 页面 + AuthStore + 路由守卫 |
 | timer/todos对接 | ✅ 已完成 | 人员B已对接真实API |
-| chat/planning对接 | ❌ 待开发 | 需人员A完成后端后再对接 |
-
-> 联调前前端需完成：api.ts 构建、auth页面开发、token管理。
+| chat 对话 | ✅ 已完成 | 后端 AgentController + 前端 chat 页面对接真实 API + 记忆系统 |
+| planning 规划 | ✅ 已完成 | generate/current/adjust 全闭环 + 前端对接 |
+| dashboard 仪表盘 | ✅ 已完成 | 首页对接真实 GET /api/dashboard/metrics |
+| reports 报告 | ✅ 已完成 | 报告页对接真实 GET /api/reports/daily |
+| calendar 日历 | ✅ 已完成 | 日历页对接真实 GET /api/calendar/phases |
+| agents 定制 Agent | ✅ 已完成 | 后端 CRUD + 前端对接 |
+| memory 记忆系统 | ✅ 已完成 | GET /api/memory/recent + AgentController 自动持久化 |
 
 ---
 

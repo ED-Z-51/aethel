@@ -125,3 +125,99 @@ export interface SocraticStep {
   field: keyof ColdStartInput
   type: 'text' | 'number' | 'textarea'
 }
+
+// ========== API 原始类型（snake_case，api.ts 内部使用） ==========
+
+export interface ApiChatResponse {
+  reply: string
+  is_suggestion: boolean
+  suggestion_id: string | null
+}
+
+export interface ApiPlan {
+  plan_id: string
+  user_id: string
+  goal: string
+  duration_weeks?: number
+  daily_hours?: number
+  current_level?: string
+  status: 'active' | 'paused' | 'completed'
+  version: string
+  phases: ApiPlanPhase[]
+  version_history?: { version: string; updated_at: string; description: string }[]
+  created_at: string
+  updated_at: string
+}
+
+export interface ApiPlanPhase {
+  phase_id: string
+  plan_id: string
+  name: string
+  description?: string
+  week_start: number
+  week_end: number
+  start_date?: string
+  end_date?: string
+  progress: number
+}
+
+export interface ApiGeneratePlanResponse {
+  plan_id: string
+  goal: string
+  status: string
+  phases: ApiPlanPhase[]
+  created_at: string
+}
+
+export interface ApiAdjustment {
+  adjustment_id: string
+  plan_id: string
+  reason: string
+  suggested_changes: any[]
+  ai_reasoning: string
+  intention_tag?: string
+  intention_confirmed?: boolean
+  status: string
+  created_at: string
+}
+
+export interface ApiDashboardMetrics {
+  today_tasks: { total: number; completed: number }
+  completion_rate: number
+  focus_minutes: number
+  streak_days: number
+  weekly_trend: { date: string; rate: number }[]
+  phase_progress: { name: string; progress: number; start: string; end: string }
+  recent_adjustments: ApiAdjustment[]
+}
+
+export interface ApiDailyReport {
+  date: string
+  stats: { completion_rate: number; focus_minutes: number; streak_days: number; adoption_rate: number }
+  ai_insights: { strengths: { title: string; description: string }[]; risks: { title: string; description: string }[] }
+  adjustment_patterns: { tag: string; count: number; trend: string; description: string }[]
+  suggestions: string[]
+}
+
+export interface ApiCalendarData {
+  phases: { phase_id: string; name: string; start_date: string; end_date: string; progress: number; task_completion: { total: number; completed: number } }[]
+  milestones: { date: string; title: string; description: string }[]
+  daily_tasks: { date: string; completed: number; total: number }[]
+}
+
+export interface ApiConversation {
+  conversation_id: string
+  created_at: string
+  messages: { role: string; content: string }[]
+}
+
+export interface ApiAgent {
+  agent_id: string
+  user_id: string
+  name: string
+  role: string
+  type: 'planning' | 'custom'
+  linked_to_main_goal: boolean
+  status: 'active' | 'inactive'
+  created_at: string
+}

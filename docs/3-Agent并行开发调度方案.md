@@ -117,28 +117,28 @@ Auth Page  ←— 前端入口，不登录进不去
 
 ## 4. 进度跟踪表
 
-| Phase | 任务 | 负责人 | 状态 | 完成日期 |
-|:-----:|:----|:-----:|:----:|:--------:|
-| **1** | 创建功能分支 | Agent A | ⏳ | |
-| | Plan 实体 + plans 表 | Agent A | ⏳ | |
-| | Agent 实体 + agents 表 | Agent A | ⏳ | |
-| | application.yml 配置 | Agent A | ⏳ | |
-| | api.ts 补充类型 | Agent A | ⏳ | |
-| | Auth 前端页面 | Agent B | ⏳ | |
-| | AuthStore 路由守卫 | Agent B | ⏳ | |
-| | LLMService 集成 | Agent C | ⏳ | |
-| | AgentController.chat | Agent C | ⏳ | |
-| | Chat DTO | Agent C | ⏳ | |
-| **2** | PlanningService + generate-plan | Agent A | ⏳ | |
-| | GET /api/plans/current | Agent A | ⏳ | |
-| | 前端 /chat 对接 | Agent A | ⏳ | |
-| | 规划调整系列 | Agent B | ⏳ | |
-| | 前端 /planning 对接 | Agent B | ⏳ | |
-| | DashboardController | Agent C | ⏳ | |
-| | ReportsController | Agent C | ⏳ | |
-| | CalendarController | Agent C | ⏳ | |
-| **3** | 前端首页 / reports / calendar 对接 | Agent A | ⏳ | |
-| | 记忆系统 | Agent A | ⏳ | |
-| | 定制 Agent CRUD | Agent B | ⏳ | |
-| | 整体联调 + Bug修复 | 全员 | ⏳ | |
-| | 文档同步 | 全员 | ⏳ | |
+| Phase | 任务 | 负责人 | 状态 | 完成日期 | 分支 |
+|:-----:|:----|:-----:|:----:|:--------:|:----:|
+| **1** | 创建功能分支 | 管理 | ✅ | 2026-06-05 | `feature/agent-*` 三个分支 |
+| | Plan 实体 + plans 表 + Mapper | Agent A | ✅ | 2026-06-05 | `feature/agent-planning` |
+| | Agent 实体 + agents 表 + Mapper | Agent A | ✅ | 2026-06-05 | `feature/agent-planning` |
+| | application.yml 配置 | Agent C | ✅ | 2026-06-05 | `feature/agentc-planning` |
+| | api.ts 补充类型 | Agent A | ✅ | 2026-06-05 | `feature/agent-planning` |
+| | Auth 前端页面 | Agent B | ✅ | 2026-06-05 | `feature/agentb-planning` |
+| | LLMService 集成 | Agent C | ✅ | 2026-06-05 | `feature/agentc-planning` |
+| | AgentController + Chat DTO | Agent C | ✅ | 2026-06-05 | `feature/agentc-planning` |
+| **2** | PlanningService + generate-plan | Agent A | ✅ | 2026-06-05 | `feature/agent-planning` |
+| | GET /api/plans/current | Agent A | ✅ | 2026-06-05 | `feature/agent-planning` |
+| | 前端 /chat 对接 | Agent A | ✅ | 2026-06-05 | `feature/agent-planning` |
+| | 规划调整系列 | Agent B | ⏳ | | |
+| | 前端 /planning 对接 | Agent B | ✅ | 2026-06-05 | `feature/agentb-planning` |
+| | DashboardController | Agent C | ✅ | 2026-06-05 | `feature/agentc-planning` |
+| | ReportsController | Agent C | ✅ | 2026-06-05 | `feature/agentc-planning` |
+| | CalendarController | Agent C | ✅ | 2026-06-05 | `feature/agentc-planning` |
+| **3** | 前端首页 / reports / calendar 对接 | Agent A | ✅ | 2026-06-05 | `feature/agent-planning` |
+| | 对话页接入记忆系统 | Agent A | ✅ | 2026-06-05 | `feature/agent-planning` |
+| | 定制 Agent CRUD | Agent B | ✅ | 2026-06-05 | `feature/agentb-planning` |
+| | 番茄钟关联规划任务 | Agent A/B | ✅ | 2026-06-05 | `feature/agent-planning` |
+| | 路由守卫 middleware | — | ❌ 缺失 | | |
+| | 整体联调 + Bug修复 | 全员 | ⏳ | | |
+| | 文档同步 | 全员 | ⏳ | | |

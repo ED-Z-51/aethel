@@ -12,11 +12,21 @@ spring:
     name: aethel-backend
 
   # ── 数据源配置 ──
+  # ════════════════════════════════════════════════════════════
+  # 开发环境（当前）：MySQL 本地连接
+  # 部署环境（未来）：PostgreSQL（Railway）— 需切换配置
+  # ════════════════════════════════════════════════════════════
   datasource:
-    url: jdbc:postgresql://localhost:5432/aethel
-    username: postgres
-    password: postgres
-    driver-class-name: org.postgresql.Driver
+    url: jdbc:mysql://localhost:3306/aethel?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&characterEncoding=utf8mb4
+    username: root
+    password: 123456
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+    # ── 部署时取消注释下方 PostgreSQL 配置，并注释上方 MySQL 配置 ──
+    # url: jdbc:postgresql://${RAILWAY_TCP_PROXY_HOST:localhost}:${RAILWAY_TCP_PROXY_PORT:5432}/railway
+    # username: ${RAILWAY_DB_USERNAME:postgres}
+    # password: ${RAILWAY_DB_PASSWORD:postgres}
+    # driver-class-name: org.postgresql.Driver
 
   # ── JSON 序列化配置 ──
   # property-naming-strategy: 后端统一使用 snake_case 输出
@@ -45,3 +55,9 @@ springdoc:
 jwt:
   secret: aethel-secret-key-for-jwt-token-2026-06-04   # 签名密钥（生产环境务必修改）
   expiration: 604800000                                  # 过期时间：7天（单位毫秒）
+
+# ── DeepSeek 大模型 API 配置 ──
+deepseek:
+  api:
+    key: ${DEEPSEEK_API_KEY}
+    url: https://api.deepseek.com/v1/chat/completions
