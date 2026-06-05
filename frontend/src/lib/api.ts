@@ -63,8 +63,8 @@ async function request<T>(
   if (res.status === 401) {
     clearToken()
     // 重定向到登录页（如果不在登录页）
-    if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
-      window.location.href = "/login"
+    if (typeof window !== "undefined" && !window.location.pathname.startsWith("/auth")) {
+      window.location.href = "/auth/login"
     }
   }
 
