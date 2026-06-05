@@ -124,19 +124,19 @@ Auth Page  ←— 前端入口，不登录进不去
 | | Agent 实体 + agents 表 | Agent A | ⏳ | |
 | | application.yml 配置 | Agent C | ✅ | Agent C |
 | | api.ts 补充类型 | Agent A | ⏳ | |
-| | Auth 前端页面 | Agent B | ✅ | 2026-06-05 |
-| | AuthStore 路由守卫 | Agent B | ✅ | 2026-06-05 |
-| | LLMService 集成 | Agent C | ⏳ | |
-| | AgentController.chat | Agent C | ⏳ | |
-| | Chat DTO | Agent C | ⏳ | |
-| **2** | PlanningService + generate-plan | Agent A | ⏳ | |
-| | GET /api/plans/current | Agent A | ⏳ | |
+| | Auth 前端页面 | Agent B | ⏳ | |
+| | AuthStore 路由守卫 | Agent B | ⏳ | |
+| | LLMService 集成 | Agent C | ✅ | Agent C |
+| | AgentController.chat | Agent C | ✅ | Agent C |
+| | Chat DTO | Agent C | ✅ | Agent C |
+| **2** | PlanningService + generate-plan | Agent A | ✅ | 2026-06-05 |
+| | GET /api/plans/current | Agent A | ✅ | 2026-06-05 |
 | | 前端 /chat 对接 | Agent A | ⏳ | |
-| | 规划调整系列 | Agent B | ⏳ | |
+| | 规划调整系列 | Agent B | ✅ | 2026-06-05 |
 | | 前端 /planning 对接 | Agent B | ⏳ | |
-| | DashboardController | Agent C | ⏳ | |
-| | ReportsController | Agent C | ⏳ | |
-| | CalendarController | Agent C | ⏳ | |
+| | DashboardController | Agent C | ✅ | 2026-06-05 |
+| | ReportsController | Agent C | ✅ | 2026-06-05 |
+| | CalendarController | Agent C | ✅ | 2026-06-05 |
 | **3** | 前端首页 / reports / calendar 对接 | Agent A | ⏳ | |
 | | 记忆系统 | Agent A | ⏳ | |
 | | 定制 Agent CRUD | Agent B | ⏳ | |
