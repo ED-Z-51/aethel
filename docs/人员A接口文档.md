@@ -140,7 +140,8 @@ Content-Type: application/json
 
 ## 2. 规划Agent模块
 
-### 2.1 POST /api/agent/chat - AI对话
+### 2.1 POST /api/agent/chat - AI对话  ✅
+_状态：已实现，Agent C 完成_
 
 **描述**：与AI规划助手进行对话
 
@@ -701,7 +702,8 @@ curl -X GET http://localhost:8080/api/dashboard/metrics \
 | Token管理 | ✅ 已完成 | api.ts中统一管理，store.ts UserStore持久化 |
 | Auth登录 | ❌ 未开始 | 前端登录/注册页面待创建 |
 | timer/todos对接 | ✅ 已完成 | 人员B已对接真实API |
-| chat/planning对接 | ❌ 待开发 | 需人员A完成后端后再对接 |
+| chat后端 | 🟡 后端✅ 前端❌ | Agent C 已完成 POST /api/agent/chat，前端仍为 Mock |
+| planning后端 | ❌ 待开发 | 需 Agent A 完成后端后再对接 |
 
 > 联调前前端需完成：api.ts 构建、auth页面开发、token管理。
 

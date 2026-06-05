@@ -518,99 +518,18 @@ export const useUserStore = create<UserStore>((set) => ({
 
 ### 后端任务
 
-#### 2.1 大模型API集成
+#### 2.1 大模型API集成  ✅（Agent C 完成）
 **优先级**：P0 | **预计时间**：1小时 | **依赖**：无
 
 **任务内容**：
 
-创建 `src/main/java/com/aethel/service/LLMService.java`：
-```java
-package com.aethel.service;
+> 已由 Agent C 实现，详见 `LLMService.java`
+> - 基础 chat 方法（单轮对话）
+> - chatWithSystem 方法（带系统提示词）
+> - chatWithHistory 方法（多轮对话）
+> - 超时配置：connect=30s, read=60s, write=30s
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
-import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
-import okhttp3.*;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.stereotype.Service;
-
-import java.io.IOException;
-import java.util.*;
-
-@Slf4j
-@Service
-@RequiredArgsConstructor
-public class LLMService {
-
-    @Value("${deepseek.api.key}")
-    private String apiKey;
-
-    @Value("${deepseek.api.url}")
-    private String apiUrl;
-
-    private final OkHttpClient client = new OkHttpClient();
-    private final ObjectMapper objectMapper = new ObjectMapper();
-
-    public String chat(String message) throws IOException {
-        List<Map<String, String>> messages = new ArrayList<>();
-        messages.add(Map.of("role", "user", "content", message));
-
-        Map<String, Object> requestBody = new HashMap<>();
-        requestBody.put("model", "deepseek-chat");
-        requestBody.put("messages", messages);
-
-        RequestBody body = RequestBody.create(
-            MediaType.parse("application/json"),
-            objectMapper.writeValueAsString(requestBody)
-        );
-
-        Request request = new Request.Builder()
-            .url(apiUrl)
-            .addHeader("Authorization", "Bearer " + apiKey)
-            .addHeader("Content-Type", "application/json")
-            .post(body)
-            .build();
-
-        try (Response response = client.newCall(request).execute()) {
-            if (!response.isSuccessful()) {
-                throw new IOException("API调用失败: " + response);
-            }
-
-            JsonNode jsonNode = objectMapper.readTree(response.body().string());
-            return jsonNode.path("choices").path(0).path("message").path("content").asText();
-        }
-    }
-}
-```
-
-创建 `src/main/resources/application.yml`：
-```yaml
-server:
-  port: 8080
-
-spring:
-  application:
-    name: aethel
-
-  datasource:
-    url: jdbc:postgresql://localhost:5432/aethel
-    username: postgres
-    password: postgres
-
-mybatis-plus:
-  configuration:
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
-
-deepseek:
-  api:
-    key: ${DEEPSEEK_API_KEY}
-    url: https://api.deepseek.com/v1/chat/completions
-
-jwt:
-  secret: ${JWT_SECRET:aethel-secret-key-for-jwt-token}
-  expiration: 604800000 # 7天
-```
+> ✅ 已由 Agent C 在 `application.yml` 中追加 DeepSeek 配置
 
 **验收标准**：
 - [ ] 能调用DeepSeek API
@@ -618,61 +537,16 @@ jwt:
 
 ---
 
-#### 2.2 POST /api/agent/chat - AI对话
+#### 2.2 POST /api/agent/chat - AI对话  ✅（Agent C 完成）
 **优先级**：P0 | **预计时间**：2小时 | **依赖**：大模型集成
 
 **任务内容**：
 
-创建 `src/main/java/com/aethel/controller/AgentController.java`：
-```java
-package com.aethel.controller;
-
-import com.aethel.dto.request.ChatRequest;
-import com.aethel.dto.response.ApiResponse;
-import com.aethel.service.LLMService;
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.tags.Tag;
-import lombok.RequiredArgsConstructor;
-import org.springframework.web.bind.annotation.*;
-
-import java.io.IOException;
-import java.util.Map;
-
-@Tag(name = "规划Agent", description = "AI规划助手相关接口")
-@RestController
-@RequestMapping("/api/agent")
-@RequiredArgsConstructor
-@CrossOrigin(origins = "*")
-public class AgentController {
-
-    private final LLMService llmService;
-
-    @Operation(summary = "AI对话")
-    @PostMapping("/chat")
-    public ApiResponse<?> chat(@RequestBody ChatRequest request) {
-        try {
-            String reply = llmService.chat(request.getMessage());
-            return ApiResponse.success(Map.of("reply", reply, "is_suggestion", false));
-        } catch (IOException e) {
-            return ApiResponse.error("AI服务暂时不可用");
-        }
-    }
-}
-```
-
-创建 `src/main/java/com/aethel/dto/request/ChatRequest.java`：
-```java
-package com.aethel.dto.request;
-
-import jakarta.validation.constraints.NotBlank;
-import lombok.Data;
-
-@Data
-public class ChatRequest {
-    @NotBlank
-    private String message;
-}
-```
+> 已由 Agent C 实现
+> - AgentController: POST /api/agent/chat
+> - ChatRequest DTO（含 @NotBlank 校验）
+> - ChatResponse DTO（reply / isSuggestion / suggestionId）
+> - 异常处理：API 不可用时返回 500 错误提示
 
 **验收标准**：
 - [ ] 能发送消息并获取AI回复
@@ -842,7 +716,7 @@ public class PlanningController {
 
 ### Sprint 2 小结
 
-- [ ] AI对话功能完成（后端待开发，前端页面已就绪 ✅）
+- [x] AI对话功能完成（Agent C 后端完成 ✅，前端 Mock 待对接）
 - [ ] 规划生成功能完成（后端待开发，前端页面已就绪 ✅）
 - [ ] 规划展示页面完成（前端页面已就绪 ✅）
 - [ ] 前后端联调（待后端开发完成后进行）

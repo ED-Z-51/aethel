@@ -122,7 +122,7 @@ Auth Page  ←— 前端入口，不登录进不去
 | **1** | 创建功能分支 | Agent A | ⏳ | |
 | | Plan 实体 + plans 表 | Agent A | ⏳ | |
 | | Agent 实体 + agents 表 | Agent A | ⏳ | |
-| | application.yml 配置 | Agent A | ⏳ | |
+| | application.yml 配置 | Agent C | ✅ | Agent C |
 | | api.ts 补充类型 | Agent A | ⏳ | |
 | | Auth 前端页面 | Agent B | ✅ | 2026-06-05 |
 | | AuthStore 路由守卫 | Agent B | ✅ | 2026-06-05 |
