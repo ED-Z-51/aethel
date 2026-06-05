@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { ThemeProvider } from "@/components/theme-provider";
+import { AuthInitializer } from "@/components/auth-initializer";
 
 export const metadata: Metadata = {
   title: "Aethel - 以太伙伴",
@@ -16,6 +17,7 @@ export default function RootLayout({
     <html lang="zh-CN" suppressHydrationWarning>
       <body className="font-sans antialiased">
         <ThemeProvider>
+          <AuthInitializer />
           {children}
         </ThemeProvider>
       </body>
