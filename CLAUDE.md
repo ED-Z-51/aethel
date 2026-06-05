@@ -12,10 +12,11 @@
 ```
 1️⃣ 阅读本文件（CLAUDE.md）→ 确定你在帮人员A还是人员B
 2️⃣ 阅读 docs/VIBE_CODING_RULES.md → 了解行为约束
-3️⃣ 阅读你对应角色的【必读文件】
-4️⃣ git branch --show-current → 确认当前分支
-5️⃣ git status → 确认不在冲突中
-6️⃣ 开始工作
+3️⃣ 阅读 docs/DEVELOPMENT_LOG.md → 了解跨 Session 开发进度和决策记录
+4️⃣ 阅读你对应角色的【必读文件】
+5️⃣ git branch --show-current → 确认当前分支
+6️⃣ git status → 确认不在冲突中
+7️⃣ 开始工作
 ```
 
 ---
@@ -36,6 +37,7 @@
 
 | 文件 | 作用 | 更新规则 |
 |------|------|:--------:|
+| `docs/DEVELOPMENT_LOG.md` | 跨Session开发进度与决策日志（🔄 动态） | 自动更新 |
 | `docs/《以太伙伴 Aethel》软件需求规格说明书 3745fa5e3c0480248e89deacff16bc37.md` | 需求定义（🏛️ 约） | 讨论后改 |
 | `docs/《以太伙伴 Aethel》软件设计文档 3725fa5e3c0480f4bb67d22f2a851efc.md` | 架构设计（🏛️ 约） | 讨论后改 |
 | `docs/技术栈与敏捷开发方案.md` | 技术选型（🏛️ 约） | 讨论后改 |
@@ -46,6 +48,7 @@
 | `docs/人员B接口文档.md` | 人员B接口（🔄 动态） | 自动更新 |
 
 > 💡 **约定**：你在人员A的电脑上工作，你的助理AI就只把人员A的文档作为"必读"；人员B的文档留着联调时参考即可。
+> 💡 **熟记**：每次会话开始必须先读 `docs/DEVELOPMENT_LOG.md`，了解跨 Session 上下文后再开始工作。
 
 ---
 
@@ -77,59 +80,74 @@
 ## Team Structure
 
 ### 👤 人员A: 规划Agent模块（前后端）
-- **后端**: 认证、规划Agent、记忆系统
-- **前端**: 登录页、对话页、规划页
+- **后端**: 规划Agent、记忆系统、仪表盘/报告/日历接口 🔴 待开发
+- **前端**: 登录页、对话页、规划页 🔴 待对接真实API
 - **必读**: `docs/人员A任务清单.md` + `docs/人员A接口文档.md`
+- **当前进度**: 前端页面已全部搭建（Mock），后端尚未开始
 
-### 👤 人员B: 工具箱模块（前后端）
-- **后端**: 番茄钟、统计数据、Todo
-- **前端**: 首页、导航、番茄钟、看板、Todo
+### 👤 人员B: 工具箱模块（前后端） ✅ 已完成
+- **后端**: 认证、番茄钟、统计数据、Todo ✅
+- **前端**: 首页、导航、番茄钟、看板、Todo ✅（部分已对接API）
 - **必读**: `docs/人员B任务清单.md` + `docs/人员B接口文档.md`
+- **当前进度**: 全部完成，代码在 `origin/devLsj` 分支
 
 ## Architecture
 
-### 后端结构
+### 后端结构（人员B已完成）
 ```
-backend/src/main/java/com/aethel/
-├── AethelApplication.java          # Spring Boot入口
-├── controller/                     # 控制器层
-├── service/                        # 业务逻辑层
-├── mapper/                         # 数据访问层
-├── entity/                         # 实体类
-├── dto/                            # 数据传输对象
-│   ├── request/
-│   └── response/
-├── config/                         # 配置类
-└── util/                           # 工具类
+backend/
+├── pom.xml                         # Maven依赖（Spring Boot 3.2+ / MyBatis Plus / JWT / OkHttp）
+└── src/main/java/com/aethel/
+    ├── AethelApplication.java          # Spring Boot入口
+    ├── controller/                     # AuthController / TimerController / StatsController / TodoController
+    ├── service/                        # AuthService / TimerService / StatsService / TodoService
+    ├── mapper/                         # UserMapper / TimerMapper / PomodoroRecordMapper / TodoMapper
+    ├── entity/                         # User / Timer / PomodoroRecord / Todo
+    ├── dto/                            # 数据传输对象
+    │   ├── request/                    # RegisterRequest / LoginRequest / StartTimerRequest
+    │   └── response/                   # ApiResponse（通用响应包装）
+    ├── config/                         # SecurityConfig / CorsConfig / JwtAuthFilter / MyBatisPlusConfig
+    └── util/                           # JwtUtil
 ```
 
 ### 前端结构
 ```
 frontend/
-├── app/                            # Next.js App Router
-│   ├── page.tsx                    # 首页（仪表盘）— 人员B
-│   ├── chat/page.tsx               # AI对话 — 人员A
-│   ├── planning/page.tsx           # 智能规划（含冷启动+调整）— 人员A
-│   ├── reports/page.tsx            # 数据报告（含AI洞察）— 人员A
-│   ├── calendar/page.tsx           # 同步日历（含阶段覆盖）— 人员A
-│   ├── timer/page.tsx              # 番茄钟 — 人员B
-│   ├── todos/page.tsx              # 待办清单 — 人员B
-│   ├── agents/page.tsx             # 定制Agent — 人员B
-│   ├── tools/page.tsx              # 工具总览 — 人员B
-│   └── settings/page.tsx           # 设置 — 人员B
-├── components/
-│   ├── app-layout.tsx              # 全局布局
-│   ├── sidebar.tsx                 # 侧边导航
-│   ├── top-bar.tsx                 # 顶栏
-│   ├── dashboard-metrics.tsx       # 仪表盘组件
-│   ├── planning/                   # 规划专用组件 — 人员A
-│   │   ├── onboarding-flow.tsx     #   冷启动引导
-│   │   └── adjust-confirm-card.tsx #   调整确认卡片
-│   └── theme-*.tsx                 # 主题相关
-└── lib/
-    ├── api.ts                      # 共同维护
-    ├── types.ts                    # 共同维护
-    └── store.ts                    # 全局状态
+├── src/
+│   ├── app/                          # Next.js App Router
+│   │   ├── layout.tsx                # 根布局（ThemeProvider + 全局样式）
+│   │   ├── globals.css               # 全局样式 + CSS变量
+│   │   ├── page.tsx                  # 首页（仪表盘）— 人员B ✅ Mock
+│   │   ├── chat/page.tsx             # AI对话 — 人员A ✅ Mock
+│   │   ├── planning/page.tsx         # 智能规划（含冷启动+调整）— 人员A ✅ Mock
+│   │   ├── reports/page.tsx          # 数据报告（含AI洞察）— 人员A ✅ Mock
+│   │   ├── calendar/page.tsx         # 同步日历（含阶段覆盖）— 人员A ✅ Mock
+│   │   ├── timer/page.tsx            # 番茄钟 — 人员B ✅ 已对接API
+│   │   ├── todos/page.tsx            # 待办清单 — 人员B ✅ 已对接API
+│   │   ├── agents/page.tsx           # 定制Agent — 人员B ✅ Mock
+│   │   ├── tools/page.tsx            # 工具总览 — 人员B ✅ Mock
+│   │   ├── settings/page.tsx         # 设置 — 人员B ✅ Mock
+│   │   └── auth/                     # 认证页面 ❌ 待开发
+│   ├── components/
+│   │   ├── app-layout.tsx            # 全局布局
+│   │   ├── sidebar.tsx               # 侧边导航
+│   │   ├── top-bar.tsx               # 顶栏
+│   │   ├── theme-provider.tsx        # next-themes主题提供者
+│   │   ├── theme-toggle.tsx          # 亮/暗模式切换按钮
+│   │   ├── settings-menu.tsx         # 设置菜单
+│   │   ├── dashboard-metrics.tsx     # 仪表盘组件
+│   │   └── planning/                 # 规划专用组件 — 人员A
+│   │       ├── onboarding-flow.tsx   #   冷启动引导
+│   │       └── adjust-confirm-card.tsx # 调整确认卡片
+│   └── lib/
+│       ├── types.ts                  # 共同维护 ✅ 完整类型定义
+│       ├── store.ts                  # 全局状态 ✅ ThemeStore + UserStore
+│       ├── utils.ts                  # 工具函数（cn合并类名等）
+│       └── api.ts                    # 统一API封装 ✅ 含Token管理 + 字段自动转换
+│
+├── tailwind.config.ts
+├── tsconfig.json
+└── package.json
 ```
 
 ## API Conventions
@@ -159,12 +177,12 @@ psql -h localhost -U postgres -d postgres -f backend/src/main/resources/db/schem
 
 ## Sprint Plan (1 Week)
 
-| Sprint | 时间 | 交付物 |
-|--------|------|--------|
-| Sprint 1 | Day 1 | 登录功能 |
-| Sprint 2 | Day 2-3 | AI对话 + 规划生成 + 番茄钟 |
-| Sprint 3 | Day 3-4 | 看板 + 规划展示 |
-| Sprint 4 | Day 4-5 | 完整流程联调 |
+| Sprint | 时间 | 交付物 | 状态 |
+|--------|------|--------|:----:|
+| Sprint 1 | Day 1 | 后端搭建 + 用户认证 + 前端10页面UI | ✅ 完成 |
+| Sprint 2 | Day 2-3 | 番茄钟 + 统计数据 + Todo（含前后端） | ✅ 完成 |
+| Sprint 3 | Day 3-4 | AI对话 + 规划生成 + 规划展示 | 🔴 进行中 |
+| Sprint 4 | Day 4-5 | 记忆系统 + 规划调整 + 仪表盘/报告/日历 | ⏳ 待开始 |
 
 ## Daily Rhythm
 
@@ -183,10 +201,10 @@ psql -h localhost -U postgres -d postgres -f backend/src/main/resources/db/schem
 
 ## Critical Integration Points
 
-1. **JWT认证**: 人员A实现，两人共用
-2. **users表**: 人员A维护，两人共享
+1. **JWT认证**: 人员B已实现完整认证后端（register + login + JWT + SecurityConfig），人员A直接使用
+2. **users/plans/timers/todos表**: 人员B已建全部数据库表，人员A在plans表基础上开发
 3. **API联调**: 按接口文档约定的格式实现
-4. **共享文件**: `api.ts` / `types.ts` / `store.ts` — 修改前通知对方
+4. **共享文件**: `api.ts` / `types.ts` / `store.ts` — 人员B已完成，人员A直接使用
 
 ## Environment Variables
 

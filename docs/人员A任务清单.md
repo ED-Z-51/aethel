@@ -1,8 +1,40 @@
 # 人员A任务清单 - 规划Agent模块
 
 **负责人**：人员A
-**负责模块**：规划Agent（前后端）+ 用户认证
-**预计工作量**：22.5小时（独立）+ 8小时（协作）
+**负责模块**：规划Agent（前后端）
+**预计工作量**：15小时（独立）+ 4小时（协作）
+
+---
+
+> 📌 **项目现状（2026-06-05）**
+> 
+> **人员B已完成（`origin/devLsj` 分支）：**
+> - ✅ 后端全套框架（pom.xml / 入口 / 配置 / 安全 / JWT）
+> - ✅ Auth模块（register + login + JWT + SecurityConfig + CORS）
+> - ✅ Timer模块（开始/暂停/恢复/完成 + 前端对接）
+> - ✅ Stats模块（摘要统计 + 时间线）
+> - ✅ Todo模块（完整CRUD + 前端对接）
+> - ✅ 数据库全部建表（users / plans / timers / pomodoro_records / todos）
+> - ✅ 前端 api.ts（统一API封装 + Token管理 + 字段自动转换）
+> - ✅ 前端 store.ts（ThemeStore + UserStore）
+> - ✅ 前端 timer / todos / home 页面已对接真实API
+> 
+> **你需要做的：**
+> - 🔴 后端：AgentController + PlanningController + 记忆 + 仪表盘/报告/日历
+> - 🔴 前端：auth 登录页 + 规划/对话/报告/日历对接真实API
+> 
+> **合并计划：** 先合并 `origin/devLsj` → `develop`，然后基于 `develop` 开 `feature/agent-planning` 分支开发
+
+**实际路由映射（任务清单代码示例中的路径 vs 实际项目）：**
+
+| 任务清单中的路径 | 实际项目路径 | 状态 |
+|---------------|------------|:----:|
+| `/agent/chat` | `/chat` | ✅ Mock |
+| `/agent/plan/initial` | `/planning`（冷启动集成在此） | ✅ Mock |
+| `/agent/plan` | `/planning`（展示在此） | ✅ Mock |
+| `/auth/login`, `/auth/register` | `/auth/`（待创建） | ❌ |
+| `/reports` | `/reports` | ✅ Mock |
+| `/calendar` | `/calendar` | ✅ Mock |
 
 ---
 
@@ -357,9 +389,16 @@ public class AuthService {
 #### 1.5 登录页面
 **优先级**：P0 | **预计时间**：1小时 | **依赖**：login接口
 
+**当前状态**：❌ 未创建 — `frontend/src/app/auth/` 目录不存在，需要新建
+
 **任务内容**：
 
-创建 `frontend/app/auth/login/page.tsx`：
+创建 `frontend/src/app/auth/login/page.tsx`：
+```tsx
+'use client';
+
+import { useState } from 'react';
+// ...
 ```tsx
 'use client';
 
@@ -428,12 +467,12 @@ export default function LoginPage() {
 #### 1.6 全局状态管理
 **优先级**：P0 | **预计时间**：1小时 | **依赖**：无
 
-**任务内容**：
+**当前状态**：🟡 部分完成 — `frontend/src/lib/store.ts` 已存在，但仅有 ThemeStore（主题切换），缺少 UserStore（用户认证状态）
 
-创建 `frontend/lib/store.ts`：
+**待完善**：在现有 `store.ts` 中添加 UserStore：
+
 ```typescript
-import { create } from 'zustand';
-
+// 需添加到现有 frontend/src/lib/store.ts
 interface UserStore {
   user: { user_id: string; username: string } | null;
   token: string | null;
@@ -442,8 +481,8 @@ interface UserStore {
 }
 
 export const useUserStore = create<UserStore>((set) => ({
-  user: JSON.parse(localStorage.getItem('user') || 'null'),
-  token: localStorage.getItem('token'),
+  user: typeof window !== 'undefined' ? JSON.parse(localStorage.getItem('user') || 'null') : null,
+  token: typeof window !== 'undefined' ? localStorage.getItem('token') : null,
   setUser: (user, token) => {
     localStorage.setItem('user', JSON.stringify(user));
     localStorage.setItem('token', token);
@@ -465,9 +504,13 @@ export const useUserStore = create<UserStore>((set) => ({
 
 ### Sprint 1 小结
 
-- [ ] 项目初始化完成
-- [ ] 用户认证功能完成
-- [ ] 前端能登录并跳转
+- [x] 项目初始化完成 ✅（人员B已完成全套Spring Boot搭建）
+- [x] 用户认证功能完成 ✅（人员B已完成 register + login + JWT）
+- [ ] 前端能登录并跳转（登录页待创建 🔴）
+- [x] 前端页面UI已搭建 ✅（10个页面 + Mock数据）
+- [x] types.ts 类型定义 ✅
+- [x] store.ts UserStore ✅（人员B已补充）
+- [x] api.ts 统一封装 ✅（人员B已完成272行封装）
 
 ---
 
@@ -758,66 +801,10 @@ public class PlanningController {
 #### 2.5 对话界面
 **优先级**：P0 | **预计时间**：2小时 | **依赖**：chat接口
 
-**任务内容**：
+**当前状态**：✅ 页面已存在（`frontend/src/app/chat/page.tsx`），当前使用 Mock 数据
+**后续工作**：对接 `POST /api/agent/chat` 接口，替换 Mock 数据
 
-创建 `frontend/app/agent/chat/page.tsx`：
-```tsx
-'use client';
-
-import { useState } from 'react';
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
-
-export default function ChatPage() {
-  const [messages, setMessages] = useState<Array<{role: string; content: string}>>([]);
-  const [input, setInput] = useState('');
-
-  const sendMessage = async () => {
-    if (!input.trim()) return;
-
-    const userMsg = { role: 'user', content: input };
-    setMessages([...messages, userMsg]);
-    setInput('');
-
-    try {
-      const res = await fetch('http://localhost:8080/api/agent/chat', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
-        },
-        body: JSON.stringify({ message: input })
-      });
-      const data = await res.json();
-      setMessages([...messages, userMsg, { role: 'assistant', content: data.data.reply }]);
-    } catch (error) {
-      alert('发送失败');
-    }
-  };
-
-  return (
-    <div className="flex flex-col h-screen max-w-4xl mx-auto p-4">
-      <h1 className="text-2xl font-bold mb-4">AI规划助手</h1>
-      <div className="flex-1 overflow-y-auto space-y-4 mb-4">
-        {messages.map((msg, idx) => (
-          <div key={idx} className={`p-3 rounded-lg ${msg.role === 'user' ? 'bg-blue-100 ml-8' : 'bg-gray-100 mr-8'}`}>
-            {msg.content}
-          </div>
-        ))}
-      </div>
-      <div className="flex gap-2">
-        <Input
-          placeholder="输入你的问题..."
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyPress={(e) => e.key === 'Enter' && sendMessage()}
-        />
-        <Button onClick={sendMessage}>发送</Button>
-      </div>
-    </div>
-  );
-}
-```
+> ⚠️ **注意**：实际路由为 `/chat`（非 `/agent/chat`），组件已可用
 
 **验收标准**：
 - [ ] 能显示消息流
@@ -828,86 +815,10 @@ export default function ChatPage() {
 #### 2.6 规划输入页面
 **优先级**：P0 | **预计时间**：1小时 | **依赖**：无
 
-**任务内容**：
+**当前状态**：✅ 页面已存在（`frontend/src/app/planning/page.tsx`），含冷启动+展示，当前使用 Mock 数据
+**后续工作**：对接 `POST /api/agent/generate-plan` + `GET /api/plans/current` 接口
 
-创建 `frontend/app/agent/plan/initial/page.tsx`：
-```tsx
-'use client';
-
-import { useState } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
-
-export default function PlanInitialPage() {
-  const [goal, setGoal] = useState('');
-  const [duration, setDuration] = useState(12);
-  const [dailyHours, setDailyHours] = useState(3);
-
-  const generate = async () => {
-    try {
-      const res = await fetch('http://localhost:8080/api/agent/generate-plan', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${localStorage.getItem('token')}`
-        },
-        body: JSON.stringify({
-          goal,
-          durationWeeks: duration,
-          dailyHours,
-          currentLevel: ''
-        })
-      });
-      const data = await res.json();
-      if (data.code === 200) {
-        window.location.href = '/agent/plan';
-      } else {
-        alert(data.message);
-      }
-    } catch (error) {
-      alert('生成失败');
-    }
-  };
-
-  return (
-    <div className="max-w-2xl mx-auto p-6">
-      <Card>
-        <CardHeader>
-          <CardTitle>生成学习规划</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium mb-2">你的目标</label>
-            <Input
-              placeholder="例如：考研英语，目标80分"
-              value={goal}
-              onChange={(e) => setGoal(e.target.value)}
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium mb-2">预计周期（周）</label>
-            <Input
-              type="number"
-              value={duration}
-              onChange={(e) => setDuration(Number(e.target.value))}
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium mb-2">每天可用时间（小时）</label>
-            <Input
-              type="number"
-              value={dailyHours}
-              onChange={(e) => setDailyHours(Number(e.target.value))}
-            />
-          </div>
-          <Button onClick={generate} className="w-full">生成规划</Button>
-        </CardContent>
-      </Card>
-    </div>
-  );
-}
-```
+> ⚠️ **注意**：实际路由为 `/planning`（非 `/agent/plan/initial`），冷启动引导组件 `onboarding-flow.tsx` 已存在
 
 **验收标准**：
 - [ ] 能输入目标、周期、时间
@@ -918,61 +829,10 @@ export default function PlanInitialPage() {
 #### 2.7 规划展示页面
 **优先级**：P0 | **预计时间**：1.5小时 | **依赖**：current接口
 
-**任务内容**：
+**当前状态**：✅ 页面已存在（`frontend/src/app/planning/page.tsx`），含阶段卡片+任务列表UI，当前使用 Mock 数据
+**后续工作**：对接 `GET /api/plans/current` 接口替换 Mock 数据
 
-创建 `frontend/app/agent/plan/page.tsx`：
-```tsx
-'use client';
-
-import { useEffect, useState } from 'react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-
-export default function PlanPage() {
-  const [plan, setPlan] = useState<any>(null);
-
-  useEffect(() => {
-    fetch('http://localhost:8080/api/plans/current', {
-      headers: { 'Authorization': `Bearer ${localStorage.getItem('token')}` }
-    })
-      .then(res => res.json())
-      .then(data => setPlan(data.data));
-  }, []);
-
-  if (!plan) return <div>加载中...</div>;
-
-  return (
-    <div className="max-w-4xl mx-auto p-6">
-      <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold">{plan.goal}</h1>
-        <Button>请求调整</Button>
-      </div>
-
-      <div className="space-y-6">
-        {plan.phases?.map((phase: any) => (
-          <Card key={phase.phase_id}>
-            <CardHeader>
-              <CardTitle>{phase.name}</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-gray-600 mb-4">{phase.description}</p>
-              <div className="space-y-2">
-                {phase.tasks?.map((task: any) => (
-                  <div key={task.task_id} className="flex items-center gap-2">
-                    <input type="checkbox" />
-                    <span>{task.title}</span>
-                    <span className="text-sm text-gray-500">({task.estimated_minutes}分钟)</span>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-    </div>
-  );
-}
-```
+> ⚠️ **注意**：实际路由为 `/planning`（非 `/agent/plan`），与规划输入共用同一页面。规划组件 `adjust-confirm-card.tsx` 也已存在
 
 **验收标准**：
 - [ ] 能展示规划的目标和阶段
@@ -982,9 +842,10 @@ export default function PlanPage() {
 
 ### Sprint 2 小结
 
-- [ ] AI对话功能完成
-- [ ] 规划生成功能完成
-- [ ] 规划展示页面完成
+- [ ] AI对话功能完成（后端待开发，前端页面已就绪 ✅）
+- [ ] 规划生成功能完成（后端待开发，前端页面已就绪 ✅）
+- [ ] 规划展示页面完成（前端页面已就绪 ✅）
+- [ ] 前后端联调（待后端开发完成后进行）
 
 ---
 
@@ -1066,6 +927,10 @@ export default function PlanPage() {
 #### 3.9 规划调整页面（含意图确认卡片）
 **优先级**：P1 | **预计时间**：1小时 | **依赖**：adjust接口
 
+**当前状态**：🟡 组件 `adjust-confirm-card.tsx` 已存在，但尚未对接 `POST /api/plans/adjust` 等接口
+
+> ⚠️ **注意**：调整功能集成在 `/planning` 页面中，非独立页面
+
 **验收标准**：
 - [ ] 能输入调整原因并展示AI意图推测
 - [ ] 能确认/修正意图推测
@@ -1075,6 +940,8 @@ export default function PlanPage() {
 #### 3.10 对话历史展示
 **优先级**：P1 | **预计时间**：0.5小时 | **依赖**：memory接口
 
+**当前状态**：⏳ 页面 `/chat` 已存在，当前使用本地 state 管理消息，未对接 `/api/memory/recent`
+
 **验收标准**：
 - [ ] 能在对话页展示历史
 
@@ -1082,9 +949,9 @@ export default function PlanPage() {
 
 ### Sprint 3 小结
 
-- [ ] 记忆功能完成
-- [ ] 规划调整+意图反馈闭环完成
-- [ ] 仪表盘/报告/日历阶段接口完成
+- [ ] 记忆功能完成（后端 + 前端对接待完成）
+- [ ] 规划调整+意图反馈闭环完成（后端待开发，前端 `adjust-confirm-card.tsx` 已就绪 🟡）
+- [ ] 仪表盘/报告/日历阶段接口完成（后端待开发，前端页面已就绪 ✅）
 
 ---
 
@@ -1104,6 +971,6 @@ export default function PlanPage() {
 
 - [ ] 所有P0功能完成
 - [ ] 与人员B的接口能正常联调
-- [ ] 前端页面能正常跳转
+- [ ] 前端页面能正常跳转（10个页面UI已就绪 ✅）
 - [ ] 无阻塞性bug
 - [ ] 演示流程能跑通

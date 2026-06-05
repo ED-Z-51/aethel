@@ -1,7 +1,8 @@
 # 人员A接口文档 - 规划Agent模块
 
 **负责人**：人员A
-**负责模块**：用户认证、规划Agent、记忆系统、仪表盘、报告、日历阶段
+**负责模块**：规划Agent、记忆系统、仪表盘、报告、日历阶段
+**已由人员B完成**：用户认证（AuthController / AuthService / JWT / SecurityConfig）
 
 ---
 
@@ -55,11 +56,15 @@ Authorization: Bearer {token}  // 需要登录的接口
 
 ---
 
-## 1. 用户认证模块
+## 1. 用户认证模块（🤝 人员B已实现）
 
-### 1.1 POST /api/auth/register - 用户注册
+> 此模块由人员B在 `origin/devLsj` 分支上完成。合并到 develop 后可直接使用。
+> 
+> **实现内容**：AuthController / AuthService / UserMapper / JwtUtil / SecurityConfig / CorsConfig
 
-**描述**：注册新用户
+### 1.1 POST /api/auth/register - 用户注册  ✅
+
+**描述**：注册新用户（人员B已实现）
 
 **请求头**：
 ```
@@ -95,9 +100,9 @@ Content-Type: application/json
 
 ---
 
-### 1.2 POST /api/auth/login - 用户登录
+### 1.2 POST /api/auth/login - 用户登录  ✅
 
-**描述**：用户登录并获取JWT Token
+**描述**：用户登录并获取JWT Token（人员B已实现）
 
 **请求体**：
 ```json
@@ -129,7 +134,7 @@ Content-Type: application/json
 
 **Token说明**：登录后前端存localStorage，后续接口通过 `Authorization: Bearer {token}` 携带，有效期7天。
 
-> ⚠️ **前端实现状态**：登录/注册页面尚未开发，当前为纯前端Mock阶段。联调前需完成auth页面 + api.ts token管理。
+> ✅ **前端对接状态**：人员B已创建 `api.ts` 统一管理Token（自动携带、401拦截），`store.ts` 已包含 UserStore 管理登录状态。前端 `/auth/login` 页面仍需创建。
 
 ---
 
@@ -686,15 +691,17 @@ curl -X GET http://localhost:8080/api/dashboard/metrics \
 4. **慢接口处理**：大模型相关接口可能较慢，前端需展示加载状态（OnboardingFlow 已预留 `isGenerating` 状态）
 5. **请求重试**：大模型接口失败时可考虑重试1次
 
-### 8.1 前端当前状态
+### 8.1 当前对接状态
 
 | 模块 | 实现状态 | 说明 |
 |------|---------|------|
 | 页面UI | ✅ 全部完成 | 10个页面均有完整UI |
 | Mock数据 | ✅ 全部Mock | 所有数据为硬编码 |
-| API调用 | ❌ 未开始 | `src/lib/api.ts` 待创建 |
-| Auth登录 | ❌ 未开始 | 前端无登录/注册页面 |
-| Token管理 | ❌ 未开始 | 无token存储/刷新逻辑 |
+| API调用 | ✅ 已完成 | `src/lib/api.ts` 由人员B创建（272行统一封装） |
+| Token管理 | ✅ 已完成 | api.ts中统一管理，store.ts UserStore持久化 |
+| Auth登录 | ❌ 未开始 | 前端登录/注册页面待创建 |
+| timer/todos对接 | ✅ 已完成 | 人员B已对接真实API |
+| chat/planning对接 | ❌ 待开发 | 需人员A完成后端后再对接 |
 
 > 联调前前端需完成：api.ts 构建、auth页面开发、token管理。
 
