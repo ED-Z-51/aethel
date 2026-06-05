@@ -1,14 +1,14 @@
-/**
- * Aethel 前端 API 调用层
+﻿/**
+ * Aethel 鍓嶇 API 璋冪敤灞?
  *
- * 统一处理：
- * - Base URL（通过 Next.js rewrites 代理到后端）
- * - JWT Token 自动携带
- * - 响应解析
- * - 401 自动跳转登录
+ * 缁熶竴澶勭悊锛?
+ * - Base URL锛堥€氳繃 Next.js rewrites 浠ｇ悊鍒板悗绔級
+ * - JWT Token 鑷姩鎼哄甫
+ * - 鍝嶅簲瑙ｆ瀽
+ * - 401 鑷姩璺宠浆鐧诲綍
  */
 
-// ========== 基础配置 ==========
+// ========== 鍩虹閰嶇疆 ==========
 
 const BASE_URL = "/api"
 
@@ -32,7 +32,7 @@ export function isAuthenticated(): boolean {
   return !!getToken()
 }
 
-// ========== 通用请求方法 ==========
+// ========== 閫氱敤璇锋眰鏂规硶 ==========
 
 interface ApiResponse<T> {
   code: number
@@ -62,7 +62,7 @@ async function request<T>(
 
   if (res.status === 401) {
     clearToken()
-    // 重定向到登录页（如果不在登录页）
+    // 閲嶅畾鍚戝埌鐧诲綍椤碉紙濡傛灉涓嶅湪鐧诲綍椤碉級
     if (typeof window !== "undefined" && !window.location.pathname.startsWith("/auth")) {
       window.location.href = "/auth/login"
     }
@@ -88,7 +88,7 @@ async function del<T>(path: string): Promise<ApiResponse<T>> {
   return request<T>("DELETE", path)
 }
 
-// ========== 认证 API ==========
+// ========== 璁よ瘉 API ==========
 
 export interface LoginData {
   token: string
@@ -110,7 +110,7 @@ export const authApi = {
   },
 }
 
-// ========== 番茄钟 API ==========
+// ========== 鐣寗閽?API ==========
 
 export interface ActiveTimer {
   timer_id: string
@@ -147,7 +147,7 @@ export interface TodayData {
 }
 
 export const timerApi = {
-  /** 开始番茄钟 */
+  /** 寮€濮嬬暘鑼勯挓 */
   start(params: {
     task_name?: string
     task_id?: string
@@ -158,17 +158,17 @@ export const timerApi = {
     return post<ActiveTimer>("/timer/start", params)
   },
 
-  /** 暂停 */
+  /** 鏆傚仠 */
   pause(timerId: string) {
     return post<ActiveTimer>("/timer/pause", { timer_id: timerId })
   },
 
-  /** 恢复 */
+  /** 鎭㈠ */
   resume(timerId: string) {
     return post<ActiveTimer>("/timer/resume", { timer_id: timerId })
   },
 
-  /** 完成 */
+  /** 瀹屾垚 */
   complete(timerId: string) {
     return post<{ timer_id: string; status: string; actual_duration_seconds: number }>(
       "/timer/complete",
@@ -176,18 +176,18 @@ export const timerApi = {
     )
   },
 
-  /** 当前状态（前端每秒轮询） */
+  /** 褰撳墠鐘舵€侊紙鍓嶇姣忕杞锛?*/
   getCurrent() {
     return get<ActiveTimer | null>("/timer/current")
   },
 
-  /** 今日记录 */
+  /** 浠婃棩璁板綍 */
   getToday() {
     return get<TodayData>("/timer/today")
   },
 }
 
-// ========== 统计 API ==========
+// ========== 缁熻 API ==========
 
 export interface StatsData {
   period: string
@@ -271,7 +271,7 @@ export const todoApi = {
   },
 }
 
-// ========== 字段命名转换 ==========
+// ========== 瀛楁鍛藉悕杞崲 ==========
 
 function snakeToCamel(obj: any): any {
   if (obj === null || obj === undefined) return obj
@@ -285,7 +285,7 @@ function snakeToCamel(obj: any): any {
   return result
 }
 
-// ========== 规划 Agent API ==========
+// ========== 瑙勫垝 Agent API ==========
 
 import type {
   ApiChatResponse, ApiAdjustment, ApiDashboardMetrics,
@@ -302,7 +302,7 @@ export const agentApi = {
   },
 }
 
-// ========== 规划管理 API ==========
+// ========== 瑙勫垝绠＄悊 API ==========
 
 export const planningApi = {
   async getCurrent() {
@@ -328,7 +328,7 @@ export const planningApi = {
   },
 }
 
-// ========== 仪表盘 API ==========
+// ========== 浠〃鐩?API ==========
 
 export const dashboardApi = {
   async getMetrics() {
@@ -338,7 +338,7 @@ export const dashboardApi = {
   },
 }
 
-// ========== 报告 API ==========
+// ========== 鎶ュ憡 API ==========
 
 export const reportsApi = {
   getDaily(date?: string) {
@@ -351,7 +351,7 @@ export const reportsApi = {
   },
 }
 
-// ========== 日历 API ==========
+// ========== 鏃ュ巻 API ==========
 
 export const calendarApi = {
   getPhases() {
@@ -359,7 +359,7 @@ export const calendarApi = {
   },
 }
 
-// ========== 定制 Agent API ==========
+// ========== 瀹氬埗 Agent API ==========
 
 import type { ApiAgent } from "./types"
 
@@ -375,119 +375,7 @@ export const agentsApi = {
   },
 }
 
-// ========== 记忆系统 API ==========
-
-export const memoryApi = {
-  getRecentConversations(limit: number = 10) {
-    return get<{ conversations: ApiConversation[]; total: number }>(`/memory/recent?limit=${limit}`)
-  },
-}
-
-// ========== 字段命名转换 ==========
-
-function snakeToCamel(obj: any): any {
-  if (obj === null || obj === undefined) return obj
-  if (Array.isArray(obj)) return obj.map(snakeToCamel)
-  if (typeof obj !== "object" || obj instanceof Date) return obj
-  const result: Record<string, any> = {}
-  for (const [key, value] of Object.entries(obj)) {
-    const camelKey = key.replace(/_([a-z])/g, (_, c) => c.toUpperCase())
-    result[camelKey] = snakeToCamel(value)
-  }
-  return result
-}
-
-// ========== 规划 Agent API ==========
-
-import type {
-  ApiChatResponse, ApiAdjustment, ApiDashboardMetrics,
-  ApiDailyReport, ApiCalendarData, ApiConversation,
-  ApiGeneratePlanResponse, ApiPlan,
-} from "./types"
-
-export const agentApi = {
-  chat(message: string) {
-    return post<ApiChatResponse>("/agent/chat", { message })
-  },
-  generatePlan(params: { goal: string; duration_weeks: number; daily_hours: number; current_level?: string }) {
-    return post<ApiGeneratePlanResponse>("/agent/generate-plan", params)
-  },
-}
-
-// ========== 规划管理 API ==========
-
-export const planningApi = {
-  async getCurrent() {
-    const res = await get<ApiPlan>("/plans/current")
-    if (res.data) res.data = snakeToCamel(res.data)
-    return res as any
-  },
-  adjust(planId: string, reason: string) {
-    return post<ApiAdjustment>("/plans/adjust", { plan_id: planId, reason })
-  },
-  acceptAdjustment(adjustmentId: string) {
-    return post<{ plan_id: string; updated_at: string; version: string; change_log: { time: string; changes: string[] }[] }>(
-      "/plans/adjust/accept", { adjustment_id: adjustmentId }
-    )
-  },
-  feedbackIntention(params: { adjustment_id: string; intention_tag: string; confirmed: boolean; correction?: string }) {
-    return post<{ adjustment_id: string; intention_tag: string; confirmed: boolean; recorded: boolean }>(
-      "/plans/adjust/intention", params
-    )
-  },
-  rejectAdjustment(adjustmentId: string) {
-    return post<void>("/plans/adjust/reject", { adjustment_id: adjustmentId })
-  },
-}
-
-// ========== 仪表盘 API ==========
-
-export const dashboardApi = {
-  async getMetrics() {
-    const res = await get<ApiDashboardMetrics>("/dashboard/metrics")
-    if (res.data) res.data = snakeToCamel(res.data)
-    return res as any
-  },
-}
-
-// ========== 报告 API ==========
-
-export const reportsApi = {
-  getDaily(date?: string) {
-    return get<ApiDailyReport>(`/reports/daily${date ? "?date=" + date : ""}`)
-  },
-  getAdjustmentPatterns(days: number = 7) {
-    return get<{ total_adjustments: number; patterns: any[]; ai_summary: string }>(
-      `/reports/adjustment-patterns?days=${days}`
-    )
-  },
-}
-
-// ========== 日历 API ==========
-
-export const calendarApi = {
-  getPhases() {
-    return get<ApiCalendarData>("/calendar/phases")
-  },
-}
-
-// ========== 定制 Agent API ==========
-
-import type { ApiAgent } from "./types"
-
-export const agentsApi = {
-  list() {
-    return get<{ agents: ApiAgent[] }>("/agents")
-  },
-  create(data: { name: string; role: string; linked_to_main_goal: boolean }) {
-    return post<ApiAgent>("/agents", data)
-  },
-  setLinkStatus(agentId: string, linked: boolean) {
-    return patch<ApiAgent>(`/agents/${agentId}/link`, { linked_to_main_goal: linked })
-  },
-}
-
-// ========== 记忆系统 API ==========
+// ========== 璁板繂绯荤粺 API ==========
 
 export const memoryApi = {
   getRecentConversations(limit: number = 10) {
