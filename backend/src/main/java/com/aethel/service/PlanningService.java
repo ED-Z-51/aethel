@@ -1,0 +1,576 @@
+package com.aethel.service;
+
+import com.aethel.dto.request.*;
+import com.aethel.entity.Adjustment;
+import com.aethel.entity.Plan;
+import com.aethel.entity.PlanPhase;
+import com.aethel.entity.PlanTask;
+import com.aethel.mapper.AdjustmentMapper;
+import com.aethel.mapper.PlanMapper;
+import com.aethel.mapper.PlanPhaseMapper;
+import com.aethel.mapper.PlanTaskMapper;
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.io.IOException;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.*;
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class PlanningService {
+
+    private final LLMService llmService;
+    private final PlanMapper planMapper;
+    private final PlanPhaseMapper planPhaseMapper;
+    private final PlanTaskMapper planTaskMapper;
+    private final AdjustmentMapper adjustmentMapper;
+    private final ObjectMapper objectMapper;
+
+    /**
+     * 生成规划：调用 DeepSeek 生成结构化规划内容并持久化。
+     *
+     * @param request 用户输入的规划参数
+     * @param userId  当前用户 ID
+     * @return 包含 planId、phases 等信息的 Map
+     */
+    @Transactional
+    public Map<String, Object> generatePlan(GeneratePlanRequest request, String userId) {
+        // 暂停其他活跃规划
+        List<Plan> activePlans = planMapper.findByUserIdAndStatus(userId, "active");
+        for (Plan p : activePlans) {
+            p.setStatus("paused");
+            p.setUpdatedAt(LocalDateTime.now());
+            planMapper.updateById(p);
+        }
+
+        // 构建系统提示词
+        String systemPrompt = "你是一个专业的学习规划助手。请根据用户的目标和时间安排，生成一份详细的长期规划。"
+                + "只输出 JSON，不要包含其他文字说明。JSON 格式：\n"
+                + "{\n"
+                + "  \"phases\": [\n"
+                + "    {\n"
+                + "      \"name\": \"阶段名称\",\n"
+                + "      \"description\": \"阶段描述\",\n"
+                + "      \"week_start\": 1,\n"
+                + "      \"week_end\": 4,\n"
+                + "      \"tasks\": [\n"
+                + "        {\n"
+                + "          \"title\": \"任务标题\",\n"
+                + "          \"type\": \"daily\",\n"
+                + "          \"priority\": \"P0\",\n"
+                + "          \"estimated_minutes\": 30\n"
+                + "        }\n"
+                + "      ]\n"
+                + "    }\n"
+                + "  ]\n"
+                + "}\n"
+                + "type 取值范围: daily(每日任务), weekly(周任务), milestone(里程碑)\n"
+                + "priority 取值范围: P0(必须完成), P1(建议完成), P2(有余力再做)";
+
+        String userMessage = String.format(
+                "目标：%s\n周期：%d周\n每天可用：%d小时\n当前水平：%s",
+                request.getGoal(),
+                request.getDurationWeeks(),
+                request.getDailyHours(),
+                request.getCurrentLevel() != null ? request.getCurrentLevel() : "无"
+
+        );
+
+        try {
+            String llmResponse = llmService.chatWithSystem(systemPrompt, userMessage);
+            log.debug("LLM 原始响应: {}", llmResponse);
+
+            // 解析 JSON（兼容 LLM 可能用 ```json 包裹的情况）
+            String jsonStr = llmResponse;
+            if (jsonStr.contains("```")) {
+                jsonStr = jsonStr.replaceAll("(?s)```(?:json)?\\s*", "").trim();
+            }
+
+            JsonNode root = objectMapper.readTree(jsonStr);
+            JsonNode phasesNode = root.get("phases");
+            if (phasesNode == null || !phasesNode.isArray()) {
+                throw new RuntimeException("LLM 返回格式异常：缺少 phases 数组");
+            }
+
+            // 创建规划
+            Plan plan = new Plan();
+            plan.setUserId(userId);
+            plan.setGoal(request.getGoal());
+            plan.setDurationWeeks(request.getDurationWeeks());
+            plan.setDailyHours(request.getDailyHours() != null
+                    ? BigDecimal.valueOf(request.getDailyHours()) : null);
+            plan.setCurrentLevel(request.getCurrentLevel());
+            plan.setStatus("active");
+            plan.setVersion("v1.0");
+            plan.setCreatedAt(LocalDateTime.now());
+            plan.setUpdatedAt(LocalDateTime.now());
+            planMapper.insert(plan);
+
+            String planId = plan.getPlanId();
+
+            // 计算阶段日期
+            LocalDate planStartDate = LocalDate.now();
+            List<Map<String, Object>> phaseList = new ArrayList<>();
+
+            for (JsonNode phaseNode : phasesNode) {
+                PlanPhase phase = new PlanPhase();
+                phase.setPlanId(planId);
+                phase.setName(phaseNode.get("name").asText());
+                phase.setDescription(phaseNode.has("description")
+                        ? phaseNode.get("description").asText() : null);
+                phase.setWeekStart(phaseNode.get("week_start").asInt());
+                phase.setWeekEnd(phaseNode.get("week_end").asInt());
+
+                // 计算阶段起止日期
+                LocalDate phaseStart = planStartDate.plusWeeks(phase.getWeekStart() - 1);
+                LocalDate phaseEnd = planStartDate.plusWeeks(phase.getWeekEnd()).minusDays(1);
+                phase.setStartDate(phaseStart);
+                phase.setEndDate(phaseEnd);
+                phase.setProgress(BigDecimal.ZERO);
+
+                planPhaseMapper.insert(phase);
+                String phaseId = phase.getPhaseId();
+
+                // 解析阶段内任务
+                List<Map<String, Object>> taskList = new ArrayList<>();
+                JsonNode tasksNode = phaseNode.get("tasks");
+                if (tasksNode != null && tasksNode.isArray()) {
+                    for (JsonNode taskNode : tasksNode) {
+                        PlanTask task = new PlanTask();
+                        task.setPhaseId(phaseId);
+                        task.setPlanId(planId);
+                        task.setTitle(taskNode.get("title").asText());
+                        task.setType(taskNode.has("type") ? taskNode.get("type").asText() : "daily");
+                        task.setPriority(taskNode.has("priority") ? taskNode.get("priority").asText() : "P1");
+                        task.setEstimatedMinutes(taskNode.has("estimated_minutes")
+                                ? taskNode.get("estimated_minutes").asInt() : null);
+                        task.setCompleted(false);
+                        planTaskMapper.insert(task);
+
+                        Map<String, Object> taskMap = new LinkedHashMap<>();
+                        taskMap.put("task_id", task.getTaskId());
+                        taskMap.put("title", task.getTitle());
+                        taskMap.put("type", task.getType());
+                        taskMap.put("priority", task.getPriority());
+                        taskMap.put("estimated_minutes", task.getEstimatedMinutes());
+                        taskList.add(taskMap);
+                    }
+                }
+
+                Map<String, Object> phaseMap = new LinkedHashMap<>();
+                phaseMap.put("phase_id", phaseId);
+                phaseMap.put("name", phase.getName());
+                phaseMap.put("week_start", phase.getWeekStart());
+                phaseMap.put("week_end", phase.getWeekEnd());
+                phaseMap.put("description", phase.getDescription());
+                phaseMap.put("tasks", taskList);
+                phaseList.add(phaseMap);
+            }
+
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("plan_id", planId);
+            result.put("goal", plan.getGoal());
+            result.put("status", plan.getStatus());
+            result.put("phases", phaseList);
+            result.put("created_at", plan.getCreatedAt().toString());
+
+            return result;
+
+        } catch (IOException e) {
+            log.error("调用 DeepSeek 生成规划失败", e);
+            throw new RuntimeException("AI 服务暂时不可用，请稍后再试", e);
+        }
+    }
+
+    /**
+     * 获取当前活跃规划（含阶段和任务）。
+     *
+     * @param userId 当前用户 ID
+     * @return 规划完整信息，无规划时返回 null
+     */
+    public Map<String, Object> getCurrentPlan(String userId) {
+        List<Plan> plans = planMapper.findByUserIdAndStatus(userId, "active");
+        if (plans.isEmpty()) {
+            return null;
+        }
+
+        Plan plan = plans.get(0);
+        List<PlanPhase> phases = planPhaseMapper.findByPlanId(plan.getPlanId());
+
+        // 计算当前阶段
+        PlanPhase currentPhase = null;
+        LocalDate today = LocalDate.now();
+        List<Map<String, Object>> phaseList = new ArrayList<>();
+
+        for (PlanPhase phase : phases) {
+            // 计算进度
+            BigDecimal progress = phase.getProgress() != null ? phase.getProgress() : BigDecimal.ZERO;
+
+            // 判断是否为当前阶段
+            if (currentPhase == null && phase.getStartDate() != null && phase.getEndDate() != null) {
+                if (!today.isBefore(phase.getStartDate()) && !today.isAfter(phase.getEndDate())) {
+                    currentPhase = phase;
+                }
+            }
+            // 如果还没找到当前阶段且没有日期范围，用 week_start/week_end 推算
+            if (currentPhase == null && phase.getWeekStart() != null) {
+                LocalDate planStart = today.minusWeeks(1); // 近似
+                LocalDate phaseStart = planStart.plusWeeks(phase.getWeekStart() - 1);
+                LocalDate phaseEnd = planStart.plusWeeks(phase.getWeekEnd()).minusDays(1);
+                if (!today.isBefore(phaseStart) && !today.isAfter(phaseEnd)) {
+                    currentPhase = phase;
+                }
+            }
+
+            // 获取阶段内任务
+            List<PlanTask> tasks = planTaskMapper.findByPhaseId(phase.getPhaseId());
+            List<Map<String, Object>> taskList = new ArrayList<>();
+            for (PlanTask task : tasks) {
+                Map<String, Object> taskMap = new LinkedHashMap<>();
+                taskMap.put("task_id", task.getTaskId());
+                taskMap.put("title", task.getTitle());
+                taskMap.put("type", task.getType());
+                taskMap.put("priority", task.getPriority());
+                taskMap.put("estimated_minutes", task.getEstimatedMinutes());
+                taskMap.put("completed", task.getCompleted());
+                taskList.add(taskMap);
+            }
+
+            Map<String, Object> phaseMap = new LinkedHashMap<>();
+            phaseMap.put("phase_id", phase.getPhaseId());
+            phaseMap.put("name", phase.getName());
+            phaseMap.put("week_start", phase.getWeekStart());
+            phaseMap.put("week_end", phase.getWeekEnd());
+            phaseMap.put("start_date", phase.getStartDate() != null ? phase.getStartDate().toString() : null);
+            phaseMap.put("end_date", phase.getEndDate() != null ? phase.getEndDate().toString() : null);
+            phaseMap.put("description", phase.getDescription());
+            phaseMap.put("progress", progress);
+            phaseMap.put("tasks", taskList);
+            phaseList.add(phaseMap);
+        }
+
+        Map<String, Object> currentPhaseMap = null;
+        if (currentPhase != null) {
+            currentPhaseMap = new LinkedHashMap<>();
+            currentPhaseMap.put("phase_id", currentPhase.getPhaseId());
+            currentPhaseMap.put("name", currentPhase.getName());
+            currentPhaseMap.put("week_start", currentPhase.getWeekStart());
+            currentPhaseMap.put("week_end", currentPhase.getWeekEnd());
+            currentPhaseMap.put("progress", currentPhase.getProgress());
+        }
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("plan_id", plan.getPlanId());
+        result.put("goal", plan.getGoal());
+        result.put("status", plan.getStatus());
+        result.put("phases", phaseList);
+        result.put("current_phase", currentPhaseMap);
+        result.put("version", plan.getVersion());
+        result.put("created_at", plan.getCreatedAt() != null ? plan.getCreatedAt().toString() : null);
+        result.put("updated_at", plan.getUpdatedAt() != null ? plan.getUpdatedAt().toString() : null);
+
+        return result;
+    }
+
+    // ============================================================
+    // 规划调整系列（adjust / accept / reject / intention）
+    // ============================================================
+
+    /**
+     * 请求调整规划 — AI 根据当前规划和用户原因生成调整建议。
+     *
+     * @param userId  当前用户 ID
+     * @param request 调整请求（含 planId + reason）
+     * @return 包含调整建议详情的 Map
+     */
+    @Transactional
+    public Map<String, Object> adjust(String userId, AdjustRequest request) {
+        Plan plan = planMapper.selectById(request.getPlanId());
+        if (plan == null) {
+            throw new IllegalArgumentException("规划不存在");
+        }
+        if (!plan.getUserId().equals(userId)) {
+            throw new IllegalArgumentException("无权操作此规划");
+        }
+
+        // 调用 LLM 生成调整建议
+        Map<String, Object> llmResult = generateAdjustmentSuggestion(plan, request.getReason());
+
+        // 保存调整记录
+        Adjustment adjustment = new Adjustment();
+        adjustment.setPlanId(plan.getPlanId());
+        adjustment.setUserId(userId);
+        adjustment.setReason(request.getReason());
+        try {
+            adjustment.setSuggestedChanges(
+                    objectMapper.writeValueAsString(llmResult.get("suggested_changes")));
+        } catch (JsonProcessingException e) {
+            log.warn("序列化 suggested_changes 失败: {}", e.getMessage());
+            adjustment.setSuggestedChanges("[]");
+        }
+        adjustment.setAiReasoning((String) llmResult.get("reasoning"));
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> intention = (Map<String, Object>) llmResult.get("intention");
+        if (intention != null) {
+            adjustment.setIntentionTag((String) intention.get("tag"));
+        }
+
+        adjustment.setStatus("pending");
+        adjustment.setCreatedAt(LocalDateTime.now());
+        adjustmentMapper.insert(adjustment);
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("adjustment_id", adjustment.getAdjustmentId());
+        data.put("plan_id", adjustment.getPlanId());
+        data.put("suggested_changes", llmResult.get("suggested_changes"));
+        data.put("reasoning", adjustment.getAiReasoning());
+        data.put("intention", intention);
+        data.put("status", adjustment.getStatus());
+        data.put("created_at", adjustment.getCreatedAt().toString());
+
+        return data;
+    }
+
+    /**
+     * 采纳调整建议 — 标记为 accepted 并更新规划版本号。
+     *
+     * @param userId  当前用户 ID
+     * @param request 采纳请求（含 adjustmentId）
+     * @return 更新后的规划摘要
+     */
+    @Transactional
+    public Map<String, Object> accept(String userId, AcceptAdjustmentRequest request) {
+        Adjustment adjustment = adjustmentMapper.selectById(request.getAdjustmentId());
+        if (adjustment == null) {
+            throw new IllegalArgumentException("调整建议不存在");
+        }
+        if (!adjustment.getUserId().equals(userId)) {
+            throw new IllegalArgumentException("无权操作此调整建议");
+        }
+        if (!"pending".equals(adjustment.getStatus())) {
+            throw new IllegalArgumentException("调整建议已处理，无法重复操作");
+        }
+
+        adjustment.setStatus("accepted");
+        adjustmentMapper.updateById(adjustment);
+
+        // 更新规划版本号（v1.0 → v1.1 → v1.2）
+        Plan plan = planMapper.selectById(adjustment.getPlanId());
+        if (plan != null) {
+            String currentVersion = plan.getVersion();
+            if (currentVersion == null || currentVersion.isBlank()) {
+                plan.setVersion("v1.0");
+            } else {
+                try {
+                    String[] parts = currentVersion.split("\\.");
+                    int major = Integer.parseInt(parts[0].substring(1));
+                    int minor = Integer.parseInt(parts[1]);
+                    plan.setVersion(String.format("v%d.%d", major, minor + 1));
+                } catch (Exception e) {
+                    plan.setVersion("v1.1");
+                }
+            }
+            plan.setUpdatedAt(LocalDateTime.now());
+            planMapper.updateById(plan);
+        }
+
+        // 解析变更日志
+        List<String> changeLog = parseChangeLog(adjustment.getSuggestedChanges());
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("plan_id", adjustment.getPlanId());
+        data.put("updated_at", LocalDateTime.now().toString());
+        data.put("version", plan != null ? plan.getVersion() : "v1.0");
+        data.put("change_log", Collections.singletonList(
+                Map.of("time", LocalDateTime.now().toString(), "changes", changeLog)
+        ));
+
+        return data;
+    }
+
+    /**
+     * 反馈调整意图 — 记录用户对 AI 推测意图的确认或修正。
+     *
+     * @param userId  当前用户 ID
+     * @param request 意图反馈请求
+     * @return 反馈结果摘要
+     */
+    @Transactional
+    public Map<String, Object> feedbackIntention(String userId, IntentionRequest request) {
+        Adjustment adjustment = adjustmentMapper.selectById(request.getAdjustmentId());
+        if (adjustment == null) {
+            throw new IllegalArgumentException("调整建议不存在");
+        }
+        if (!adjustment.getUserId().equals(userId)) {
+            throw new IllegalArgumentException("无权操作此调整建议");
+        }
+
+        adjustment.setIntentionTag(request.getIntentionTag());
+        adjustment.setIntentionConfirmed(request.getConfirmed());
+        adjustmentMapper.updateById(adjustment);
+
+        Map<String, Object> data = new LinkedHashMap<>();
+        data.put("adjustment_id", adjustment.getAdjustmentId());
+        data.put("intention_tag", adjustment.getIntentionTag());
+        data.put("confirmed", adjustment.getIntentionConfirmed());
+        data.put("recorded", true);
+
+        return data;
+    }
+
+    /**
+     * 忽略调整建议 — 标记为 rejected。
+     *
+     * @param userId  当前用户 ID
+     * @param request 忽略请求（含 adjustmentId）
+     */
+    @Transactional
+    public void reject(String userId, RejectAdjustmentRequest request) {
+        Adjustment adjustment = adjustmentMapper.selectById(request.getAdjustmentId());
+        if (adjustment == null) {
+            throw new IllegalArgumentException("调整建议不存在");
+        }
+        if (!adjustment.getUserId().equals(userId)) {
+            throw new IllegalArgumentException("无权操作此调整建议");
+        }
+        if (!"pending".equals(adjustment.getStatus())) {
+            throw new IllegalArgumentException("调整建议已处理，无法重复操作");
+        }
+
+        adjustment.setStatus("rejected");
+        adjustmentMapper.updateById(adjustment);
+    }
+
+    // ========== 规划调整私有辅助方法 ==========
+
+    /**
+     * 调用 LLM 生成规划调整建议。
+     */
+    private Map<String, Object> generateAdjustmentSuggestion(Plan plan, String reason) {
+        String systemPrompt = """
+                你是一个智能学习规划助手，用户请求调整他们的规划。
+                请根据用户当前的规划信息和调整原因，生成调整建议。
+
+                请严格按照以下 JSON 格式返回（不要包含 markdown 代码块标记）：
+                {
+                    "suggested_changes": [
+                        {
+                            "type": "reduce_task" 或 "extend_phase" 或 "add_task" 或 "reschedule" 或 "other",
+                            "phase_id": "阶段ID（如有）",
+                            "task_id": "任务ID（如有）",
+                            "description": "变更描述",
+                            "new_value": {}
+                        }
+                    ],
+                    "reasoning": "AI的推理过程说明",
+                    "intention": {
+                        "tag": "时间压力" 或 "进度超前" 或 "目标调整" 或 "其他",
+                        "question": "向用户确认的提问",
+                        "details": "推测依据"
+                    }
+                }
+                """;
+
+        String userMessage = String.format("""
+                当前规划目标：%s
+                规划状态：%s
+                当前版本：%s
+
+                调整原因：%s
+
+                请生成调整建议。""",
+                plan.getGoal(), plan.getStatus(), plan.getVersion(), reason);
+
+        try {
+            String llmResponse = llmService.chatWithSystem(systemPrompt, userMessage);
+            return parseLlmAdjustmentResponse(llmResponse);
+        } catch (IOException e) {
+            log.error("LLM 调用失败: {}", e.getMessage());
+            return buildFallbackAdjustment();
+        }
+    }
+
+    /**
+     * 解析 LLM 返回的调整建议 JSON。
+     */
+    private Map<String, Object> parseLlmAdjustmentResponse(String response) {
+        try {
+            String json = response;
+            if (json.contains("```")) {
+                json = json.replaceAll("(?s)```(?:json)?\\s*", "").trim();
+            }
+
+            JsonNode root = objectMapper.readTree(json);
+
+            Map<String, Object> result = new LinkedHashMap<>();
+            JsonNode changesNode = root.get("suggested_changes");
+            result.put("suggested_changes", changesNode != null
+                    ? objectMapper.treeToValue(changesNode, List.class)
+                    : Collections.emptyList());
+            result.put("reasoning", root.has("reasoning")
+                    ? root.get("reasoning").asText() : "AI 已生成调整建议");
+
+            if (root.has("intention") && !root.get("intention").isNull()) {
+                JsonNode intentionNode = root.get("intention");
+                Map<String, Object> intention = new LinkedHashMap<>();
+                intention.put("tag", intentionNode.has("tag") ? intentionNode.get("tag").asText() : "其他");
+                intention.put("question", intentionNode.has("question") ? intentionNode.get("question").asText() : "");
+                intention.put("details", intentionNode.has("details") ? intentionNode.get("details").asText() : "");
+                result.put("intention", intention);
+            } else {
+                result.put("intention", null);
+            }
+
+            return result;
+        } catch (Exception e) {
+            log.warn("解析 LLM 响应失败: {}", e.getMessage());
+            return buildFallbackAdjustment();
+        }
+    }
+
+    /**
+     * LLM 不可用时的降级方案。
+     */
+    private Map<String, Object> buildFallbackAdjustment() {
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("suggested_changes", Collections.emptyList());
+        result.put("reasoning", "AI 服务暂时不可用，建议稍后再试。已记录你的调整请求。");
+        result.put("intention", Map.of(
+                "tag", "其他",
+                "question", "AI 服务暂时不可用，是否稍后重试？",
+                "details", "无法连接到 AI 服务，请检查网络后重试"
+        ));
+        return result;
+    }
+
+    /**
+     * 从 JSON 字符串解析变更日志描述列表。
+     */
+    private List<String> parseChangeLog(String suggestedChangesJson) {
+        if (suggestedChangesJson == null || suggestedChangesJson.isBlank()) {
+            return Collections.emptyList();
+        }
+        try {
+            JsonNode changes = objectMapper.readTree(suggestedChangesJson);
+            List<String> log = new ArrayList<>();
+            if (changes.isArray()) {
+                for (JsonNode change : changes) {
+                    log.add(change.has("description") ? change.get("description").asText() : "未知变更");
+                }
+            }
+            return log;
+        } catch (Exception e) {
+            return Collections.singletonList("规划已调整");
+        }
+    }
+}
