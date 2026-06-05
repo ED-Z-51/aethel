@@ -130,6 +130,18 @@ CREATE TABLE IF NOT EXISTS agents (
     FOREIGN KEY (user_id) REFERENCES users(user_id)
 );
 
+-- ── 对话消息表（人员A维护） ──
+-- 存储用户与 AI 的对话记录，用于记忆系统和上下文恢复
+CREATE TABLE IF NOT EXISTS chat_messages (
+    message_id VARCHAR(36) PRIMARY KEY,
+    user_id VARCHAR(36) NOT NULL,            -- 所属用户
+    conversation_id VARCHAR(36) NOT NULL,    -- 会话分组 ID
+    role VARCHAR(20) NOT NULL,               -- user/assistant
+    content TEXT NOT NULL,                   -- 消息内容
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(user_id)
+);
+
 -- ── 调整记录表（人员A维护） ──
 -- 记录 AI 生成的规划调整建议及用户反馈
 CREATE TABLE IF NOT EXISTS adjustments (
