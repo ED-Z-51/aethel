@@ -137,8 +137,8 @@ Auth Page  ←— 前端入口，不登录进不去
 | | DashboardController | Agent C | ✅ | 2026-06-05 |
 | | ReportsController | Agent C | ✅ | 2026-06-05 |
 | | CalendarController | Agent C | ✅ | 2026-06-05 |
-| **3** | 前端首页 / reports / calendar 对接 | Agent A | ⏳ | |
-| | 记忆系统 | Agent A | ⏳ | |
+| **3** | 前端首页 / reports / calendar 对接 | Agent A | ✅ | 2026-06-05 |
+| | 记忆系统 | Agent A | ✅ | 2026-06-05 |
 | | 定制 Agent CRUD | Agent B | ⏳ | |
 | | 整体联调 + Bug修复 | 全员 | ⏳ | |
 | | 文档同步 | 全员 | ⏳ | |
