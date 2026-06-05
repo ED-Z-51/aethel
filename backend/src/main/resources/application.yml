@@ -12,11 +12,21 @@ spring:
     name: aethel-backend
 
   # ── 数据源配置 ──
+  # ════════════════════════════════════════════════════════════
+  # 开发环境（当前）：MySQL 本地连接
+  # 部署环境（未来）：PostgreSQL（Railway）— 需切换配置
+  # ════════════════════════════════════════════════════════════
   datasource:
-    url: jdbc:postgresql://localhost:5432/aethel
-    username: postgres
-    password: postgres
-    driver-class-name: org.postgresql.Driver
+    url: jdbc:mysql://localhost:3306/aethel?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&characterEncoding=utf8mb4
+    username: root
+    password: root
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+    # ── 部署时取消注释下方 PostgreSQL 配置，并注释上方 MySQL 配置 ──
+    # url: jdbc:postgresql://${RAILWAY_TCP_PROXY_HOST:localhost}:${RAILWAY_TCP_PROXY_PORT:5432}/railway
+    # username: ${RAILWAY_DB_USERNAME:postgres}
+    # password: ${RAILWAY_DB_PASSWORD:postgres}
+    # driver-class-name: org.postgresql.Driver
 
   # ── JSON 序列化配置 ──
   # property-naming-strategy: 后端统一使用 snake_case 输出

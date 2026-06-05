@@ -1,7 +1,7 @@
 -- ============================================================
 -- 《以太伙伴 Aethel》数据库 Schema
 -- ============================================================
--- 数据库：PostgreSQL 15+
+-- 数据库：MySQL 8.0（开发）/ PostgreSQL 15+（部署）
 -- 设计原则：
 --   1. 所有主键使用 UUID（VARCHAR(36)）
 --   2. 所有时间字段使用 TIMESTAMP
@@ -137,7 +137,7 @@ CREATE TABLE IF NOT EXISTS adjustments (
     plan_id VARCHAR(36) NOT NULL,            -- 关联规划
     user_id VARCHAR(36) NOT NULL,            -- 所属用户
     reason TEXT,                             -- 调整原因
-    suggested_changes JSONB,                 -- 建议变更（JSON 数组）
+    suggested_changes JSON,                      -- 建议变更（JSON 数组）
     ai_reasoning TEXT,                       -- AI 推理过程
     intention_tag VARCHAR(50),               -- 意图标签（时间压力/进度超前等）
     intention_confirmed BOOLEAN,             -- 用户是否确认意图

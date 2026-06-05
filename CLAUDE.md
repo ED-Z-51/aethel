@@ -66,7 +66,7 @@
 
 ### 后端
 - **语言**: Java 17 | **框架**: Spring Boot 3.2+
-- **ORM**: MyBatis Plus 3.5+ | **数据库**: PostgreSQL 15+
+- **ORM**: MyBatis Plus 3.5+ | **数据库（开发）**: MySQL 8.0 | **数据库（部署）**: PostgreSQL 15+
 - **认证**: Spring Security + JWT | **API文档**: Springdoc OpenAPI
 - **大模型**: OkHttp → DeepSeek API | **端口**: 8080
 
