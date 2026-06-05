@@ -54,6 +54,13 @@
   - `frontend/next.config.js` 存在 `<<<<<<< HEAD` 合并冲突标记
   - 合并 Vercel 构建优化配置（HEAD）与 API 代理配置（origin/devLsj）
   - 修复后 `npm run build` 通过 ✅（13 页面全部静态生成）
+- **修复 Google Fonts 被墙**
+  - `layout.tsx` 移除 `Inter` 字体（从 Google Fonts 下载），改用 `font-sans antialiased`（系统字体）
+  - 原因：Google Fonts 在中国无法访问，导致 `dev` 模式报 `Failed to download Inter`
+  - `font-sans` 在 Windows 上 fallback 到微软雅黑，Mac 上到 San Francisco，中文显示更友好
+- **修复 Vercel 部署失败**
+  - 在项目根目录创建 `vercel.json`，指定 `rootDirectory: "frontend"`
+  - 修复错误：`No Output Directory named "public" found`（Vercel 不知道项目在子目录）
 
 ### 决策记录
 - **数据库方案**：开发环境用 H2 内存数据库，生产环境用 Railway PostgreSQL
