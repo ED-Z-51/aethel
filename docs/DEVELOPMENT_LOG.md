@@ -1,0 +1,84 @@
+# 🪵 开发日志 — 以太伙伴 Aethel
+
+> **用途**：跨越 AI 会话的开发上下文记录。每个 Session 结束时由 AI 自动追加。
+> **更新规则**：🔄 动态文档，每个开发 Session 完成后自动追加，无需等待讨论。
+
+---
+
+## 格式说明
+
+每个 Session 记录包含以下板块：
+
+```markdown
+## YYYY-MM-DD Session N
+
+### 做了什么
+- [文件/模块] 具体改动简述
+
+### 决策记录
+- 方案描述 | 原因：为什么选这个
+
+### 当前进度
+- 任务清单当前最新状态一览
+
+### 已知问题 / TODO
+- [ ] 未在任务清单中记录的事项
+
+### 联调状态
+- 本次涉及联调的接口及状态
+
+### 下次开始前要了解的事
+- 下个 AI 会话启动前必须知道的上下文
+```
+
+---
+
+## 2026-06-05 Session 1
+
+### 做了什么
+- **环境检查与配置**
+  - Java: OpenJDK 24.0.2 ✅
+  - Maven: 3.9.14 ✅（位于 `C:\Users\Eric7\.trae\tools\maven\latest\bin\mvn.cmd`，已加入用户 PATH）
+  - Node.js: v20.17.0 ✅ / npm: 10.8.2 ✅
+  - Docker: ❌ 未安装 | PostgreSQL: ❌ 未安装
+  - 前端 TypeScript 编译: ✅ 通过
+  - 前端 node_modules: ✅ 已安装
+- **Git 分支准备**
+  - 当前分支: `develop`（已从 `master` 切换）
+  - `develop` 已同步远程（Gitee + GitHub）
+- **文档体系建设**
+  - 创建 `docs/DEVELOPMENT_LOG.md`（本文件）
+  - 更新 `CLAUDE.md`：启动流程加入 DEVELOPMENT_LOG.md 阅读步骤
+  - 更新 `VIBE_CODING_RULES.md`：新增 DEVELOPMENT_LOG.md 为动态文档
+- **修复合并冲突**
+  - `frontend/next.config.js` 存在 `<<<<<<< HEAD` 合并冲突标记
+  - 合并 Vercel 构建优化配置（HEAD）与 API 代理配置（origin/devLsj）
+  - 修复后 `npm run build` 通过 ✅（13 页面全部静态生成）
+
+### 决策记录
+- **数据库方案**：开发环境用 H2 内存数据库，生产环境用 Railway PostgreSQL
+  - 原因：本地无 Docker/PostgreSQL，H2 支持 PostgreSQL 兼容模式，迁移成本低
+- **开发分支**：基于 `develop` 创建 `feature/agent-*` 功能分支，不在 develop 上直接开发
+  - 原因：VIBE 规则 §6 要求功能分支开发
+
+### 当前进度
+- 后端：❌ 尚未开始（backend/ 目录不存在）
+- 前端 UI：✅ 10 个页面全部完成（Mock 数据）
+- 前端 API 层：❌ `api.ts` 未创建
+- 前端 Auth 页面：❌ 未创建
+- 前端 UserStore：🟡 仅有 ThemeStore，缺少 UserStore
+
+### 已知问题 / TODO
+- [ ] Java 版本是 24（项目要求 17+），需确认 Spring Boot 3.2 在 Java 24 下的兼容性
+- [ ] Maven 需配置阿里云镜像仓库加速依赖下载
+- [ ] `frontend/lib/api.ts` 需要创建（统一 API 调用层）
+- [ ] Auth 登录/注册页面需要创建
+
+### 联调状态
+- 无（后端尚未搭建，联调尚未开始）
+
+### 下次开始前要了解的事
+1. 后端 Spring Boot 项目尚未创建，需要从 start.spring.io 初始化或手动搭建
+2. 建议先创建 `feature/agent-init` 分支再开始后端开发
+3. 数据库使用 H2 开发模式，无需安装 PostgreSQL
+4. CLAUDE.md 中描述的人员B已完成内容（如后端认证等）与实际不符，实际 backend/ 目录不存在

@@ -1,6 +1,7 @@
 # 🎯 Vibe Coding AI 行为约束规范
 
-> **版本**: v1.0 | **适用范围**: 所有参与本项目的 AI 助手及人类开发者
+> **版本**: v1.1 | **适用范围**: 所有参与本项目的 AI 助手及人类开发者
+> **更新记录**: v1.1 — 新增 DEVELOPMENT_LOG.md 为必读动态文档，更新启动流程和检查清单
 > **核心理念**: 小步提交 · 先测后交 · 文档同步 · 分工协作
 
 ---
@@ -51,10 +52,11 @@
 ```
 步骤 1: 📖 读取根目录 CLAUDE.md（项目总纲，确定你在帮谁）
 步骤 2: 📖 读取 VIBE_CODING_RULES.md（本文件，了解约束规则）
-步骤 3: 📖 读取当前人员对应的 任务清单.md（docs/人员X任务清单.md）
-步骤 4: 🔍 检查当前 git 分支（git branch --show-current）
-步骤 5: 🔍 检查当前 git 状态（git status，确保不在冲突中）
-步骤 6: 🏁 开始工作
+步骤 3: 📖 读取 docs/DEVELOPMENT_LOG.md（跨 Session 进度与决策记录）
+步骤 4: 📖 读取当前人员对应的 任务清单.md（docs/人员X任务清单.md）
+步骤 5: 🔍 检查当前 git 分支（git branch --show-current）
+步骤 6: 🔍 检查当前 git 状态（git status，确保不在冲突中）
+步骤 7: 🏁 开始工作
 ```
 
 ---
@@ -226,7 +228,7 @@ git remote add github https://github.com/ED-Z-51/aethel.git
 | 类别 | 包含文档 | 更新规则 |
 |:----:|----------|----------|
 | 🏛️ **约定性文档** | `VIBE_CODING_RULES.md`、`需求规格说明书`、`软件设计文档`、`技术栈与敏捷开发方案.md` | **仅限人类开发者讨论确认后修改**，AI 不得自行变更。如有修改建议，向开发者提出，获批后再改 |
-| 🔄 **动态文档** | `README.md`、`.gitignore`、`CLAUDE.md`（根目录）、`人员A/B任务清单.md`、`人员A/B接口文档.md`、`依赖配置文件(pom.xml/package.json)` | **每个功能块完成后自动更新**，无需等待讨论（前提：不违反约定性文档的约定） |
+| 🔄 **动态文档** | `README.md`、`.gitignore`、`CLAUDE.md`（根目录）、`DEVELOPMENT_LOG.md`、`人员A/B任务清单.md`、`人员A/B接口文档.md`、`依赖配置文件(pom.xml/package.json)` | **每个功能块完成后自动更新**，无需等待讨论（前提：不违反约定性文档的约定） |
 
 > **黄金法则**：约定性文档定义"做什么、为什么这样做"，动态文档记录"做到了什么、具体怎么做"。
 
@@ -241,6 +243,7 @@ git remote add github https://github.com/ED-Z-51/aethel.git
 | 引入新依赖 | `README.md` 技术栈表格 | 添加依赖名和版本 |
 | 添加新文件/目录 | `CLAUDE.md` 项目结构图 | 更新目录树 |
 | 修改 `.gitignore` | `.gitignore`（直接修改） | 添加新忽略规则 |
+| **完成一个开发 Session** | `DEVELOPMENT_LOG.md` | **追加**本次会话的进度、决策、已知问题、联调状态，**不删除历史记录** |
 
 ### 5.3 约定性文档的修改流程
 
@@ -268,6 +271,7 @@ git remote add github https://github.com/ED-Z-51/aethel.git
 | 新增依赖 | 🔄 `README.md` + 🔄 `pom.xml`/`package.json` | 动态 | 引入新库 |
 | 需求变化 | 🏛️ `需求规格说明书`（**必须先讨论**） | 约定 | 功能范围调整 |
 | 环境/构建配置变化 | 🔄 `.gitignore` | 动态 | 添加新的忽略规则 |
+| **Session 完成/开始** | 🔄 **`DEVELOPMENT_LOG.md`**（追加） | **动态** | **每次 AI 会话结束前更新进度/决策/待办，下个会话开始先读** |
 | 规则/流程变化 | 🏛️ `VIBE_CODING_RULES.md`（**必须先讨论**） | 约定 | 工作流调整 |
 
 ### 5.2 文档标记规范
@@ -575,12 +579,13 @@ import { useUserStore } from '@/lib/store';
 ### 11.1 AI 开始编码前的自查
 
 ```
-□ 1. 我是否已阅读 CLAUDE.md 和 VIBE_CODING_RULES.md？
+□ 1. 我是否已阅读 CLAUDE.md、VIBE_CODING_RULES.md 和 DEVELOPMENT_LOG.md？
 □ 2. 我是否知道当前用户在哪个分支工作？
 □ 3. 我是否理解当前要完成的最小工作单元是什么？
 □ 4. 这个改动是否在任务清单中？
 □ 5. 如果是共享模块改动，是否需要通知协作者？
 □ 6. 如果需要新增API/修改架构，是否需要同步更新文档？
+□ 7. 如果是新 Session，是否已阅读 DEVELOPMENT_LOG.md 了解跨 Session 进度？
 ```
 
 ### 11.2 AI 提交前的自查
@@ -594,6 +599,7 @@ import { useUserStore } from '@/lib/store';
 □ 6. Commit Message 是否符合规范？
 □ 7. 是否更新了对应的任务清单标记？
 □ 8. 如果涉及 API/架构变更，是否同步更新了文档？
+□ 9. 如果 Session 即将结束，是否已更新 DEVELOPMENT_LOG.md 的本次记录？
 ```
 
 ---
