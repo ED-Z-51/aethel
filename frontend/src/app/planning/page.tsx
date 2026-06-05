@@ -30,6 +30,7 @@ export default function PlanningPage() {
   const [adjustReason, setAdjustReason] = useState("")
   const [adjusting, setAdjusting] = useState(false)
 
+  // 加载当前规划
   const loadPlan = useCallback(async () => {
     try {
       const res = await planningApi.getCurrent()
@@ -40,6 +41,7 @@ export default function PlanningPage() {
         setPlanVersion(data.version || "v1.0")
         setPlanUpdatedAt(data.updatedAt || "")
 
+        // 转换 phases → stages
         const loadedStages: StageDisplay[] = (data.phases || []).map((phase: any) => ({
           name: phase.name || "",
           date: phase.startDate && phase.endDate
@@ -54,12 +56,14 @@ export default function PlanningPage() {
         }))
         setStages(loadedStages)
 
+        // 版本历史（mock 一期加载后构造）
         if (data.versionHistory) {
           setVersionHistory(data.versionHistory)
         } else {
           setVersionHistory([{ version: data.version || "v1.0", updated_at: data.updatedAt || "", description: "当前版本" }])
         }
 
+        // 检查是否有待处理的调整
         if (data.recentAdjustments) {
           const pending: PlanAdjustment[] = data.recentAdjustments
             .filter((a: any) => a.status === "pending")
@@ -105,6 +109,7 @@ export default function PlanningPage() {
     loadPlan()
   }, [loadPlan])
 
+  // 冷启动完成 → 调用生成规划接口
   const handleOnboardingComplete = async (input: ColdStartInput) => {
     setIsGenerating(true)
     try {
@@ -126,21 +131,14 @@ export default function PlanningPage() {
     }
   }
 
-  const loadCurrentPlanId = async (): Promise<{ planId: string } | null> => {
-    const res = await planningApi.getCurrent()
-    if (res.code === 200 && res.data) {
-      return { planId: (res.data as any).planId || (res.data as any).id }
-    }
-    return null
-  }
-
+  // 请求调整规划
   const handleAdjustRequest = async () => {
     if (!adjustReason.trim()) return
     setAdjusting(true)
     try {
-      const planIdRes = await loadCurrentPlanId()
-      if (!planIdRes) return
-      const adjRes = await planningApi.adjust(planIdRes.planId, adjustReason)
+      const res = await loadCurrentPlanId()
+      if (!res) return
+      const adjRes = await planningApi.adjust(res.planId, adjustReason)
       if (adjRes.code === 200 && adjRes.data) {
         const data = adjRes.data as any
         const newAdjustment: PlanAdjustment = {
@@ -167,6 +165,16 @@ export default function PlanningPage() {
     }
   }
 
+  // 获取当前规划 ID（从加载的数据中获取）
+  const loadCurrentPlanId = async (): Promise<{ planId: string } | null> => {
+    const res = await planningApi.getCurrent()
+    if (res.code === 200 && res.data) {
+      return { planId: (res.data as any).planId || (res.data as any).id }
+    }
+    return null
+  }
+
+  // 采纳调整建议
   const handleAcceptAdjustment = async (id: string) => {
     try {
       const res = await planningApi.acceptAdjustment(id)
@@ -176,6 +184,7 @@ export default function PlanningPage() {
           setPendingAdjustments((prev) => prev.filter((a) => a.id !== id))
           setAcceptedAdjustments((prev) => [...prev, { ...adj, status: "accepted" }])
         }
+        // 重新加载规划（版本号等已更新）
         await loadPlan()
       } else {
         alert(res.message || "采纳失败")
@@ -185,6 +194,7 @@ export default function PlanningPage() {
     }
   }
 
+  // 忽略调整建议
   const handleRejectAdjustment = async (id: string) => {
     try {
       await planningApi.rejectAdjustment(id)
@@ -194,6 +204,7 @@ export default function PlanningPage() {
     }
   }
 
+  // 意图确认反馈
   const handleIntentionConfirm = async (id: string, correct: boolean) => {
     const adj = pendingAdjustments.find((a) => a.id === id)
     if (!adj) return
@@ -208,6 +219,7 @@ export default function PlanningPage() {
     }
   }
 
+  // 修改（暂不支持）
   const handleModifyAdjustment = () => {
     alert("修改功能将在下次迭代中完善，目前你可以先忽略后重新提交调整请求")
   }
@@ -218,6 +230,7 @@ export default function PlanningPage() {
     return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`
   }
 
+  // 加载中
   if (loading) {
     return (
       <AppLayout>
@@ -228,6 +241,7 @@ export default function PlanningPage() {
     )
   }
 
+  // 无规划 → 冷启动引导
   if (!hasPlan) {
     return (
       <AppLayout>
@@ -236,6 +250,7 @@ export default function PlanningPage() {
     )
   }
 
+  // 有规划 → 规划看板
   return (
     <AppLayout>
       <div className="p-6">
@@ -261,6 +276,7 @@ export default function PlanningPage() {
           </div>
         </div>
 
+        {/* 调整原因输入 */}
         {showAdjustInput && (
           <div className="mb-6 p-4 rounded-lg border border-border bg-card">
             <h3 className="text-sm font-medium mb-2">描述调整原因</h3>
@@ -285,11 +301,12 @@ export default function PlanningPage() {
           </div>
         )}
 
+        {/* 历史版本切换 */}
         {showHistory && versionHistory.length > 0 && (
           <div className="mb-6 p-4 rounded-lg border border-border bg-card">
             <h3 className="text-sm font-medium mb-3">历史版本</h3>
             <div className="space-y-2">
-              {versionHistory.map((v: { version: string; updated_at: string; description: string }, i: number) => (
+              {versionHistory.map((v, i) => (
                 <div key={i} className={`flex items-center justify-between p-3 rounded-md cursor-pointer transition-colors ${i === versionHistory.length - 1 ? "bg-primary/5 border border-primary/20" : "hover:bg-muted"}`}>
                   <div className="flex items-center gap-3">
                     <RotateCcw className="h-4 w-4 text-muted-foreground" />
@@ -305,11 +322,13 @@ export default function PlanningPage() {
           </div>
         )}
 
+        {/* 版本号提示 */}
         <div className="mb-4 text-xs text-muted-foreground">
           当前版本: {planVersion} {planUpdatedAt ? `· 最后更新 ${planUpdatedAt.substring(0, 10)}` : ""}
         </div>
 
-        {pendingAdjustments.map((adj: PlanAdjustment) => {
+        {/* 待确认调整卡片 */}
+        {pendingAdjustments.map((adj) => {
           const intention: IntentionSuggestion | undefined = adj.intentionTag
             ? {
                 tag: adj.intentionTag,
@@ -326,11 +345,12 @@ export default function PlanningPage() {
               onAccept={handleAcceptAdjustment}
               onReject={handleRejectAdjustment}
               onModify={() => handleModifyAdjustment()}
-              onIntentionConfirm={(correct: boolean) => handleIntentionConfirm(adj.id, correct)}
+              onIntentionConfirm={(correct) => handleIntentionConfirm(adj.id, correct)}
             />
           )
         })}
 
+        {/* 已采纳提示 */}
         {acceptedAdjustments.length > 0 && (
           <div className="mb-6 p-4 rounded-lg border border-green-200 dark:border-green-900 bg-green-500/5">
             <div className="flex items-center gap-2 mb-1">
@@ -341,8 +361,9 @@ export default function PlanningPage() {
           </div>
         )}
 
+        {/* 阶段列表 */}
         <div className="space-y-6">
-          {stages.map((stage: StageDisplay, stageIndex: number) => (
+          {stages.map((stage, stageIndex) => (
             <div key={stageIndex} className="p-5 rounded-lg border border-border bg-card">
               <div className="flex items-center justify-between mb-4">
                 <div>
@@ -350,17 +371,17 @@ export default function PlanningPage() {
                   <p className="text-xs text-muted-foreground">{stage.date}</p>
                 </div>
                 <span className="text-sm text-muted-foreground">
-                  {stage.tasks.filter((t: { completed: boolean }) => t.completed).length}/{stage.tasks.length} 完成
+                  {stage.tasks.filter((t) => t.completed).length}/{stage.tasks.length} 完成
                 </span>
               </div>
               <div className="h-1.5 rounded-full bg-muted overflow-hidden mb-4">
                 <div
                   className="h-full bg-primary transition-all"
-                  style={{ width: `${stage.tasks.length > 0 ? (stage.tasks.filter((t: { completed: boolean }) => t.completed).length / stage.tasks.length) * 100 : 0}%` }}
+                  style={{ width: `${stage.tasks.length > 0 ? (stage.tasks.filter((t) => t.completed).length / stage.tasks.length) * 100 : 0}%` }}
                 />
               </div>
               <div className="space-y-2">
-                {stage.tasks.map((task: { title: string; completed: boolean; estimatedMinutes?: number }, taskIndex: number) => (
+                {stage.tasks.map((task, taskIndex) => (
                   <div key={taskIndex} className="flex items-center gap-3 p-3 rounded-md border border-border hover:bg-muted/50 transition-colors">
                     <div className={`p-1 rounded ${task.completed ? "bg-primary text-primary-foreground" : "bg-muted"}`}>
                       <Check className="h-3 w-3" />

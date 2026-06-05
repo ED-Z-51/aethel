@@ -2,8 +2,8 @@
 
 import { AppLayout } from "@/components/app-layout"
 import { Send, MessageSquare, Sparkles, Loader2 } from "lucide-react"
-import { useState } from "react"
-import { agentApi } from "@/lib/api"
+import { useEffect, useState } from "react"
+import { agentApi, memoryApi } from "@/lib/api"
 
 type ChatMessage = { id: number; role: "user" | "assistant"; content: string }
 
@@ -13,6 +13,37 @@ export default function ChatPage() {
   ])
   const [input, setInput] = useState("")
   const [sending, setSending] = useState(false)
+  const [loadingHistory, setLoadingHistory] = useState(true)
+
+  useEffect(() => {
+    loadHistory()
+  }, [])
+
+  const loadHistory = async () => {
+    try {
+      const res = await memoryApi.getRecentConversations(5)
+      if (res.data?.conversations) {
+        const historyMessages: ChatMessage[] = []
+        let id = 2
+        for (const conv of res.data.conversations) {
+          for (const msg of conv.messages) {
+            historyMessages.push({
+              id: id++,
+              role: msg.role as "user" | "assistant",
+              content: msg.content,
+            })
+          }
+        }
+        if (historyMessages.length > 0) {
+          setMessages(prev => [...prev, ...historyMessages])
+        }
+      }
+    } catch {
+      // 无历史记录时保持默认欢迎语
+    } finally {
+      setLoadingHistory(false)
+    }
+  }
 
   const handleSend = async () => {
     if (!input.trim() || sending) return
