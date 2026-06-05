@@ -1,9 +1,9 @@
 "use client"
 
 import { AppLayout } from "@/components/app-layout"
-import { Clock, Play, Pause, RotateCcw, CheckCircle, ListTodo, BarChart3, Zap, Loader2 } from "lucide-react"
+import { Clock, Play, Pause, RotateCcw, CheckCircle, ListTodo, BarChart3, Zap, Loader2, Kanban } from "lucide-react"
 import { useState, useEffect, useRef, useCallback } from "react"
-import { timerApi, type ActiveTimer, type TodayData } from "@/lib/api"
+import { timerApi, planningApi, type ActiveTimer, type TodayData } from "@/lib/api"
 import { useAuthStore } from "@/lib/store"
 
 export default function TimerPage() {
@@ -17,8 +17,33 @@ export default function TimerPage() {
 
   // 开始表单
   const [taskName, setTaskName] = useState("")
+  const [taskId, setTaskId] = useState("")
   const [duration, setDuration] = useState(25)
   const [showForm, setShowForm] = useState(false)
+  const [planTasks, setPlanTasks] = useState<{ taskId: string; title: string; phaseName: string }[]>([])
+
+  // 加载规划任务列表
+  useEffect(() => {
+    if (!isLoggedIn || !showForm) return
+    const loadPlanTasks = async () => {
+      try {
+        const res = await planningApi.getCurrent()
+        if (res.code === 200 && res.data) {
+          const data = res.data as any
+          const tasks: { taskId: string; title: string; phaseName: string }[] = []
+          for (const phase of data.phases || []) {
+            for (const task of phase.tasks || []) {
+              tasks.push({ taskId: task.taskId || "", title: task.title || "", phaseName: phase.name || "" })
+            }
+          }
+          setPlanTasks(tasks)
+        }
+      } catch {
+        // 静默失败
+      }
+    }
+    loadPlanTasks()
+  }, [isLoggedIn, showForm])
 
   const pollingRef = useRef<NodeJS.Timeout | null>(null)
   const actionRef = useRef(false) // 防止操作时的竞态
@@ -92,6 +117,7 @@ export default function TimerPage() {
     actionRef.current = true
     const res = await timerApi.start({
       task_name: taskName || undefined,
+      task_id: taskId || undefined,
       duration_minutes: duration,
     })
     actionRef.current = false
@@ -293,12 +319,31 @@ export default function TimerPage() {
             {showForm && !timer ? (
               <div>
                 <label className="text-sm font-medium mb-3 block flex items-center gap-2">
+                  <Kanban className="h-4 w-4" />
+                  关联规划任务
+                </label>
+                <select
+                  value={taskId}
+                  onChange={(e) => {
+                    const selected = planTasks.find((t) => t.taskId === e.target.value)
+                    setTaskId(e.target.value)
+                    if (selected) setTaskName(selected.title)
+                  }}
+                  className="w-full px-4 py-2.5 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring mb-4"
+                >
+                  <option value="">无关联（手动输入）</option>
+                  {planTasks.map((t) => (
+                    <option key={t.taskId} value={t.taskId}>{t.title} ({t.phaseName})</option>
+                  ))}
+                </select>
+
+                <label className="text-sm font-medium mb-3 block flex items-center gap-2">
                   <ListTodo className="h-4 w-4" />
                   任务名称
                 </label>
                 <input
                   type="text"
-                  placeholder="学习内容（选填）"
+                  placeholder={taskId ? planTasks.find((t) => t.taskId === taskId)?.title || "学习内容" : "学习内容（选填）"}
                   value={taskName}
                   onChange={(e) => setTaskName(e.target.value)}
                   className="w-full px-4 py-2.5 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring mb-3"
