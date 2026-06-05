@@ -142,6 +142,21 @@ CREATE TABLE IF NOT EXISTS chat_messages (
     FOREIGN KEY (user_id) REFERENCES users(user_id)
 );
 
+-- ── 用户 API Key 表（人员A维护） ──
+-- 用户自定义的大模型 API Key，未设置时使用服务端默认 DeepSeek
+CREATE TABLE IF NOT EXISTS user_api_keys (
+    id VARCHAR(36) PRIMARY KEY,
+    user_id VARCHAR(36) NOT NULL UNIQUE,
+    provider VARCHAR(20) DEFAULT 'custom',
+    api_key TEXT NOT NULL,
+    model VARCHAR(50),
+    api_url VARCHAR(255),
+    is_active BOOLEAN DEFAULT TRUE,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (user_id) REFERENCES users(user_id)
+);
+
 -- ── 调整记录表（人员A维护） ──
 -- 记录 AI 生成的规划调整建议及用户反馈
 CREATE TABLE IF NOT EXISTS adjustments (

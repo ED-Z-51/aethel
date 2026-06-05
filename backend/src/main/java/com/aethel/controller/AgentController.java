@@ -33,12 +33,12 @@ public class AgentController {
             String userId = SecurityContextHolder.getContext().getAuthentication().getName();
 
             // 按日期分组会话（同一天的对话属于同一会话）
-            String conversationId = "chat_" + userId + "_" + LocalDate.now();
+            String conversationId = "chat_" + LocalDate.now();
 
             // 保存用户消息
             memoryService.saveMessage(userId, conversationId, "user", request.getMessage());
 
-            String reply = llmService.chat(request.getMessage());
+            String reply = llmService.chat(request.getMessage(), userId);
 
             // 保存 AI 回复
             memoryService.saveMessage(userId, conversationId, "assistant", reply);
