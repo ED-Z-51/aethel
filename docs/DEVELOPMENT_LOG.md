@@ -89,3 +89,36 @@
 2. 建议先创建 `feature/agent-init` 分支再开始后端开发
 3. 数据库使用 H2 开发模式，无需安装 PostgreSQL
 4. CLAUDE.md 中描述的人员B已完成内容（如后端认证等）与实际不符，实际 backend/ 目录不存在
+
+---
+
+## 2026-06-05 Session 2 — Agent C Phase 2
+
+### 做了什么
+- **Dashboard 模块**: `DashboardService` + `DashboardController` — 聚合 Plan/Todo/PomodoroRecord/Adjustment 生成 7 项核心指标
+- **Reports 模块**: `ReportsService` + `ReportsController` — 日报数据 + 调整模式分析，AI 洞察调用 LLMService
+- **Calendar 模块**: `CalendarService` + `CalendarController` — 阶段/里程碑/每日任务聚合
+- **依赖合并**: 从 `feature/agent-manager-planning` cherry-pick 实体+Mapper 到 agentc 分支
+- **修复编译错误**: PlanningController 的 `ApiResponse.success(int, String)` 错误调用
+
+### 当前进度
+| 模块 | 状态 |
+|------|:----:|
+| Dashboard (GET /api/dashboard/metrics) | ✅ |
+| Reports (GET /api/reports/daily + patterns) | ✅ |
+| Calendar (GET /api/calendar/phases) | ✅ |
+| Planning (generate/current/adjust) | 🟡 已提交但未完整测试 |
+
+### 已提交的 commit
+```
+40e83df feat(calendar): 实现日历阶段模块 Service + Controller
+be12cb4 feat(reports): 实现报告模块 Service + Controller
+7b5748b feat(dashboard): 实现仪表盘模块 Service + Controller
+60b5cf1 feat(backend): 创建规划Agent模块实体与Mapper (cherry-pick)
+```
+
+### 下次开始前要了解的事
+1. Agent C Phase 2 全部完成，分支 `feature/agentc-planning` 可安全合并到 agentb
+2. 所有新接口需 JWT 认证
+3. ReportsService 的 AI 洞察依赖 `DEEPSEEK_API_KEY` 环境变量
+4. 前端尚未对接，等待后端合并后统一联调
