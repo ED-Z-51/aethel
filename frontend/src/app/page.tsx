@@ -5,7 +5,7 @@ import { DashboardMetricsPanel } from "@/components/dashboard-metrics"
 import { Sparkles, MessageSquare, Kanban, Clock, CheckSquare, Calendar, Users, BarChart3 } from "lucide-react"
 import Link from "next/link"
 import { useEffect, useState } from "react"
-import { statsApi, timerApi, type StatsData } from "@/lib/api"
+import { dashboardApi } from "@/lib/api"
 import { useAuthStore } from "@/lib/store"
 import type { DashboardMetrics } from "@/lib/types"
 
@@ -23,43 +23,14 @@ export default function HomePage() {
   }, [isLoggedIn])
 
   const loadData = async () => {
-    // 加载番茄钟统计数据
-    const statsRes = await statsApi.getSummary("week")
-    const timerRes = await timerApi.getToday()
-
-    const stats: StatsData | null = statsRes.data
-    const today = timerRes.data
-
-    // 构建 DashboardMetrics（规划相关字段仍用 mock，等待人员A完成）
-    setMetrics({
-      todayTasks: {
-        total: today?.summary.completed_count ?? 0,
-        completed: today?.summary.completed_count ?? 0,
-      },
-      completionRate: stats?.daily_completion_rates?.length
-        ? stats.daily_completion_rates[stats.daily_completion_rates.length - 1]
-        : 0,
-      focusMinutes: today?.summary.total_minutes ?? 0,
-      streakDays: stats?.longest_streak ?? 0,
-      weeklyTrend: buildWeeklyTrend(stats),
-      phaseProgress: {
-        name: "暂无活跃规划",
-        progress: 0,
-        start: "-",
-        end: "-",
-      },
-      recentAdjustments: [],
-    })
-  }
-
-  const buildWeeklyTrend = (stats: StatsData | null): { date: string; rate: number }[] => {
-    if (!stats?.daily_pomodoros) return []
-
-    const days = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"]
-    return stats.daily_pomodoros.map((count, i) => ({
-      date: days[i] || `Day${i}`,
-      rate: Math.min(count / 10, 1), // 归一化到 0-1 之间
-    }))
+    try {
+      const res = await dashboardApi.getMetrics()
+      if (res.data) {
+        setMetrics(res.data)
+      }
+    } catch {
+      // 静默失败，保持 null 状态
+    }
   }
 
   const features = [
