@@ -19,6 +19,8 @@ export default function TimerPage() {
   const [taskName, setTaskName] = useState("")
   const [taskId, setTaskId] = useState("")
   const [duration, setDuration] = useState(25)
+  const [customDuration, setCustomDuration] = useState("")
+  const [showCustom, setShowCustom] = useState(false)
   const [showForm, setShowForm] = useState(false)
   const [planTasks, setPlanTasks] = useState<{ taskId: string; title: string; phaseName: string }[]>([])
 
@@ -57,10 +59,12 @@ export default function TimerPage() {
   useEffect(() => {
     if (!isLoggedIn) return
 
-    fetchCurrent()
+    // 加载超时保护：5秒后不管结果都停止 loading
+    const loadingTimeout = setTimeout(() => setLoading(false), 5000)
+
+    fetchCurrent().finally(() => clearTimeout(loadingTimeout))
     fetchToday()
 
-    // 轮询：每1秒查一次当前状态
     pollingRef.current = setInterval(() => {
       if (!actionRef.current) {
         fetchCurrent()
@@ -69,6 +73,7 @@ export default function TimerPage() {
 
     return () => {
       if (pollingRef.current) clearInterval(pollingRef.current)
+      clearTimeout(loadingTimeout)
     }
   }, [isLoggedIn])
 
@@ -172,6 +177,19 @@ export default function TimerPage() {
     setDuration(25)
   }
 
+  /** 中断/取消番茄钟（调用 complete 后端标记为 interrupted） */
+  const handleCancel = async () => {
+    if (!timer) return
+    actionRef.current = true
+    await timerApi.complete(timer.timer_id)
+    actionRef.current = false
+    setTimer(null)
+    setRemaining(0)
+    setTaskName("")
+    setDuration(25)
+    fetchToday()
+  }
+
   // ========== 工具函数 ==========
 
   const formatTime = (seconds: number) => {
@@ -272,6 +290,9 @@ export default function TimerPage() {
                             <CheckCircle className="h-4 w-4" />
                             <span>完成</span>
                           </button>
+                          <button onClick={handleCancel} className="p-3 rounded-lg border border-red-200 text-red-500 hover:bg-red-50 transition-colors text-lg leading-none" title="取消计时">
+                            ✕
+                          </button>
                         </>
                       )}
                       {timer.status === "paused" && (
@@ -349,21 +370,45 @@ export default function TimerPage() {
                   className="w-full px-4 py-2.5 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring mb-3"
                 />
                 <label className="text-sm font-medium mb-2 block">时长（分钟）</label>
-                <div className="flex gap-2 mb-4">
+                <div className="flex flex-wrap gap-2 mb-2">
                   {[15, 25, 30, 45, 60].map((m) => (
                     <button
                       key={m}
-                      onClick={() => setDuration(m)}
+                      onClick={() => { setDuration(m); setShowCustom(false); setCustomDuration("") }}
                       className={`px-3 py-1.5 rounded-md text-sm border transition-colors ${
-                        duration === m
+                        duration === m && !showCustom
                           ? "bg-primary text-primary-foreground border-primary"
                           : "border-border hover:bg-muted"
                       }`}
                     >
-                      {m}
+                      {m}分
                     </button>
                   ))}
+                  <button
+                    onClick={() => { setShowCustom(true); setCustomDuration("") }}
+                    className={`px-3 py-1.5 rounded-md text-sm border transition-colors ${
+                      showCustom ? "bg-primary text-primary-foreground border-primary" : "border-border hover:bg-muted"
+                    }`}
+                  >
+                    自定义
+                  </button>
                 </div>
+                {showCustom && (
+                  <input
+                    type="number"
+                    min={1}
+                    max={999}
+                    value={customDuration}
+                    onChange={(e) => {
+                      const val = e.target.value
+                      setCustomDuration(val)
+                      const num = parseInt(val)
+                      if (num > 0 && num <= 999) setDuration(num)
+                    }}
+                    placeholder="输入分钟数（1-999）"
+                    className="w-full px-3 py-1.5 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring mb-2"
+                  />
+                )}
                 <div className="flex gap-2">
                   <button
                     onClick={handleStart}
