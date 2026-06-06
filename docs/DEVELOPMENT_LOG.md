@@ -145,8 +145,9 @@ be12cb4 feat(reports): 实现报告模块 Service + Controller
 
 ### 已知问题 / TODO
 - [x] **路由守卫 middleware.ts** — 已创建（`frontend/src/middleware.ts`），Edge 层 cookie 认证 + redirect 保留参数
-- [ ] **规划调整系列**（adjust/accept/intention/reject）— 后端 DTO 已存在，但未实现完整的 Service 逻辑
-- [ ] **应用启动配置** — 当前 application.yml 使用 PostgreSQL + DeepSeek 环境变量，需确认本地开发环境配置
+- [x] **规划调整系列**（adjust/accept/intention/reject）— Service 逻辑已完整实现
+- [ ] **应用启动配置** — 当前 application.yml 使用 MySQL + DeepSeek 环境变量，需确认本地开发环境配置
+- [ ] **仪表盘可视化图表** — 3 个 CSS 图表已添加，依赖后端 tags_distribution 等数据
 
 ### 联调状态
-- 未开始联调（需要先确认应用能启动）
+- 大部分接口就绪：auth / dashboard / reports / planning / timer / todo 均已实现前后端逻辑

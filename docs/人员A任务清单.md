@@ -850,6 +850,9 @@ public class PlanningController {
 
 - [x] 所有 P0 功能完成 ✅
 - [x] 所有 P1 功能完成 ✅（Dashboard/Reports/Calendar/Memory/Adjust）
+- [x] **仪表盘可视化图表** ✅ — 饼图/热力图/甘特图（CSS实现）
+- [x] **周报/月报支持** ✅ — 后端 period 参数 + 前端对接
+- [x] **Todo 规划自动同步** ✅ — generatePlan 自动创建 source=planning 的 Todo
 - [ ] 与人员B的接口能正常联调
 - [x] 前端页面全部对接真实API ✅（home/chat/planning/reports/calendar/timer/todos/agents）
 - [ ] 无阻塞性bug
