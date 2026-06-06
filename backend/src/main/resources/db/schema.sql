@@ -160,6 +160,30 @@ CREATE TABLE IF NOT EXISTS agents (
     FOREIGN KEY (user_id) REFERENCES users(user_id)
 );
 
+-- ── Agent 简报/报告表（版本 2.0 Phase 3 新增） ──
+-- 定制 Agent 生成的结构化能力报告，同步到规划 Agent
+CREATE TABLE IF NOT EXISTS agent_reports (
+    report_id           VARCHAR(36) PRIMARY KEY,
+    agent_id            VARCHAR(36) NOT NULL,
+    user_id             VARCHAR(36) NOT NULL,
+    report_type         VARCHAR(30),                -- weekly_assessment / capability_change
+    period_start        DATE,
+    period_end          DATE,
+
+    -- 结构化报告内容（JSON）
+    capability_changes  TEXT,                       -- [{ "skill": "定语从句", "level": 3, "trend": "improving" }]
+    weakness_tags       TEXT,                       -- ["倒装句识别", "推断题"]
+    key_metrics         TEXT,                       -- { "accuracy": 0.65, "avg_time": 120 }
+    tactical_suggestion TEXT,                       -- "建议每日增加15分钟专项训练"
+
+    status              VARCHAR(20) DEFAULT 'pending', -- pending / synced / applied
+    created_at          TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    synced_at           TIMESTAMP,
+
+    FOREIGN KEY (agent_id) REFERENCES agents(agent_id),
+    FOREIGN KEY (user_id) REFERENCES users(user_id)
+);
+
 -- ── 对话消息表（人员A维护） ──
 -- 存储用户与 AI 的对话记录，用于记忆系统和上下文恢复
 CREATE TABLE IF NOT EXISTS chat_messages (

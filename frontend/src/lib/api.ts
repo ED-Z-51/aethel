@@ -396,6 +396,20 @@ export const agentsApi = {
   setLinkStatus(agentId: string, linked: boolean) {
     return patch<ApiAgent>(`/agents/${agentId}/link`, { linked_to_main_goal: linked })
   },
+  /** v2.0 Phase 3: Agent 简报 */
+  generateReport(agentId: string, reportType?: string, chatHistory?: string) {
+    return post<{ report_id: string; status: string }>(`/agents/reports/generate/${agentId}${reportType ? `?reportType=${reportType}` : ""}`,
+      chatHistory ? { chat_history: chatHistory } : undefined)
+  },
+  syncReport(reportId: string) {
+    return post<{ synced: boolean; weakness_tags_updated: boolean }>(`/agents/reports/sync/${reportId}`)
+  },
+  getPendingReports() {
+    return get<{ report_id: string; agent_id: string; report_type: string; tactical_suggestion: string; status: string; created_at: string }[]>("/agents/reports/pending")
+  },
+  getRecentReports(limit?: number) {
+    return get<{ report_id: string; agent_id: string; report_type: string; tactical_suggestion: string; status: string; created_at: string }[]>(`/agents/reports/recent${limit ? `?limit=${limit}` : ""}`)
+  },
 }
 
 // ========== API Key 设置 API ==========
