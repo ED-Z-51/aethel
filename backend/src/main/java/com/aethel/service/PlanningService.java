@@ -5,10 +5,12 @@ import com.aethel.entity.Adjustment;
 import com.aethel.entity.Plan;
 import com.aethel.entity.PlanPhase;
 import com.aethel.entity.PlanTask;
+import com.aethel.entity.Todo;
 import com.aethel.mapper.AdjustmentMapper;
 import com.aethel.mapper.PlanMapper;
 import com.aethel.mapper.PlanPhaseMapper;
 import com.aethel.mapper.PlanTaskMapper;
+import com.aethel.mapper.TodoMapper;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -33,6 +35,7 @@ public class PlanningService {
     private final PlanPhaseMapper planPhaseMapper;
     private final PlanTaskMapper planTaskMapper;
     private final AdjustmentMapper adjustmentMapper;
+    private final TodoMapper todoMapper;
     private final ObjectMapper objectMapper;
 
     /**
@@ -155,6 +158,23 @@ public class PlanningService {
                                 ? taskNode.get("estimated_minutes").asInt() : null);
                         task.setCompleted(false);
                         planTaskMapper.insert(task);
+
+                        // 自动同步创建 Todo 项（规划来源）
+                        Todo todo = new Todo();
+                        todo.setUserId(userId);
+                        todo.setTitle(task.getTitle());
+                        todo.setPriority(task.getPriority() != null ? task.getPriority() : "P1");
+                        todo.setStage(phase.getName());
+                        todo.setSource("planning");
+                        todo.setPlanTaskId(task.getTaskId());
+                        todo.setStatus("pending");
+                        // 计算截止日期：按阶段起止 + 任务类型推算
+                        if ("milestone".equals(task.getType()) && phase.getEndDate() != null) {
+                            todo.setDueDate(phase.getEndDate());
+                        } else if ("daily".equals(task.getType()) || "weekly".equals(task.getType())) {
+                            todo.setDueDate(phase.getStartDate() != null ? phase.getStartDate() : LocalDate.now());
+                        }
+                        todoMapper.insert(todo);
 
                         Map<String, Object> taskMap = new LinkedHashMap<>();
                         taskMap.put("task_id", task.getTaskId());
@@ -387,8 +407,24 @@ public class PlanningService {
         // 解析变更日志
         List<String> changeLog = parseChangeLog(adjustment.getSuggestedChanges());
 
+        // 获取更新后的阶段数据（供前端 updated_phases 字段）
+        List<PlanPhase> updatedPhases = planPhaseMapper.findByPlanId(adjustment.getPlanId());
+        List<Map<String, Object>> phaseList = new ArrayList<>();
+        for (PlanPhase p : updatedPhases) {
+            Map<String, Object> pm = new LinkedHashMap<>();
+            pm.put("phase_id", p.getPhaseId());
+            pm.put("name", p.getName());
+            pm.put("week_start", p.getWeekStart());
+            pm.put("week_end", p.getWeekEnd());
+            pm.put("start_date", p.getStartDate() != null ? p.getStartDate().toString() : null);
+            pm.put("end_date", p.getEndDate() != null ? p.getEndDate().toString() : null);
+            pm.put("progress", p.getProgress() != null ? p.getProgress().doubleValue() : 0.0);
+            phaseList.add(pm);
+        }
+
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("plan_id", adjustment.getPlanId());
+        data.put("updated_phases", phaseList);
         data.put("updated_at", LocalDateTime.now().toString());
         data.put("version", plan != null ? plan.getVersion() : "v1.0");
         data.put("change_log", Collections.singletonList(

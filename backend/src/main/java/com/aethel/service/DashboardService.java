@@ -11,7 +11,10 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.util.*;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -38,6 +41,11 @@ public class DashboardService {
         Map<String, Object> phaseProgress = getPhaseProgress(userId);
         List<Map<String, Object>> recentAdjustments = getRecentAdjustments(userId);
 
+        // ── 图表数据 ──
+        List<Map<String, Object>> tagsDistribution = getTagsDistribution(userId, today);
+        List<Map<String, Object>> dailyCompletion30d = getDailyCompletion30d(userId, today);
+        List<Map<String, Object>> phaseList = getPhaseList(userId);
+
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("today_tasks", todayTasks);
         data.put("completion_rate", Math.round(completionRate * 100.0) / 100.0);
@@ -46,6 +54,10 @@ public class DashboardService {
         data.put("weekly_trend", weeklyTrend);
         data.put("phase_progress", phaseProgress);
         data.put("recent_adjustments", recentAdjustments);
+        // 图表数据
+        data.put("tags_distribution", tagsDistribution);
+        data.put("daily_completion_30d", dailyCompletion30d);
+        data.put("phases", phaseList);
         return data;
     }
 
@@ -118,6 +130,79 @@ public class DashboardService {
             return item;
         }).toList();
     }
+
+    // ============================================================
+    // 图表数据辅助方法
+    // ============================================================
+
+    /**
+     * 获取各标签专注时长分布（供精力分配饼图使用）。
+     */
+    private List<Map<String, Object>> getTagsDistribution(String userId, LocalDate today) {
+        LocalDateTime monthStart = today.withDayOfMonth(1).atStartOfDay();
+        LocalDateTime monthEnd = today.plusDays(1).atTime(LocalTime.MIN);
+        var tags = pomodoroRecordMapper.getTagDistribution(userId, monthStart, monthEnd);
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (var t : tags) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("name", t.tag);
+            item.put("value", t.count);
+            result.add(item);
+        }
+        return result;
+    }
+
+    /**
+     * 获取近 30 天每日完成率（供效率日历热力图使用）。
+     */
+    private List<Map<String, Object>> getDailyCompletion30d(String userId, LocalDate today) {
+        LocalDate start = today.minusDays(29);
+        var summaries = todoMapper.getDailySummary(userId, start, today);
+        Map<LocalDate, DailyCompletion> map = new HashMap<>();
+        for (var s : summaries) {
+            map.put(s.getD(), new DailyCompletion(s.getTotal(), s.getCompleted()));
+        }
+
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (int i = 0; i < 30; i++) {
+            LocalDate date = start.plusDays(i);
+            DailyCompletion dc = map.get(date);
+            long t = dc != null ? dc.total : 0;
+            long c = dc != null ? dc.completed : 0;
+            double rate = t > 0 ? (double) c / t : 0.0;
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("date", date.toString());
+            item.put("rate", Math.round(rate * 100.0) / 100.0);
+            result.add(item);
+        }
+        return result;
+    }
+
+    /**
+     * 获取全部分阶段列表（供甘特图使用）。
+     */
+    private List<Map<String, Object>> getPhaseList(String userId) {
+        List<Plan> plans = planMapper.findByUserIdAndStatus(userId, "active");
+        if (plans.isEmpty()) return Collections.emptyList();
+
+        List<PlanPhase> phases = planPhaseMapper.findByPlanId(plans.get(0).getPlanId());
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (PlanPhase p : phases) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("phase_id", p.getPhaseId());
+            item.put("name", p.getName());
+            item.put("week_start", p.getWeekStart());
+            item.put("week_end", p.getWeekEnd());
+            item.put("start_date", p.getStartDate() != null ? p.getStartDate().toString() : null);
+            item.put("end_date", p.getEndDate() != null ? p.getEndDate().toString() : null);
+            item.put("progress", p.getProgress() != null ? p.getProgress().doubleValue() : 0.0);
+            result.add(item);
+        }
+        return result;
+    }
+
+    /** 每日完成量内部类 */
+    private record DailyCompletion(long total, long completed) {}
 
     private String getCurrentUserId() {
         return SecurityContextHolder.getContext().getAuthentication().getName();

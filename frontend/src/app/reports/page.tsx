@@ -18,7 +18,8 @@ export default function ReportsPage() {
   const loadReport = async () => {
     setLoading(true)
     try {
-      const res = await reportsApi.getDaily()
+      const periodMap = { daily: "daily", weekly: "weekly", monthly: "monthly" } as const
+      const res = await reportsApi.getDaily(undefined, periodMap[activeTab])
       if (res.code === 200 && res.data) {
         setReport(res.data)
       }

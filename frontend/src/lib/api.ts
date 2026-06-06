@@ -345,8 +345,12 @@ export const dashboardApi = {
 // ========== 报告 API ==========
 
 export const reportsApi = {
-  getDaily(date?: string) {
-    return get<ApiDailyReport>(`/reports/daily${date ? "?date=" + date : ""}`)
+  getDaily(date?: string, period: string = "daily") {
+    const params = new URLSearchParams()
+    if (date) params.set("date", date)
+    if (period !== "daily") params.set("period", period)
+    const qs = params.toString()
+    return get<ApiDailyReport>(`/reports/daily${qs ? "?" + qs : ""}`)
   },
   getAdjustmentPatterns(days: number = 7) {
     return get<{ total_adjustments: number; patterns: any[]; ai_summary: string }>(

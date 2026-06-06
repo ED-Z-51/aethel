@@ -106,6 +106,10 @@ export interface DashboardMetrics {
   weeklyTrend: { date: string; rate: number }[]
   phaseProgress: { name: string; progress: number; start: string; end: string }
   recentAdjustments: PlanAdjustment[]
+  // 图表数据
+  tagsDistribution?: { name: string; value: number }[]
+  dailyCompletion30d?: { date: string; rate: number }[]
+  phases?: { phaseId: string; name: string; weekStart: number; weekEnd: number; startDate: string | null; endDate: string | null; progress: number }[]
 }
 
 // ========== 冷启动引导类型 ==========
@@ -189,6 +193,10 @@ export interface ApiDashboardMetrics {
   weekly_trend: { date: string; rate: number }[]
   phase_progress: { name: string; progress: number; start: string; end: string }
   recent_adjustments: ApiAdjustment[]
+  // 图表数据（新增）
+  tags_distribution?: { name: string; value: number }[]
+  daily_completion_30d?: { date: string; rate: number }[]
+  phases?: { phase_id: string; name: string; week_start: number; week_end: number; start_date: string | null; end_date: string | null; progress: number }[]
 }
 
 export interface ApiDailyReport {

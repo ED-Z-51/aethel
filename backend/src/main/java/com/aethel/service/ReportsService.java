@@ -23,37 +23,88 @@ public class ReportsService {
     private final AdjustmentMapper adjustmentMapper;
     private final LLMService llmService;
 
-    public Map<String, Object> getDailyReport(String dateStr) {
+    /**
+     * 获取报告（支持 daily / weekly / monthly 三种粒度）。
+     */
+    public Map<String, Object> getReport(String dateStr, String period) {
         String userId = getCurrentUserId();
-        LocalDate date = dateStr != null && !dateStr.isEmpty()
+        LocalDate refDate = dateStr != null && !dateStr.isEmpty()
                 ? LocalDate.parse(dateStr) : LocalDate.now();
 
-        long focusMinutes = getFocusMinutes(userId, date);
-        long streakDays = pomodoroRecordMapper.getLongestStreak(userId);
-        Map<String, Object> todoStats = getTodoStats(userId, date);
-        long totalTasks = ((Number) todoStats.get("total")).longValue();
-        long completedTasks = ((Number) todoStats.get("completed")).longValue();
-        double completionRate = totalTasks > 0 ? (double) completedTasks / totalTasks : 0.0;
+        // 计算起止日期范围
+        LocalDate startDate;
+        LocalDate endDate;
+        switch (period) {
+            case "weekly":
+                startDate = refDate.minusDays(6);
+                endDate = refDate;
+                break;
+            case "monthly":
+                startDate = refDate.withDayOfMonth(1);
+                endDate = refDate;
+                break;
+            default: // daily
+                startDate = refDate;
+                endDate = refDate;
+                break;
+        }
 
-        List<Map<String, Object>> patterns = getAdjustmentPatterns(userId, 7);
+        // 聚合时段内数据
+        long totalFocusMinutes = 0;
+        long totalTasks = 0;
+        long completedTasks = 0;
+        for (LocalDate d = startDate; !d.isAfter(endDate); d = d.plusDays(1)) {
+            totalFocusMinutes += getFocusMinutes(userId, d);
+            Map<String, Object> todoStats = getTodoStats(userId, d);
+            totalTasks += ((Number) todoStats.get("total")).longValue();
+            completedTasks += ((Number) todoStats.get("completed")).longValue();
+        }
+
+        long streakDays = pomodoroRecordMapper.getLongestStreak(userId);
+        double completionRate = totalTasks > 0 ? (double) completedTasks / totalTasks : 0.0;
+        int patternsDays = "monthly".equals(period) ? 30 : ("weekly".equals(period) ? 7 : 1);
+        List<Map<String, Object>> patterns = getAdjustmentPatterns(userId, patternsDays);
         double adoptionRate = calculateAdoptionRate(userId);
+
+        // 时段内每日完成率趋势
+        List<Map<String, Object>> trend = new ArrayList<>();
+        for (LocalDate d = startDate; !d.isAfter(endDate); d = d.plusDays(1)) {
+            Map<String, Object> ts = getTodoStats(userId, d);
+            long t = ((Number) ts.get("total")).longValue();
+            long c = ((Number) ts.get("completed")).longValue();
+            double r = t > 0 ? (double) c / t : 0.0;
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("date", d.toString());
+            item.put("rate", Math.round(r * 100.0) / 100.0);
+            trend.add(item);
+        }
 
         Map<String, Object> stats = new LinkedHashMap<>();
         stats.put("completion_rate", Math.round(completionRate * 100.0) / 100.0);
-        stats.put("focus_minutes", focusMinutes);
+        stats.put("focus_minutes", totalFocusMinutes);
         stats.put("streak_days", streakDays);
         stats.put("adoption_rate", Math.round(adoptionRate * 100.0) / 100.0);
+        stats.put("trend", trend);
 
-        Map<String, Object> aiInsights = generateAiInsights(completionRate, focusMinutes, patterns);
-        List<String> suggestions = generateSuggestions(completionRate, focusMinutes, patterns);
+        Map<String, Object> aiInsights = generateAiInsights(completionRate, totalFocusMinutes, patterns);
+        List<String> suggestions = generateSuggestions(completionRate, totalFocusMinutes, patterns);
+
+        String label = "daily".equals(period) ? refDate.toString()
+                : "weekly".equals(period) ? startDate + " ~ " + endDate
+                : startDate + " ~ " + endDate;
 
         Map<String, Object> data = new LinkedHashMap<>();
-        data.put("date", date.toString());
+        data.put("date", label);
+        data.put("period", period);
         data.put("stats", stats);
         data.put("ai_insights", aiInsights);
         data.put("adjustment_patterns", patterns);
         data.put("suggestions", suggestions);
         return data;
+    }
+
+    public Map<String, Object> getDailyReport(String dateStr) {
+        return getReport(dateStr, "daily");
     }
 
     public Map<String, Object> getAdjustmentPatterns(int days) {
