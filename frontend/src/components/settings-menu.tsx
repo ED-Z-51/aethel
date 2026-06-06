@@ -3,7 +3,8 @@
 import { useState, useEffect, useRef } from "react"
 import { Settings, User, LogOut, HelpCircle, Keyboard, MoreVertical } from "lucide-react"
 import Link from "next/link"
-import { cn } from "@/lib/utils"
+import { useRouter } from "next/navigation"
+import { useAuthStore } from "@/lib/store"
 
 interface SettingsMenuProps {
   isOpen: boolean
@@ -13,6 +14,8 @@ interface SettingsMenuProps {
 export function SettingsMenu({ isOpen, onOpenChange }: SettingsMenuProps) {
   const [showMenu, setShowMenu] = useState(false)
   const menuRef = useRef<HTMLDivElement>(null)
+  const router = useRouter()
+  const { logout } = useAuthStore()
 
   useEffect(() => {
     setShowMenu(isOpen)
@@ -62,7 +65,7 @@ export function SettingsMenu({ isOpen, onOpenChange }: SettingsMenuProps) {
               <span>设置</span>
             </Link>
             <Link
-              href="/settings/account"
+              href="/settings"
               className="flex items-center gap-2 px-3 py-2 rounded-md text-sm hover:bg-muted transition-colors text-foreground"
               onClick={() => {
                 setShowMenu(false)
@@ -73,35 +76,12 @@ export function SettingsMenu({ isOpen, onOpenChange }: SettingsMenuProps) {
               <span>账户设置</span>
             </Link>
             <div className="h-px bg-border my-1" />
-            <Link
-              href="/help"
-              className="flex items-center gap-2 px-3 py-2 rounded-md text-sm hover:bg-muted transition-colors text-foreground"
-              onClick={() => {
-                setShowMenu(false)
-                onOpenChange(false)
-              }}
-            >
-              <HelpCircle className="h-4 w-4" />
-              <span>帮助中心</span>
-            </Link>
-            <Link
-              href="/shortcuts"
-              className="flex items-center gap-2 px-3 py-2 rounded-md text-sm hover:bg-muted transition-colors text-foreground"
-              onClick={() => {
-                setShowMenu(false)
-                onOpenChange(false)
-              }}
-            >
-              <Keyboard className="h-4 w-4" />
-              <span>快捷键</span>
-            </Link>
-            <div className="h-px bg-border my-1" />
             <button
               onClick={() => {
                 setShowMenu(false)
                 onOpenChange(false)
-                // 这里可以添加退出登录逻辑
-                console.log("退出登录")
+                logout()
+                router.replace("/auth/login")
               }}
               className="flex items-center gap-2 px-3 py-2 rounded-md text-sm hover:bg-muted transition-colors text-destructive w-full text-left"
             >

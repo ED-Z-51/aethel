@@ -1,6 +1,6 @@
 "use client"
 
-import { Home, MessageSquare, Kanban, Clock, CheckSquare, Calendar, Users, BarChart3, Settings, Sparkles } from "lucide-react"
+import { Home, MessageSquare, Kanban, Clock, CheckSquare, Calendar, Users, BarChart3, Settings } from "lucide-react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { cn } from "@/lib/utils"
@@ -46,14 +46,7 @@ export function Sidebar() {
         isOpen ? "w-60" : "w-0 overflow-hidden"
       )}
     >
-      <div className="p-3">
-        <div className="flex items-center gap-2 px-2 py-1.5 text-xs text-muted-foreground">
-          <Sparkles className="h-3 w-3" />
-          <span>Aethel 主菜单</span>
-        </div>
-      </div>
-
-      <nav className="flex-1 px-2">
+      <nav className="flex-1 px-2 pt-3">
         {navItems.map((item, index) => {
           const Icon = item.icon
           const isActive = pathname === item.href
