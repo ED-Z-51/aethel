@@ -1,6 +1,6 @@
 "use client"
 
-import { Home, MessageSquare, Kanban, Clock, CheckSquare, Calendar, Users, User, Settings, X, Key, Check, Loader2 } from "lucide-react"
+import { Home, MessageSquare, Kanban, Clock, CheckSquare, Calendar, Users, User, Settings, X, Key, Check } from "lucide-react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { cn } from "@/lib/utils"
