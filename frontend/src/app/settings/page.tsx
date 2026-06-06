@@ -12,6 +12,7 @@ export default function SettingsPage() {
   const [hasCustomKey, setHasCustomKey] = useState(false)
   const [apiKey, setApiKey] = useState("")
   const [apiUrl, setApiUrl] = useState("")
+  const [model, setModel] = useState("")
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null)
@@ -26,6 +27,7 @@ export default function SettingsPage() {
       if (res.code === 200 && res.data) {
         setHasCustomKey(res.data.hasCustomKey)
         setApiUrl(res.data.api_url || "")
+        setModel(res.data.model || "")
       }
     } catch { /* ignore */ }
     finally { setLoading(false) }
@@ -36,7 +38,7 @@ export default function SettingsPage() {
     setSaving(true)
     setMessage(null)
     try {
-      const res = await settingsApi.saveApiKey(apiKey.trim(), undefined, apiUrl.trim() || undefined)
+      const res = await settingsApi.saveApiKey(apiKey.trim(), model.trim() || undefined, apiUrl.trim() || undefined)
       if (res.code === 200) {
         setHasCustomKey(true)
         setMessage({ type: "success", text: "API Key 已保存，AI 对话将使用你的密钥" })
@@ -175,6 +177,20 @@ export default function SettingsPage() {
                   value={apiUrl}
                   onChange={(e) => setApiUrl(e.target.value)}
                   placeholder="https://api.deepseek.com/v1/chat/completions"
+                  className="block w-full rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm outline-none focus:border-primary focus:ring-1 focus:ring-primary"
+                />
+              </div>
+
+              {/* 模型名（可选） */}
+              <div>
+                <label className="block text-sm font-medium mb-1.5">
+                  模型名 <span className="text-muted-foreground font-normal">（可选，默认 deepseek-v4-flash）</span>
+                </label>
+                <input
+                  type="text"
+                  value={model}
+                  onChange={(e) => setModel(e.target.value)}
+                  placeholder="deepseek-v4-flash"
                   className="block w-full rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm outline-none focus:border-primary focus:ring-1 focus:ring-primary"
                 />
               </div>

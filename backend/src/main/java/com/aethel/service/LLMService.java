@@ -25,6 +25,9 @@ public class LLMService {
     @Value("${deepseek.api.url}")
     private String defaultApiUrl;
 
+    @Value("${deepseek.api.model}")
+    private String defaultModel;
+
     private final UserApiKeyMapper userApiKeyMapper;
 
     private final OkHttpClient client = new OkHttpClient.Builder()
@@ -49,13 +52,13 @@ public class LLMService {
                 }
                 String model = userKey.getModel();
                 if (model == null || model.isBlank()) {
-                    model = "deepseek-chat";
+                    model = defaultModel;
                 }
                 log.debug("使用用户自定义 Key: provider={}, model={}", userKey.getProvider(), model);
                 return new ApiConfig(userKey.getApiKey(), url, model);
             }
         }
-        return new ApiConfig(defaultApiKey, defaultApiUrl, "deepseek-chat");
+        return new ApiConfig(defaultApiKey, defaultApiUrl, defaultModel);
     }
 
     public String chat(String message) throws IOException {

@@ -60,4 +60,5 @@ jwt:
 deepseek:
   api:
     key: ${DEEPSEEK_API_KEY}
-    url: https://api.deepseek.com/v1/chat/completions
+    url: https://token.sensenova.cn/v1/chat/completions
+    model: deepseek-v4-flash
