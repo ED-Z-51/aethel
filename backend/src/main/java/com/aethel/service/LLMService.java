@@ -94,9 +94,6 @@ public class LLMService {
     }
 
     private String doChat(List<Map<String, String>> messages, ApiConfig config) throws IOException {
-        if (config.apiKey == null || config.apiKey.isBlank()) {
-            throw new IOException("AI 服务暂未配置，请在设置页面配置 API Key");
-        }
         Map<String, Object> requestBody = new HashMap<>();
         requestBody.put("model", config.model);
         requestBody.put("messages", messages);
