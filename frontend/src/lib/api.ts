@@ -21,11 +21,15 @@ function getToken(): string | null {
 
 export function setToken(token: string) {
   localStorage.setItem("aethel_token", token)
+  // 同步设置 cookie（供 middleware Edge 层路由守卫使用）
+  document.cookie = `aethel_token=${token}; path=/; max-age=604800; SameSite=Lax`
 }
 
 export function clearToken() {
   localStorage.removeItem("aethel_token")
   localStorage.removeItem("aethel_user")
+  // 清除 cookie
+  document.cookie = "aethel_token=; path=/; max-age=0"
 }
 
 export function isAuthenticated(): boolean {
