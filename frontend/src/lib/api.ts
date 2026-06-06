@@ -21,11 +21,15 @@ function getToken(): string | null {
 
 export function setToken(token: string) {
   localStorage.setItem("aethel_token", token)
+  // 同步写入 cookie，供 Next.js middleware 路由守卫使用
+  document.cookie = `aethel_token=${token}; path=/; max-age=${7 * 24 * 60 * 60}; SameSite=Lax`
 }
 
 export function clearToken() {
   localStorage.removeItem("aethel_token")
   localStorage.removeItem("aethel_user")
+  // 清除 cookie
+  document.cookie = "aethel_token=; path=/; max-age=0"
 }
 
 export function isAuthenticated(): boolean {

@@ -144,7 +144,7 @@ be12cb4 feat(reports): 实现报告模块 Service + Controller
 | `feature/agent-planning` | 保持不动 |
 
 ### 已知问题 / TODO
-- [ ] **路由守卫 middleware.ts** — 所有分支均缺失，需创建
+- [x] **路由守卫 middleware.ts** — 已创建（`frontend/src/middleware.ts`），Edge 层 cookie 认证 + redirect 保留参数
 - [ ] **规划调整系列**（adjust/accept/intention/reject）— 后端 DTO 已存在，但未实现完整的 Service 逻辑
 - [ ] **应用启动配置** — 当前 application.yml 使用 PostgreSQL + DeepSeek 环境变量，需确认本地开发环境配置
 

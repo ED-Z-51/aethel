@@ -139,6 +139,6 @@ Auth Page  ←— 前端入口，不登录进不去
 | | 对话页接入记忆系统 | Agent A | ✅ | 2026-06-05 | `feature/agent-planning` |
 | | 定制 Agent CRUD | Agent B | ✅ | 2026-06-05 | `feature/agentb-planning` |
 | | 番茄钟关联规划任务 | Agent A/B | ✅ | 2026-06-05 | `feature/agent-planning` |
-| | 路由守卫 middleware | — | ❌ 缺失 | | |
+| | 路由守卫 middleware | ED-Z-51 | ✅ | 2026-06-06 | `feature/agent-manager-planning` |
 | | 整体联调 + Bug修复 | 全员 | ⏳ | | |
 | | 文档同步 | 全员 | ⏳ | | |
