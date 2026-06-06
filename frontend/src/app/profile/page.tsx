@@ -1,8 +1,8 @@
 "use client"
 
-import { useEffect, useState, useCallback } from "react"
+import { useEffect, useState, useCallback, useRef } from "react"
 import { AppLayout } from "@/components/app-layout"
-import { Brain, BarChart3, TrendingUp, Target, AlertCircle, Sparkles, Check, Info, Loader2, User, X, ThumbsUp, Edit3, ThumbsDown } from "lucide-react"
+import { Brain, BarChart3, TrendingUp, Target, AlertCircle, Sparkles, Check, Info, Loader2, User, X, ThumbsUp, Edit3, ThumbsDown, Download, Upload } from "lucide-react"
 import { memoryApi, reportsApi } from "@/lib/api"
 import type { ApiUserProfile, ApiDailyReport } from "@/lib/types"
 
@@ -291,6 +291,9 @@ export default function ProfilePage() {
   const [activeTab, setActiveTab] = useState<"cognition" | "report">("cognition")
   const [profile, setProfile] = useState<ApiUserProfile | null>(null)
   const [loading, setLoading] = useState(true)
+  const [exporting, setExporting] = useState(false)
+  const [importMsg, setImportMsg] = useState<string | null>(null)
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   const loadProfile = useCallback(async () => {
     try {
@@ -301,15 +304,62 @@ export default function ProfilePage() {
 
   useEffect(() => { loadProfile() }, [loadProfile])
 
+  const handleExport = async () => {
+    setExporting(true)
+    try {
+      const res = await memoryApi.getInfoPackage()
+      if (res.code === 200 && res.data) {
+        const blob = new Blob([typeof res.data === "string" ? res.data : JSON.stringify(res.data, null, 2)], { type: "application/json" })
+        const url = URL.createObjectURL(blob)
+        const a = document.createElement("a")
+        a.href = url; a.download = `aethel-info-package-${new Date().toISOString().split("T")[0]}.json`
+        a.click()
+        URL.revokeObjectURL(url)
+      } else { alert("暂无画像可导出") }
+    } catch { alert("导出失败") } finally { setExporting(false) }
+  }
+
+  const handleImport = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setImportMsg("导入中...")
+    try {
+      const text = await file.text()
+      const res = await memoryApi.importInfoPackage(text)
+      if (res.code === 200) {
+        setImportMsg("✅ 导入成功！")
+        loadProfile()
+      } else { setImportMsg("❌ " + (res.message || "导入失败")) }
+    } catch { setImportMsg("❌ 文件格式错误") }
+    setTimeout(() => setImportMsg(null), 3000)
+    if (fileInputRef.current) fileInputRef.current.value = ""
+  }
+
   return (
     <AppLayout>
       <div className="p-6">
         <div className="mb-6">
-          <div className="flex items-center gap-2 mb-1">
-            <User className="h-5 w-5" />
-            <h1 className="text-xl font-semibold">个人中心</h1>
+          <div className="flex items-center justify-between mb-1">
+            <div className="flex items-center gap-2">
+              <User className="h-5 w-5" />
+              <h1 className="text-xl font-semibold">个人中心</h1>
+            </div>
+            <div className="flex items-center gap-2">
+              <button onClick={handleExport} disabled={exporting}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-border text-sm hover:bg-muted transition-colors disabled:opacity-50">
+                <Download className="h-3.5 w-3.5" />
+                {exporting ? "导出中..." : "导出信息包"}
+              </button>
+              <button onClick={() => fileInputRef.current?.click()}
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-border text-sm hover:bg-muted transition-colors">
+                <Upload className="h-3.5 w-3.5" />
+                导入信息包
+              </button>
+              <input ref={fileInputRef} type="file" accept=".json" onChange={handleImport} className="hidden" />
+            </div>
           </div>
           <p className="text-sm text-muted-foreground">Agent 对你的认知和数据报告</p>
+          {importMsg && <p className="text-xs mt-1 text-primary">{importMsg}</p>}
         </div>
 
         <div className="flex gap-1 mb-6 p-1 rounded-lg bg-muted w-fit">

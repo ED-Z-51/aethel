@@ -203,7 +203,7 @@ public class MemoryService {
      * @param userId 用户 ID
      * @return 信息包 JSON 字符串，无画像时返回 null
      */
-    public String exportAgentInfoPackage(String userId) {
+    public Map<String, Object> exportAgentInfoPackageAsMap(String userId) {
         UserProfile profile = userProfileMapper.findByUserId(userId);
         if (profile == null) {
             return null;
@@ -234,6 +234,15 @@ public class MemoryService {
         // Part 5: 风险
         infoPackage.put("part5_risk_factors", profile.getRiskFactors());
 
+        return infoPackage;
+    }
+
+    /**
+     * 导出 Agent 信息包（JSON 字符串格式）。
+     */
+    public String exportAgentInfoPackage(String userId) {
+        Map<String, Object> infoPackage = exportAgentInfoPackageAsMap(userId);
+        if (infoPackage == null) return null;
         try {
             return new com.fasterxml.jackson.databind.ObjectMapper()
                     .writerWithDefaultPrettyPrinter()
@@ -241,6 +250,78 @@ public class MemoryService {
         } catch (Exception e) {
             log.warn("序列化信息包失败: {}", e.getMessage());
             return "{\"error\": \"信息包生成失败\"}";
+        }
+    }
+
+    /**
+     * 导入 Agent 信息包，恢复用户画像。
+     * <p>解析 JSON 信息包，更新或创建用户画像。</p>
+     *
+     * @param userId      当前用户 ID
+     * @param jsonContent 信息包 JSON 内容
+     * @return 更新后的用户画像
+     */
+    public UserProfile importAgentInfoPackage(String userId, String jsonContent) {
+        try {
+            var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+            var root = mapper.readTree(jsonContent);
+
+            // 获取现有画像或创建新画像
+            UserProfile profile = userProfileMapper.findByUserId(userId);
+            if (profile == null) {
+                profile = new UserProfile();
+                profile.setUserId(userId);
+                profile.setVersion("v1.0");
+                profile.setCreatedAt(LocalDateTime.now());
+            }
+
+            // Part 2: 用户画像
+            var part2 = root.get("part2_user_profile");
+            if (part2 != null) {
+                if (part2.has("goal") && !part2.get("goal").isNull())
+                    profile.setGoal(part2.get("goal").asText());
+                if (part2.has("target_school") && !part2.get("target_school").isNull())
+                    profile.setTargetSchool(part2.get("target_school").asText());
+                if (part2.has("target_major") && !part2.get("target_major").isNull())
+                    profile.setTargetMajor(part2.get("target_major").asText());
+                if (part2.has("background") && !part2.get("background").isNull())
+                    profile.setBackground(part2.get("background").asText());
+                if (part2.has("strength_tags") && !part2.get("strength_tags").isNull())
+                    profile.setStrengthTags(part2.get("strength_tags").asText());
+                if (part2.has("weakness_tags") && !part2.get("weakness_tags").isNull())
+                    profile.setWeaknessTags(part2.get("weakness_tags").asText());
+            }
+
+            // Part 4: 当前规划
+            var part4 = root.get("part4_approved_plan");
+            if (part4 != null) {
+                if (part4.has("current_phase") && !part4.get("current_phase").isNull())
+                    profile.setCurrentPhase(part4.get("current_phase").asText());
+                if (part4.has("daily_capacity") && !part4.get("daily_capacity").isNull())
+                    profile.setDailyCapacity(java.math.BigDecimal.valueOf(part4.get("daily_capacity").asDouble()));
+                if (part4.has("strategy_notes") && !part4.get("strategy_notes").isNull())
+                    profile.setStrategyNotes(part4.get("strategy_notes").asText());
+            }
+
+            // Part 5: 风险
+            if (root.has("part5_risk_factors") && !root.get("part5_risk_factors").isNull())
+                profile.setRiskFactors(root.get("part5_risk_factors").asText());
+
+            profile.setLastUpdated(LocalDateTime.now());
+            profile.setVersion(incrementVersion(profile.getVersion() != null ? profile.getVersion() : "v1.0"));
+
+            if (profile.getProfileId() != null) {
+                userProfileMapper.updateById(profile);
+            } else {
+                userProfileMapper.insert(profile);
+            }
+
+            log.info("用户 {} 成功导入信息包", userId);
+            return profile;
+
+        } catch (Exception e) {
+            log.error("导入信息包失败: {}", e.getMessage());
+            throw new RuntimeException("信息包导入失败: 格式错误", e);
         }
     }
 

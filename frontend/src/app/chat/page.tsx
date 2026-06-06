@@ -76,6 +76,7 @@ export default function ChatPage() {
   const [hasProfile, setHasProfile] = useState<boolean | null>(null)
   const [showQuickInput, setShowQuickInput] = useState(false)
   const [isGenerating, setIsGenerating] = useState(false)
+  const [lastUpdated, setLastUpdated] = useState<string | null>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   let nextId = useRef(1)
 
@@ -93,6 +94,9 @@ export default function ChatPage() {
       const profileRes = await memoryApi.getProfile()
       const profileExists = profileRes.code === 200 && profileRes.data !== null
       setHasProfile(profileExists)
+      if (profileExists && profileRes.data?.lastUpdated) {
+        setLastUpdated(profileRes.data.lastUpdated)
+      }
 
       const res = await memoryApi.getRecentConversations(5)
       const historyMessages: ChatMessage[] = []
@@ -239,6 +243,11 @@ export default function ChatPage() {
           <div className="flex items-center gap-2">
             <MessageSquare className="h-5 w-5" />
             <h1 className="font-semibold">私人助理</h1>
+            {hasProfile && lastUpdated && (
+              <span className="text-[10px] px-2 py-0.5 rounded-full bg-primary/10 text-primary ml-2">
+                续接上次对话 · {new Date(lastUpdated).toLocaleDateString()}
+              </span>
+            )}
           </div>
           <p className="text-sm text-muted-foreground mt-1">有记忆、会成长的 AI 学习伙伴</p>
         </div>

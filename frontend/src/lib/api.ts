@@ -450,4 +450,8 @@ export const memoryApi = {
   correctTag(params: { tagType: string; tagName: string; correction: string; updatedTag?: string; reason?: string }) {
     return post<ApiUserProfile>('/memory/profile/tags/correct', params)
   },
+  /** v2.0 Phase 4: 导入信息包 */
+  importInfoPackage(infoPackageJson: string) {
+    return post<ApiUserProfile>('/memory/info-package/import', { info_package: infoPackageJson })
+  },
 }

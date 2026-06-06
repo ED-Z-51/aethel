@@ -5,6 +5,7 @@ import com.aethel.dto.response.ApiResponse;
 import com.aethel.entity.UserProfile;
 import com.aethel.service.MemoryService;
 import jakarta.validation.Valid;
+import java.util.Map;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -46,15 +47,31 @@ public class MemoryController {
         return ApiResponse.success(profile);
     }
 
-    @Operation(summary = "导出 Agent 信息包（v2.0）")
+    @Operation(summary = "导出 Agent 信息包（v2.0 Phase 4）")
     @GetMapping("/info-package")
     public ApiResponse<?> exportInfoPackage() {
         String userId = SecurityContextHolder.getContext().getAuthentication().getName();
-        String infoPackage = memoryService.exportAgentInfoPackage(userId);
+        var infoPackage = memoryService.exportAgentInfoPackageAsMap(userId);
         if (infoPackage == null) {
             return ApiResponse.success(null);
         }
         return ApiResponse.success(infoPackage);
+    }
+
+    @Operation(summary = "导入 Agent 信息包（v2.0 Phase 4）", description = "上传信息包 JSON 恢复用户画像。")
+    @PostMapping("/info-package/import")
+    public ApiResponse<?> importInfoPackage(@RequestBody Map<String, String> body) {
+        String userId = SecurityContextHolder.getContext().getAuthentication().getName();
+        String jsonContent = body.get("info_package");
+        if (jsonContent == null || jsonContent.isBlank()) {
+            return ApiResponse.error("info_package 不能为空");
+        }
+        try {
+            var profile = memoryService.importAgentInfoPackage(userId, jsonContent);
+            return ApiResponse.success("信息包导入成功", profile);
+        } catch (RuntimeException e) {
+            return ApiResponse.error(400, e.getMessage());
+        }
     }
 
     @Operation(summary = "校正标签（v2.0 Phase 2）", description = "用户确认/反驳/修改 Agent 的标签判断。")
