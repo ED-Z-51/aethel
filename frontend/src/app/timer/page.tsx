@@ -1,7 +1,7 @@
-"use client"
+﻿"use client"
 
 import { AppLayout } from "@/components/app-layout"
-import { Clock, Play, Pause, RotateCcw, CheckCircle, ListTodo, BarChart3, Zap, Loader2, Kanban } from "lucide-react"
+import { Clock, Play, Pause, RotateCcw, CheckCircle, ListTodo, BarChart3, Zap, LoaderCircle, Kanban } from "lucide-react"
 import { useState, useEffect, useRef, useCallback } from "react"
 import { timerApi, planningApi, type ActiveTimer, type TodayData } from "@/lib/api"
 import { useAuthStore } from "@/lib/store"
@@ -260,7 +260,7 @@ export default function TimerPage() {
           <div className="p-8 rounded-xl border border-border bg-card text-center">
             {loading ? (
               <div className="py-8 flex items-center justify-center">
-                <Loader2 className="h-6 w-6 animate-spin" />
+                <LoaderCircle className="h-6 w-6 animate-spin" />
               </div>
             ) : (
               <>

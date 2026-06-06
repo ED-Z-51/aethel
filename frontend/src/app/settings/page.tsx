@@ -1,11 +1,11 @@
-"use client"
+﻿"use client"
 
 import { useEffect, useState } from "react"
 import { AppLayout } from "@/components/app-layout"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { useThemeStore } from "@/lib/store"
 import { settingsApi } from "@/lib/api"
-import { Settings, User, Bell, Shield, Database, Key, HelpCircle, Check, X, Loader2 } from "lucide-react"
+import { Settings, User, Bell, Shield, Database, Key, HelpCircle, Check, X, LoaderCircle } from "lucide-react"
 
 export default function SettingsPage() {
   const { theme } = useThemeStore()
@@ -137,7 +137,7 @@ export default function SettingsPage() {
 
           {loading ? (
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <LoaderCircle className="h-4 w-4 animate-spin" />
               加载中...
             </div>
           ) : (

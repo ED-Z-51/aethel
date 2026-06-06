@@ -1,8 +1,8 @@
-"use client"
+﻿"use client"
 
 import { useEffect, useState } from "react"
 import { AppLayout } from "@/components/app-layout"
-import { BarChart3, TrendingUp, Target, AlertCircle, Sparkles, Check, Edit3, Lightbulb, Loader2 } from "lucide-react"
+import { BarChart3, TrendingUp, Target, AlertCircle, Sparkles, Check, Edit3, Lightbulb, LoaderCircle } from "lucide-react"
 import { reportsApi } from "@/lib/api"
 import type { ApiDailyReport } from "@/lib/types"
 
@@ -33,7 +33,7 @@ export default function ReportsPage() {
     return (
       <AppLayout>
         <div className="flex items-center justify-center min-h-[60vh]">
-          <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+          <LoaderCircle className="h-8 w-8 animate-spin text-muted-foreground" />
         </div>
       </AppLayout>
     )

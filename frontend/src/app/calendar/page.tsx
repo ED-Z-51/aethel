@@ -1,8 +1,8 @@
-"use client"
+﻿"use client"
 
 import { useEffect, useState } from "react"
 import { AppLayout } from "@/components/app-layout"
-import { Calendar, ChevronLeft, ChevronRight, Layers, CheckCircle, Circle, Loader2 } from "lucide-react"
+import { Calendar, ChevronLeft, ChevronRight, Layers, CheckCircle, Circle, LoaderCircle } from "lucide-react"
 import { calendarApi } from "@/lib/api"
 import type { ApiCalendarData } from "@/lib/types"
 
@@ -133,7 +133,7 @@ export default function CalendarPage() {
 
         {loading ? (
           <div className="p-4 rounded-lg border border-border bg-card flex items-center justify-center py-20 text-muted-foreground">
-            <Loader2 className="h-6 w-6 animate-spin mr-2" />
+            <LoaderCircle className="h-6 w-6 animate-spin mr-2" />
             <span className="text-sm">加载中...</span>
           </div>
         ) : (

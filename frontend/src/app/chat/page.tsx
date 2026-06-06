@@ -1,7 +1,7 @@
-"use client"
+﻿"use client"
 
 import { AppLayout } from "@/components/app-layout"
-import { Send, MessageSquare, Sparkles, Loader2, Zap, ArrowRight, Check } from "lucide-react"
+import { Send, MessageSquare, Sparkles, LoaderCircle, Zap, ArrowRight, Check } from "lucide-react"
 import { useEffect, useState, useRef } from "react"
 import { agentApi, memoryApi, planningApi } from "@/lib/api"
 
@@ -28,7 +28,7 @@ function QuickStartCard({ onSubmit, isGenerating }: { onSubmit: (text: string) =
           disabled={!text.trim() || isGenerating}
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-primary text-primary-foreground text-sm hover:bg-primary/90 disabled:opacity-50 transition-colors"
         >
-          {isGenerating ? <Loader2 className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
+          {isGenerating ? <LoaderCircle className="h-3 w-3 animate-spin" /> : <Check className="h-3 w-3" />}
           生成规划
         </button>
       </div>
@@ -257,7 +257,7 @@ export default function ChatPage() {
           <div className="max-w-3xl mx-auto space-y-4">
             {loadingHistory ? (
               <div className="flex items-center justify-center py-20">
-                <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+                <LoaderCircle className="h-6 w-6 animate-spin text-muted-foreground" />
               </div>
             ) : (
               messages.map((message) => (
@@ -318,7 +318,7 @@ export default function ChatPage() {
                 disabled={sending}
                 className="px-4 py-2.5 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
               >
-                {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+                {sending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
               </button>
             </div>
           </div>

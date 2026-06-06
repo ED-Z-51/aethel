@@ -4,7 +4,7 @@ import { useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 import { useAuthStore } from "@/lib/store"
-import { Sparkles, Eye, EyeOff, Loader2, CheckCircle } from "lucide-react"
+import { Sparkles, Eye, EyeOff, LoaderCircle, CheckCircle } from "lucide-react"
 
 export default function RegisterPage() {
   const router = useRouter()
@@ -171,7 +171,7 @@ export default function RegisterPage() {
               disabled={loading}
               className="flex w-full items-center justify-center rounded-xl bg-gradient-to-r from-indigo-500 to-purple-600 px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-indigo-200 transition-all hover:from-indigo-600 hover:to-purple-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+              {loading ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : null}
               {loading ? "注册中..." : "注册"}
             </button>
           </form>

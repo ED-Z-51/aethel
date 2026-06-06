@@ -1,8 +1,8 @@
-"use client"
+﻿"use client"
 
 import { useState, useEffect } from "react"
 import { AppLayout } from "@/components/app-layout"
-import { CheckSquare, Plus, Circle, Kanban, Filter, X, Loader2 } from "lucide-react"
+import { CheckSquare, Plus, Circle, Kanban, Filter, X, LoaderCircle } from "lucide-react"
 import { todoApi, type TodoItem, type TodoListData } from "@/lib/api"
 import { useAuthStore } from "@/lib/store"
 
@@ -220,7 +220,7 @@ export default function TodosPage() {
         <div className="space-y-2">
           {loading ? (
             <div className="text-center py-12">
-              <Loader2 className="h-6 w-6 mx-auto animate-spin text-muted-foreground" />
+              <LoaderCircle className="h-6 w-6 mx-auto animate-spin text-muted-foreground" />
             </div>
           ) : filteredTodos.length === 0 ? (
             <div className="text-center py-12 text-muted-foreground">

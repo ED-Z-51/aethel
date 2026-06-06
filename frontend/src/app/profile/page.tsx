@@ -1,8 +1,8 @@
-"use client"
+﻿"use client"
 
 import { useEffect, useState, useCallback, useRef } from "react"
 import { AppLayout } from "@/components/app-layout"
-import { Brain, BarChart3, TrendingUp, Target, AlertCircle, Sparkles, Check, Info, Loader2, User, X, ThumbsUp, Edit3, ThumbsDown, Download, Upload } from "lucide-react"
+import { Brain, BarChart3, TrendingUp, Target, AlertCircle, Sparkles, Check, Info, LoaderCircle, User, X, ThumbsUp, Edit3, ThumbsDown, Download, Upload } from "lucide-react"
 import { memoryApi, reportsApi } from "@/lib/api"
 import type { ApiUserProfile, ApiDailyReport } from "@/lib/types"
 
@@ -226,7 +226,7 @@ function DataReportTab() {
     } catch { /* ignore */ } finally { setLoading(false) }
   }
 
-  if (loading) return <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>
+  if (loading) return <div className="flex justify-center py-16"><LoaderCircle className="h-6 w-6 animate-spin text-muted-foreground" /></div>
 
   return (
     <div className="space-y-6">
@@ -378,7 +378,7 @@ export default function ProfilePage() {
         </div>
 
         {loading ? (
-          <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-muted-foreground" /></div>
+          <div className="flex justify-center py-20"><LoaderCircle className="h-8 w-8 animate-spin text-muted-foreground" /></div>
         ) : activeTab === "cognition" ? (
           <AgentCognitionTab profile={profile} onCorrected={(p) => setProfile(p)} />
         ) : (

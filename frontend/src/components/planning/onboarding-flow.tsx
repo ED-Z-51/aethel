@@ -1,7 +1,7 @@
 ﻿"use client"
 
 import { useState } from "react"
-import { Sparkles, Zap, MessageSquare, ArrowRight, Check, Loader2 } from "lucide-react"
+import { Sparkles, Zap, MessageSquare, ArrowRight, Check, LoaderCircle } from "lucide-react"
 import type { ColdStartInput, SocraticStep } from "@/lib/types"
 
 interface OnboardingFlowProps {
@@ -166,7 +166,7 @@ export function OnboardingFlow({ onComplete, isGenerating }: OnboardingFlowProps
               disabled={value === "" || value === undefined || value === null || (typeof value === "string" && !value.trim()) || isGenerating}
               className="flex items-center gap-2 px-4 py-1.5 rounded-md bg-primary text-primary-foreground text-sm hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
-              {isGenerating ? <Loader2 className="h-4 w-4 animate-spin" /> : stepIndex < socraticSteps.length - 1 ? "下一步" : "生成规划"}
+              {isGenerating ? <LoaderCircle className="h-4 w-4 animate-spin" /> : stepIndex < socraticSteps.length - 1 ? "下一步" : "生成规划"}
               <ArrowRight className="h-3 w-3" />
             </button>
           </div>
@@ -196,7 +196,7 @@ export function OnboardingFlow({ onComplete, isGenerating }: OnboardingFlowProps
             disabled={!quickInput.trim() || isGenerating}
             className="flex items-center gap-2 px-4 py-1.5 rounded-md bg-primary text-primary-foreground text-sm hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
           >
-            {isGenerating ? <Loader2 className="h-4 w-4 animate-spin" /> : "生成规划"}
+            {isGenerating ? <LoaderCircle className="h-4 w-4 animate-spin" /> : "生成规划"}
             <Check className="h-3 w-3" />
           </button>
         </div>

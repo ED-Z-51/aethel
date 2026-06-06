@@ -1,8 +1,8 @@
-"use client"
+﻿"use client"
 
 import { useState, useEffect } from "react"
 import { AppLayout } from "@/components/app-layout"
-import { Users, Brain, Heart, Zap, Loader2, FileText, CheckCircle, AlertCircle, ChevronDown } from "lucide-react"
+import { Users, Brain, Heart, Zap, LoaderCircle, FileText, CheckCircle, AlertCircle, ChevronDown } from "lucide-react"
 import { agentsApi } from "@/lib/api"
 import type { ApiAgent } from "@/lib/types"
 
@@ -119,7 +119,7 @@ export default function AgentsPage() {
 
         {loading ? (
           <div className="flex items-center justify-center py-12">
-            <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+            <LoaderCircle className="h-6 w-6 animate-spin text-muted-foreground" />
           </div>
         ) : (
           <>
@@ -156,7 +156,7 @@ export default function AgentsPage() {
                           className="flex items-center gap-1 text-xs text-primary hover:text-primary/80 transition-colors disabled:opacity-50"
                         >
                           {generating === agent.agent_id
-                            ? <Loader2 className="h-3 w-3 animate-spin" />
+                            ? <LoaderCircle className="h-3 w-3 animate-spin" />
                             : <FileText className="h-3 w-3" />
                           }
                           生成能力报告
