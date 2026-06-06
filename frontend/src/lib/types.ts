@@ -209,9 +209,16 @@ export interface ApiDailyTaskItem {
   completed: boolean
 }
 
+export interface ApiCalendarMilestone {
+  date: string
+  title: string
+  description: string
+  type?: "exam" | "transition" | "plan"
+}
+
 export interface ApiCalendarData {
   phases: { phase_id: string; name: string; start_date: string; end_date: string; progress: number; task_completion: { total: number; completed: number } }[]
-  milestones: { date: string; title: string; description: string }[]
+  milestones: ApiCalendarMilestone[]
   daily_tasks: { date: string; completed: number; total: number; items: ApiDailyTaskItem[] }[]
 }
 
