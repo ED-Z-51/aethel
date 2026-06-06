@@ -50,6 +50,9 @@ public class ReportsService {
         // v2.0: 检测用户手动变更（无原因的 manual 调整）
         List<String> detectedChanges = detectManualChanges(userId, date);
 
+        // v2.0: 零封监测
+        List<Map<String, Object>> zeroDayWarnings = detectZeroDays();
+
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("date", date.toString());
         data.put("stats", stats);
@@ -57,6 +60,7 @@ public class ReportsService {
         data.put("adjustment_patterns", patterns);
         data.put("suggestions", suggestions);
         data.put("detected_changes", detectedChanges);
+        data.put("zero_day_warnings", zeroDayWarnings);
         return data;
     }
 
@@ -251,6 +255,153 @@ public class ReportsService {
             case "其他" -> "其他原因的规划调整";
             default -> tag + "相关的规划调整";
         };
+    }
+
+    // ============================================================
+    // 版本 2.0 — 跨周期对比（周报/月报）
+    // ============================================================
+
+    /**
+     * 获取周期报告（周报/月报），含与上一周期的对比数据。
+     *
+     * @param period "weekly" 或 "monthly"
+     * @return 包含本期 stats、上期 stats、对比变化率、趋势描述的报告
+     */
+    public Map<String, Object> getPeriodReport(String period) {
+        String userId = getCurrentUserId();
+        LocalDate today = LocalDate.now();
+
+        // 计算本期和上期的日期范围
+        LocalDate currentStart, currentEnd, previousStart, previousEnd;
+        if ("weekly".equals(period)) {
+            currentStart = today.minusDays(6);
+            currentEnd = today;
+            previousStart = currentStart.minusDays(7);
+            previousEnd = currentStart.minusDays(1);
+        } else { // monthly
+            currentStart = today.minusDays(29);
+            currentEnd = today;
+            previousStart = currentStart.minusDays(30);
+            previousEnd = currentStart.minusDays(1);
+        }
+
+        // 本期数据
+        Map<String, Object> currentStats = calculatePeriodStats(userId, currentStart, currentEnd);
+        // 上期数据
+        Map<String, Object> previousStats = calculatePeriodStats(userId, previousStart, previousEnd);
+
+        // 对比变化率
+        double currentRate = ((Number) currentStats.get("completion_rate")).doubleValue();
+        double previousRate = ((Number) previousStats.get("completion_rate")).doubleValue();
+        double rateChange = previousRate > 0 ? (currentRate - previousRate) / previousRate * 100 : 0;
+
+        long curFocus = ((Number) currentStats.get("focus_minutes")).longValue();
+        long prevFocus = ((Number) previousStats.get("focus_minutes")).longValue();
+        double focusChange = prevFocus > 0 ? (double) (curFocus - prevFocus) / prevFocus * 100 : 0;
+
+        Map<String, Object> comparison = new LinkedHashMap<>();
+        comparison.put("completion_rate_change", Math.round(rateChange * 10.0) / 10.0);
+        comparison.put("focus_minutes_change", Math.round(focusChange * 10.0) / 10.0);
+        comparison.put("trend", rateChange > 5 ? "improving" : rateChange < -5 ? "declining" : "stable");
+
+        // 趋势描述
+        String trendDescription;
+        if (rateChange > 10) {
+            trendDescription = "相比上" + (period.equals("weekly") ? "周" : "月") + "进步明显，保持节奏！";
+        } else if (rateChange > 0) {
+            trendDescription = "相比上" + (period.equals("weekly") ? "周" : "月") + "略有提升，继续努力。";
+        } else if (rateChange > -10) {
+            trendDescription = "相比上" + (period.equals("weekly") ? "周" : "月") + "基本持平。";
+        } else {
+            trendDescription = "相比上" + (period.equals("weekly") ? "周" : "月") + "有所下降，建议回顾调整。";
+        }
+        comparison.put("description", trendDescription);
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("period", period);
+        result.put("current_period", Map.of("start", currentStart.toString(), "end", currentEnd.toString()));
+        result.put("previous_period", Map.of("start", previousStart.toString(), "end", previousEnd.toString()));
+        result.put("current_stats", currentStats);
+        result.put("previous_stats", previousStats);
+        result.put("comparison", comparison);
+        return result;
+    }
+
+    /**
+     * 计算某时间范围内的聚合统计。
+     */
+    private Map<String, Object> calculatePeriodStats(String userId, LocalDate start, LocalDate end) {
+        var todos = todoMapper.findAllByDateRange(userId, start, end);
+        long total = todos.size();
+        long completed = todos.stream().filter(t -> "completed".equals(t.getStatus())).count();
+        double completionRate = total > 0 ? (double) completed / total : 0.0;
+
+        long focusMinutes = 0;
+        for (LocalDate date = start; !date.isAfter(end); date = date.plusDays(1)) {
+            focusMinutes += getFocusMinutes(userId, date);
+        }
+
+        Map<String, Object> stats = new LinkedHashMap<>();
+        stats.put("total_tasks", total);
+        stats.put("completed_tasks", completed);
+        stats.put("completion_rate", Math.round(completionRate * 100.0) / 100.0);
+        stats.put("focus_minutes", focusMinutes);
+        return stats;
+    }
+
+    // ============================================================
+    // 版本 2.0 — 零封监测（连续 N 天未学习）
+    // ============================================================
+
+    /**
+     * 检测零封天数：连续 N 天既无 Todo 完成也无番茄钟记录。
+     * <p>用于日报中 Agent 主动提问。</p>
+     *
+     * @return 零封警告列表
+     */
+    public List<Map<String, Object>> detectZeroDays() {
+        String userId = getCurrentUserId();
+        LocalDate today = LocalDate.now();
+        List<Map<String, Object>> warnings = new ArrayList<>();
+
+        // 检测最近 7 天
+        int zeroStreak = 0;
+        for (int i = 0; i < 7; i++) {
+            LocalDate date = today.minusDays(i);
+            var todos = todoMapper.findByFilters(userId, null, null, date);
+            boolean hasTodoActivity = todos.stream().anyMatch(t -> "completed".equals(t.getStatus()));
+
+            var start = date.atStartOfDay();
+            var end = date.plusDays(1).atStartOfDay();
+            var records = pomodoroRecordMapper.findByUserIdAndDateRange(userId, start, end);
+            boolean hasPomodoro = !records.isEmpty();
+
+            if (!hasTodoActivity && !hasPomodoro) {
+                zeroStreak++;
+            } else {
+                if (zeroStreak >= 2) {
+                    Map<String, Object> warning = new LinkedHashMap<>();
+                    warning.put("start_date", date.plusDays(1).toString());
+                    warning.put("end_date", date.plusDays(zeroStreak - 1).toString());
+                    warning.put("streak_days", zeroStreak);
+                    warning.put("message", "连续 " + zeroStreak + " 天无学习记录，是否遇到什么困难？");
+                    warnings.add(warning);
+                }
+                zeroStreak = 0;
+            }
+        }
+
+        // 如果一直连续到最远（7天前）
+        if (zeroStreak >= 2) {
+            Map<String, Object> warning = new LinkedHashMap<>();
+            warning.put("start_date", today.minusDays(6).toString());
+            warning.put("end_date", today.minusDays(6 + zeroStreak - 1).toString());
+            warning.put("streak_days", zeroStreak);
+            warning.put("message", "最近 " + zeroStreak + " 天无学习记录，是否调整了计划？");
+            warnings.add(warning);
+        }
+
+        return warnings;
     }
 
     private String getCurrentUserId() {

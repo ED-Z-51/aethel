@@ -27,4 +27,20 @@ public class ReportsController {
             @RequestParam(required = false, defaultValue = "7") Integer days) {
         return ApiResponse.success(reportsService.getAdjustmentPatterns(days));
     }
+
+    @Operation(summary = "周期报告（v2.0）", description = "获取周报或月报，含与上一周期的对比数据。")
+    @GetMapping("/period")
+    public ApiResponse<?> getPeriodReport(
+            @RequestParam(defaultValue = "weekly") String period) {
+        if (!"weekly".equals(period) && !"monthly".equals(period)) {
+            return ApiResponse.error("period 参数必须为 'weekly' 或 'monthly'");
+        }
+        return ApiResponse.success(reportsService.getPeriodReport(period));
+    }
+
+    @Operation(summary = "零封监测（v2.0）", description = "检测用户连续 N 天无学习记录。")
+    @GetMapping("/zero-days")
+    public ApiResponse<?> getZeroDays() {
+        return ApiResponse.success(reportsService.detectZeroDays());
+    }
 }

@@ -61,6 +61,16 @@ public interface TodoMapper extends BaseMapper<Todo> {
                                               @Param("endDate") LocalDate endDate);
 
     /**
+     * 查询某日期范围内所有待办（含已完成，用于跨周期对比）。
+     */
+    @Select("SELECT * FROM todos WHERE user_id = #{userId} " +
+            "AND due_date >= #{startDate} AND due_date <= #{endDate} " +
+            "ORDER BY due_date")
+    List<Todo> findAllByDateRange(@Param("userId") String userId,
+                                   @Param("startDate") LocalDate startDate,
+                                   @Param("endDate") LocalDate endDate);
+
+    /**
      * 获取每日任务完成汇总。
      *
      * @param userId    用户 ID
