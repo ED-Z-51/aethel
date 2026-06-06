@@ -10,10 +10,10 @@
 按以下顺序执行：
 
 ```
-1️⃣ 阅读本文件（CLAUDE.md）→ 确定你在帮人员A还是人员B
+1️⃣ 阅读本文件（CLAUDE.md）→ 了解项目概览和当前阶段
 2️⃣ 阅读 docs/VIBE_CODING_RULES.md → 了解行为约束
 3️⃣ 阅读 docs/DEVELOPMENT_LOG.md → 了解跨 Session 开发进度和决策记录
-4️⃣ 阅读你对应角色的【必读文件】
+4️⃣ 阅读 docs/版本2.0优化方案.md → 了解完整优化方案和实施指南
 5️⃣ git branch --show-current → 确认当前分支
 6️⃣ git status → 确认不在冲突中
 7️⃣ 开始工作
@@ -25,42 +25,53 @@
 
 所有项目文档存放在 `docs/` 目录下：
 
-### 每位开发者的 AI 各自的「必读文件」
-
-| 如果你在帮 → | 人员A 👤 | 人员B 👤 |
-|--------------|----------|----------|
-| **任务清单** | `docs/人员A任务清单.md` | `docs/人员B任务清单.md` |
-| **接口文档** | `docs/人员A接口文档.md` | `docs/人员B接口文档.md` |
-| **约束规范** | `docs/VIBE_CODING_RULES.md` ✅ | `docs/VIBE_CODING_RULES.md` ✅ |
-
-### 通用参考文件（不是必读，但需要时可查阅）
+### 当前核心文件（必读）
 
 | 文件 | 作用 | 更新规则 |
 |------|------|:--------:|
-| `docs/DEVELOPMENT_LOG.md` | 跨Session开发进度与决策日志（🔄 动态） | 自动更新 |
-| `docs/《以太伙伴 Aethel》软件需求规格说明书 3745fa5e3c0480248e89deacff16bc37.md` | 需求定义（🏛️ 约） | 讨论后改 |
-| `docs/《以太伙伴 Aethel》软件设计文档 3725fa5e3c0480f4bb67d22f2a851efc.md` | 架构设计（🏛️ 约） | 讨论后改 |
-| `docs/技术栈与敏捷开发方案.md` | 技术选型（🏛️ 约） | 讨论后改 |
-| `docs/VIBE_CODING_RULES.md` | AI行为约束（🏛️ 约） | 讨论后改 |
-| `docs/人员A任务清单.md` | 人员A任务（🔄 动态） | 自动更新 |
-| `docs/人员B任务清单.md` | 人员B任务（🔄 动态） | 自动更新 |
-| `docs/人员A接口文档.md` | 人员A接口（🔄 动态） | 自动更新 |
-| `docs/人员B接口文档.md` | 人员B接口（🔄 动态） | 自动更新 |
-| `docs/3-Agent并行开发调度方案.md` | 3 Agent 并行调度策略（🔄 动态） | 自动更新 |
+| `docs/版本2.0优化方案.md` | **版本2.0完整优化方案 + 实施指南（🔄 动态）** | 每次重大调整后更新 |
+| `docs/DEVELOPMENT_LOG.md` | 跨 Session 开发进度与决策日志（🔄 动态） | 每次 Session 后追加 |
+| `docs/VIBE_CODING_RULES.md` | AI 行为约束（🏛️ 约） | 讨论后改 |
 
-> 💡 **约定**：你在人员A的电脑上工作，你的助理AI就只把人员A的文档作为"必读"；人员B的文档留着联调时参考即可。
-> 💡 **熟记**：每次会话开始必须先读 `docs/DEVELOPMENT_LOG.md`，了解跨 Session 上下文后再开始工作。
+### 通用参考文件（需要时可查阅）
+
+| 文件 | 作用 | 更新规则 |
+|------|------|:--------:|
+| `docs/《以太伙伴 Aethel》软件需求规格说明书.md` | 需求定义（🏛️ 约） | 讨论后改 |
+| `docs/《以太伙伴 Aethel》软件设计文档.md` | 架构设计（🏛️ 约） | 讨论后改 |
+| `docs/技术栈与敏捷开发方案.md` | 技术选型（🏛️ 约） | 讨论后改 |
+| `docs/人员A接口文档.md` | 后端 API 接口定义（🔄 动态） | 自动更新 |
+| `docs/人员B任务清单.md` | 人员B遗留任务（历史存档） | 静态 |
+| `docs/人员B接口文档.md` | 人员B接口（历史存档） | 静态 |
+| `docs/3-Agent并行开发调度方案.md` | 3 Agent 并行调度策略（历史存档） | 静态 |
+
+> 💡 **熟记**：每次会话开始必须先读 `docs/现状差距分析与改进方案.md` + `docs/DEVELOPMENT_LOG.md`，了解当前重点方向和进度后再开始工作。
 
 ---
 
 ## Project Overview
 
 **项目名称**: 《以太伙伴 Aethel》
-**项目类型**: 课设展示项目（1周开发）
-**开发模式**: 敏捷开发 + 两人 Vibe Coding
-**项目状态**: 开发中
+**项目类型**: 课设展示项目
+**开发模式**: Vibe Coding
+**项目状态**: 🟡 架构重构阶段 — 基础功能已完成，但产品形态与原始构想存在差距
 
 **核心愿景**: 一个"有记忆、会成长、可组队"的 AI 伙伴，以长期目标规划为核心，自由装配个性化助学 Agent 的智能成长工作台。
+
+> **以太随行，目标渐明。**
+
+### 当前阶段定位
+
+```
+第一阶段（已完成）: 基础功能开发
+  后端全套 API + 前端 12 页面 + 执行工具（番茄钟/Todo/日历）
+
+→ 你现在在这里 ← 第二阶段（进行中）: 产品形态对齐
+   分层记忆系统 + 对话→规划一体化 + Agent 信息包自动导出/导入
+
+第三阶段（待开始）: 体验增强
+   定制 Agent 能力报告同步 + 多模式 AI 交互 + 时间节点标注
+```
 
 ## Tech Stack
 
@@ -78,74 +89,113 @@
 ### 部署
 - 前端: Vercel（免费）| 后端: Railway（免费）| 数据库: Railway PostgreSQL
 
-## Team Structure
+## Current Focus
 
-### 👤 人员A: 规划Agent模块（前后端）
-- **后端**: 规划Agent、记忆系统、仪表盘/报告/日历接口 🔴 待开发
-- **前端**: 登录页、对话页、规划页 🔴 待对接真实API
-- **必读**: `docs/人员A任务清单.md` + `docs/人员A接口文档.md`
-- **当前进度**: 前端页面已全部搭建（Mock），后端尚未开始
+目前项目处于 **产品形态对齐阶段**。基础功能已全部实现（后端 16+ API、前端 12 页面、执行工具完整），但现有实现与原始构想的"有记忆的私人 AI 伙伴"存在差距。详见 `docs/版本2.0优化方案.md`。
 
-### 👤 人员B: 工具箱模块（前后端） ✅ 已完成
-- **后端**: 认证、番茄钟、统计数据、Todo ✅
-- **前端**: 首页、导航、番茄钟、看板、Todo ✅（部分已对接API）
-- **必读**: `docs/人员B任务清单.md` + `docs/人员B接口文档.md`
-- **当前进度**: 全部完成，代码在 `origin/devLsj` 分支
+### 核心差距（摘要）
+
+| 差距 | 当前状态 | 目标状态 |
+|:-----|:---------|:---------|
+| 对话与规划的关系 | 独立功能 | 对话即规划—AI 在对话中感知/调整规划 |
+| 记忆系统 | 仅存原始聊天记录 | 分层结构化画像，每次对话自动注入 |
+| Agent 切换/上下文续接 | 不支持 | 自动导出"Agent 信息包"无缝续接 |
+| 定制 Agent 协作 | 独立 CRUD | 能力报告同步到规划 Agent |
+
+### Phase 1 当前重点
+
+```
+核心（后端）:
+  ├─ user_profiles 表 + 自动加载到 System Prompt
+  ├─ 阶段进度实时计算（从 Todo 完成率）
+  └─ CalendarService 返回每日 TODO 列表
+
+前端:
+  ├─ Private Agent 冷启动气泡卡片 + 摘要卡片
+  ├─ 我的规划（阶段卡片+进度条+状态）
+  ├─ 个人中心合并（Agent认知 + 数据报告）
+  ├─ 日历增加 TODO 列表展示
+  └─ 设置降级为侧边栏齿轮面板
+```
 
 ## Architecture
 
-### 后端结构（人员B已完成）
+### 后端结构（当前完整状态）
 ```
 backend/
-├── pom.xml                         # Maven依赖（Spring Boot 3.2+ / MyBatis Plus / JWT / OkHttp）
+├── pom.xml                              # Maven依赖（Spring Boot 3.2.5 / MyBatis Plus 3.5.5 / JWT / OkHttp）
 └── src/main/java/com/aethel/
-    ├── AethelApplication.java          # Spring Boot入口
-    ├── controller/                     # AuthController / TimerController / StatsController / TodoController
-    ├── service/                        # AuthService / TimerService / StatsService / TodoService
-    ├── mapper/                         # UserMapper / TimerMapper / PomodoroRecordMapper / TodoMapper
-    ├── entity/                         # User / Timer / PomodoroRecord / Todo
-    ├── dto/                            # 数据传输对象
-    │   ├── request/                    # RegisterRequest / LoginRequest / StartTimerRequest
-    │   └── response/                   # ApiResponse（通用响应包装）
-    ├── config/                         # SecurityConfig / CorsConfig / JwtAuthFilter / MyBatisPlusConfig
-    └── util/                           # JwtUtil
+    ├── AethelApplication.java           # Spring Boot入口
+    ├── controller/                      # 12 个控制器（全部已实现）
+    │   ├── AuthController.java          #   注册/登录
+    │   ├── AgentController.java         #   AI对话
+    │   ├── AgentManageController.java   #   定制Agent CRUD
+    │   ├── PlanningController.java      #   规划生成/获取/调整/采纳/拒绝
+    │   ├── DashboardController.java     #   仪表盘指标聚合
+    │   ├── ReportsController.java       #   日/周/月报告 + 调整模式分析
+    │   ├── CalendarController.java      #   日历阶段/里程碑/每日任务
+    │   ├── MemoryController.java        #   最近对话历史
+    │   ├── TimerController.java         #   番茄钟
+    │   ├── TodoController.java          #   待办清单
+    │   ├── StatsController.java         #   统计数据
+    │   └── ApiKeyController.java        #   API Key管理
+    ├── service/                         # 11 个服务
+    │   ├── AuthService.java
+    │   ├── LLMService.java              #   DeepSeek API 调用
+    │   ├── PlanningService.java         #   生成/调整/采纳/拒绝闭环
+    │   ├── AgentService.java            #   定制Agent CRUD
+    │   ├── MemoryService.java           #   ⚠️ 仅存原始聊天记录，待扩展
+    │   ├── DashboardService.java        #   7项核心指标聚合
+    │   ├── ReportsService.java          #   报告 + AI洞察
+    │   ├── CalendarService.java
+    │   ├── TimerService.java
+    │   ├── TodoService.java
+    │   └── StatsService.java
+    ├── mapper/                          # 11 个 Mapper
+    ├── entity/                          # 11 个实体（User/Plan/PlanPhase/PlanTask/Adjustment/Agent等）
+    ├── dto/request/                     # 11 个 Request DTO
+    ├── dto/response/                    # ApiResponse + ChatResponse
+    ├── config/                          # SecurityConfig / CorsConfig / JwtAuthFilter / MyBatisPlusConfig
+    └── util/                            # JwtUtil
 ```
 
-### 前端结构
+### 前端结构（当前完整状态）
 ```
 frontend/
 ├── src/
-│   ├── app/                          # Next.js App Router
+│   ├── app/                          # Next.js App Router — 12 页面全部已实现
 │   │   ├── layout.tsx                # 根布局（ThemeProvider + 全局样式）
 │   │   ├── globals.css               # 全局样式 + CSS变量
-│   │   ├── page.tsx                  # 首页（仪表盘）— 人员B ✅ Mock
-│   │   ├── chat/page.tsx             # AI对话 — 人员A ✅ Mock
-│   │   ├── planning/page.tsx         # 智能规划（含冷启动+调整）— 人员A ✅ Mock
-│   │   ├── reports/page.tsx          # 数据报告（含AI洞察）— 人员A ✅ Mock
-│   │   ├── calendar/page.tsx         # 同步日历（含阶段覆盖）— 人员A ✅ Mock
-│   │   ├── timer/page.tsx            # 番茄钟 — 人员B ✅ 已对接API
-│   │   ├── todos/page.tsx            # 待办清单 — 人员B ✅ 已对接API
-│   │   ├── agents/page.tsx           # 定制Agent — 人员B ✅ Mock
-│   │   ├── tools/page.tsx            # 工具总览 — 人员B ✅ Mock
-│   │   ├── settings/page.tsx         # 设置 — 人员B ✅ Mock
-│   │   └── auth/                     # 认证页面 ❌ 待开发
+│   │   ├── page.tsx                  # 首页仪表盘 ✅ 已对接真实API
+│   │   ├── chat/page.tsx             # AI对话 ✅ 已对接真实API
+│   │   ├── planning/page.tsx         # 规划（冷启动+展示+调整）✅ 已对接真实API
+│   │   ├── reports/page.tsx          # 数据报告 ✅ 已对接真实API
+│   │   ├── calendar/page.tsx         # 同步日历 ✅ 已对接真实API
+│   │   ├── timer/page.tsx            # 番茄钟 ✅ 已对接真实API
+│   │   ├── todos/page.tsx            # 待办清单 ✅ 已对接真实API
+│   │   ├── agents/page.tsx           # 定制Agent ✅ 已对接真实API
+│   │   ├── tools/page.tsx            # 工具总览 ✅
+│   │   ├── settings/page.tsx         # 设置 ✅
+│   │   └── auth/                     # 登录/注册 ✅ 已实现
 │   ├── components/
 │   │   ├── app-layout.tsx            # 全局布局
 │   │   ├── sidebar.tsx               # 侧边导航
 │   │   ├── top-bar.tsx               # 顶栏
+│   │   ├── auth-initializer.tsx      # 认证状态恢复
 │   │   ├── theme-provider.tsx        # next-themes主题提供者
 │   │   ├── theme-toggle.tsx          # 亮/暗模式切换按钮
 │   │   ├── settings-menu.tsx         # 设置菜单
 │   │   ├── dashboard-metrics.tsx     # 仪表盘组件
-│   │   └── planning/                 # 规划专用组件 — 人员A
+│   │   └── planning/                 # 规划专用组件
 │   │       ├── onboarding-flow.tsx   #   冷启动引导
 │   │       └── adjust-confirm-card.tsx # 调整确认卡片
 │   └── lib/
-│       ├── types.ts                  # 共同维护 ✅ 完整类型定义
-│       ├── store.ts                  # 全局状态 ✅ ThemeStore + UserStore
-│       ├── utils.ts                  # 工具函数（cn合并类名等）
-│       └── api.ts                    # 统一API封装 ✅ 含Token管理 + 字段自动转换
+│       ├── types.ts                  # 完整类型定义 ✅
+│       ├── store.ts                  # ThemeStore + UserStore ✅
+│       ├── utils.ts                  # 工具函数
+│       └── api.ts                    # 统一API封装（Token管理+字段转换）✅
 │
+├── middleware.ts                     # Edge层路由守卫 ✅
 ├── tailwind.config.ts
 ├── tsconfig.json
 └── package.json
@@ -176,40 +226,72 @@ docker run -d --name postgres-aethel -e POSTGRES_PASSWORD=postgres -p 5432:5432 
 psql -h localhost -U postgres -d postgres -f backend/src/main/resources/db/schema.sql
 ```
 
-## Sprint Plan (1 Week)
+## Current Development Roadmap
 
-| Sprint | 时间 | 交付物 | 状态 |
-|--------|------|--------|:----:|
-| Sprint 1 | Day 1 | 后端搭建 + 用户认证 + 前端10页面UI | ✅ 完成 |
-| Sprint 2 | Day 2-3 | 番茄钟 + 统计数据 + Todo（含前后端） | ✅ 完成 |
-| Sprint 3 | Day 3-4 | AI对话 + 规划生成 + 规划展示 | 🔴 进行中 |
-| Sprint 4 | Day 4-5 | 记忆系统 + 规划调整 + 仪表盘/报告/日历 | ⏳ 待开始 |
+### 已完成 ✅
+- 后端全部 API（16+ 端点）
+- 前端全部 12 页面（均已对接真实 API）
+- 执行工具（番茄钟/Todo/日历）
+- 调整闭环（意图推测+确认+采纳/拒绝+版本管理）
+- 日/周/月报告系统 + AI 洞察
+- 仪表盘（7 项核心指标 + 可视化）
+- 认证系统（注册/登录/JWT/路由守卫）
+- 定制 Agent CRUD
 
-## Daily Rhythm
+### 当前开发阶段 🟡 — 产品形态对齐（4 Phase 路线图）
 
-- 9:00-12:00: **独立开发**（各自）
-- 14:00-16:00: **Vibe Coding联调**（两人一起）
-- 16:00-18:00: 继续开发
+```
+Phase 1 — 数据闭环 + 前端重构（当前可做）
+  ├─ user_profiles 表 + 自动加载到 System Prompt
+  ├─ 阶段进度实时计算（从 Todo 完成率）
+  ├─ CalendarService 返回每日 TODO 列表
+  ├─ 跨周期对比 + 零封监测 + 调整意图检测
+  │
+  ├─ Private Agent 冷启动气泡卡片 + 摘要卡片
+  ├─ 我的规划（纯展示阶段卡片+进度条+状态）
+  ├─ 个人中心合并（Agent认知 + 数据报告）
+  ├─ 日历增加 TODO 列表展示
+  └─ 设置降级为侧边栏齿轮面板
+
+Phase 2 — 置信度 + 用户校正
+  ├─ 标签置信度 + 个人中心 Agent认知 Tab
+  ├─ 用户校正入口
+  └─ Agent 响应校正
+
+Phase 3 — 定制 Agent 同步
+  ├─ 关联开关 UI + 简报模板
+  ├─ 简报自动生成 + 收件箱
+  └─ 数据隔离
+
+Phase 4 — Agent 交接机制
+  ├─ 信息包导出/导入 API
+  └─ 自动加载续接
+```
+
+### 完整优化方案和实施指南见 `docs/版本2.0优化方案.md`
 
 ## Git Workflow
 
 > 详细规范见 `docs/VIBE_CODING_RULES.md` §2、§3、§6、§8
 
 - 主分支: `main` | 开发主线: `develop`
-- 功能分支: `feature/agent-*`（A）、`feature/tools-*`（B）
+- 当前功能分支: `feature/agent-integration`
 - 提交格式: `<type>(<scope>): <subject>`
-- 每日联调时间合并到 `develop`
 
 ## Critical Integration Points
 
-1. **JWT认证**: 人员B已实现完整认证后端（register + login + JWT + SecurityConfig），人员A直接使用
-2. **users/plans/timers/todos表**: 人员B已建全部数据库表，人员A在plans表基础上开发
-3. **API联调**: 按接口文档约定的格式实现
-4. **共享文件**: `api.ts` / `types.ts` / `store.ts` — 人员B已完成，人员A直接使用
+1. **JWT认证**: 已完整实现（register + login + JWT + SecurityConfig + CorsConfig）
+2. **数据库表**: 11 张表已全部建好（users/plans/plan_phases/plan_tasks/adjustments/agents/chat_messages/timers/pomodoro_records/todos/user_api_keys）
+3. **API 基础 URL**: `http://localhost:8080/api`，响应格式 `{"code": 200, "message": "string", "data": {}}`
+4. **前端基础设施**: `api.ts`（Token 管理 + snake_case ↔ camelCase 转换）、`store.ts`（ThemeStore + UserStore）、`types.ts`（完整类型定义）
+5. **数据库**: 开发环境 MySQL 8.0（localhost:3306/aethel），部署待配 PostgreSQL
 
 ## Environment Variables
 
 ```yaml
-DEEPSEEK_API_KEY:  # DeepSeek API密钥
-JWT_SECRET:        # JWT密钥（默认: aethel-secret-key-for-jwt-token）
+DEEPSEEK_API_KEY:     # DeepSeek API密钥
+JWT_SECRET:           # JWT密钥（默认: aethel-secret-key-for-jwt-token-2026-06-04）
+SPRING_DATASOURCE_URL:      # 数据库连接（默认: jdbc:mysql://localhost:3306/aethel）
+SPRING_DATASOURCE_USERNAME: # 数据库用户名（默认: root）
+SPRING_DATASOURCE_PASSWORD: # 数据库密码（默认: 123456）
 ```
