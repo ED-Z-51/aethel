@@ -110,7 +110,7 @@ public class PlanningService {
             plan.setGoal(request.getGoal());
             plan.setDurationWeeks(request.getDurationWeeks());
             plan.setDailyHours(request.getDailyHours() != null
-                    ? BigDecimal.valueOf(request.getDailyHours()) : null);
+                    ? BigDecimal.valueOf(request.getDailyHours()).setScale(1) : null);
             plan.setCurrentLevel(request.getCurrentLevel());
             plan.setStatus("active");
             plan.setVersion("v1.0");

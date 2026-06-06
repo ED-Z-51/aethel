@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS plans (
     user_id VARCHAR(36) NOT NULL,            -- 所属用户
     goal TEXT NOT NULL,                      -- 目标描述
     duration_weeks INTEGER,                  -- 预计周期（周）
-    daily_hours NUMERIC(4,1),                -- 每日可用时间
+    daily_hours NUMERIC(6,1),                -- 每日可用时间
     current_level TEXT,                      -- 当前水平描述
     status VARCHAR(20) DEFAULT 'active',     -- active/paused/completed
     version VARCHAR(10) DEFAULT 'v1.0',      -- 版本号（调整时递增）

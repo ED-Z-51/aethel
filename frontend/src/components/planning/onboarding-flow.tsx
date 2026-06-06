@@ -42,6 +42,14 @@ export function OnboardingFlow({ onComplete, isGenerating }: OnboardingFlowProps
   const [socraticInput, setSocraticInput] = useState<Partial<ColdStartInput>>({})
   const [quickInput, setQuickInput] = useState("")
 
+  // 回到路径选择时清除输入状态
+  const resetAndGoBack = () => {
+    setPath(null)
+    setStepIndex(0)
+    setSocraticInput({})
+    setQuickInput("")
+  }
+
   const parseQuickInput = (text: string): ColdStartInput | null => {
     const weekMatch = text.match(/(\d+)\s*周/)
     const hourMatch = text.match(/(\d+)\s*小时/)
@@ -146,10 +154,16 @@ export function OnboardingFlow({ onComplete, isGenerating }: OnboardingFlowProps
             />
           )}
           <div className="flex justify-between mt-4">
-            <button onClick={() => setPath(null)} className="px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors">重新选择</button>
+            <div className="flex gap-2">
+              {stepIndex > 0 ? (
+                <button onClick={() => setStepIndex(stepIndex - 1)} className="px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors">上一步</button>
+              ) : (
+                <button onClick={resetAndGoBack} className="px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors">重新选择</button>
+              )}
+            </div>
             <button
               onClick={handleSocraticNext}
-              disabled={!value.trim() || isGenerating}
+              disabled={value === "" || value === undefined || value === null || (typeof value === "string" && !value.trim()) || isGenerating}
               className="flex items-center gap-2 px-4 py-1.5 rounded-md bg-primary text-primary-foreground text-sm hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
               {isGenerating ? <Loader2 className="h-4 w-4 animate-spin" /> : stepIndex < socraticSteps.length - 1 ? "下一步" : "生成规划"}
@@ -176,7 +190,7 @@ export function OnboardingFlow({ onComplete, isGenerating }: OnboardingFlowProps
         />
         <p className="text-xs text-muted-foreground mb-4">{"提示：建议包含目标、时间周期、每日可用时间。AI 会自动解析关键信息"}</p>
         <div className="flex justify-between">
-          <button onClick={() => setPath(null)} className="px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors">重新选择</button>
+          <button onClick={resetAndGoBack} className="px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors">重新选择</button>
           <button
             onClick={handleQuickSubmit}
             disabled={!quickInput.trim() || isGenerating}
