@@ -1,7 +1,9 @@
 package com.aethel.service;
 
 import com.aethel.entity.ChatMessage;
+import com.aethel.entity.UserProfile;
 import com.aethel.mapper.ChatMessageMapper;
+import com.aethel.mapper.UserProfileMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -13,7 +15,9 @@ import java.util.*;
 /**
  * 记忆系统业务逻辑
  *
- * <p>提供对话记录的持久化和查询功能，用于恢复对话上下文和分析用户行为模式。</p>
+ * <p>提供对话记录的持久化和查询功能，用于恢复对话上下文和分析用户行为模式。
+ * 版本 2.0 扩展：新增用户画像（{@link UserProfile}）的读写、System Prompt 组装、
+ * 信息包导出等功能，实现分层记忆系统。</p>
  *
  * @author 人员A
  * @since 2026-06-05
@@ -24,6 +28,7 @@ import java.util.*;
 public class MemoryService {
 
     private final ChatMessageMapper chatMessageMapper;
+    private final UserProfileMapper userProfileMapper;
 
     /**
      * 保存一条对话消息。
@@ -79,6 +84,181 @@ public class MemoryService {
         result.put("conversations", conversations);
         result.put("total", conversations.size());
         return result;
+    }
+
+    // ============================================================
+    // 版本 2.0 — 用户画像（UserProfile）相关方法
+    // ============================================================
+
+    /**
+     * 获取用户完整画像。
+     *
+     * @param userId 用户 ID
+     * @return 用户画像，不存在时返回 null
+     */
+    public UserProfile getUserProfile(String userId) {
+        return userProfileMapper.findByUserId(userId);
+    }
+
+    /**
+     * 创建或更新用户画像。
+     * <p>如果用户已有画像则更新，否则新建。</p>
+     *
+     * @param userId  用户 ID
+     * @param profile 新的画像数据（非 null 字段将被写入）
+     * @return 保存后的用户画像
+     */
+    public UserProfile saveUserProfile(String userId, UserProfile profile) {
+        UserProfile existing = userProfileMapper.findByUserId(userId);
+        profile.setUserId(userId);
+        profile.setLastUpdated(LocalDateTime.now());
+
+        if (existing != null) {
+            profile.setProfileId(existing.getProfileId());
+            profile.setCreatedAt(existing.getCreatedAt());
+            // 版本递增
+            String currentVer = existing.getVersion() != null ? existing.getVersion() : "v1.0";
+            profile.setVersion(incrementVersion(currentVer));
+            userProfileMapper.updateById(profile);
+        } else {
+            profile.setCreatedAt(LocalDateTime.now());
+            if (profile.getVersion() == null) {
+                profile.setVersion("v1.0");
+            }
+            userProfileMapper.insert(profile);
+        }
+        return profile;
+    }
+
+    /**
+     * 组装用户画像为 System Prompt 文本。
+     * <p>格式为自然语言描述，直接注入到 AI 的 System Prompt 中。
+     * 如果用户尚未建立画像，返回一个简短的基础提示。</p>
+     *
+     * @param userId 用户 ID
+     * @return System Prompt 字符串
+     */
+    public String assembleSystemPrompt(String userId) {
+        UserProfile profile = userProfileMapper.findByUserId(userId);
+
+        if (profile == null) {
+            return "你是用户的私人规划 Agent，帮助用户制定和执行长期学习规划。"
+                    + "你正在逐步了解用户，目前还没有完整的用户画像。";
+        }
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("你是用户的私人规划 Agent，帮助用户制定和执行长期学习规划。\n");
+        sb.append("以下是关于用户的完整信息，请基于此提供个性化协助：\n\n");
+
+        sb.append("【用户目标】\n");
+        sb.append("- 终极目标：").append(nullToEmpty(profile.getGoal())).append("\n");
+        if (profile.getTargetSchool() != null) {
+            sb.append("- 目标院校：").append(profile.getTargetSchool()).append("\n");
+        }
+        if (profile.getTargetMajor() != null) {
+            sb.append("- 目标专业：").append(profile.getTargetMajor()).append("\n");
+        }
+        if (profile.getBackground() != null) {
+            sb.append("- 个人背景：").append(profile.getBackground()).append("\n");
+        }
+        sb.append("\n");
+
+        sb.append("【当前状态】\n");
+        if (profile.getCurrentPhase() != null) {
+            sb.append("- 当前阶段：").append(profile.getCurrentPhase()).append("\n");
+        }
+        if (profile.getDailyCapacity() != null) {
+            sb.append("- 每日可用：").append(profile.getDailyCapacity()).append("h\n");
+        }
+        sb.append("\n");
+
+        sb.append("【认知标签】\n");
+        if (profile.getStrengthTags() != null && !profile.getStrengthTags().isBlank()) {
+            sb.append("- 优势：").append(profile.getStrengthTags()).append("\n");
+        }
+        if (profile.getWeaknessTags() != null && !profile.getWeaknessTags().isBlank()) {
+            sb.append("- 待加强：").append(profile.getWeaknessTags()).append("\n");
+        }
+        sb.append("\n");
+
+        if (profile.getStrategyNotes() != null) {
+            sb.append("【核心策略】\n").append(profile.getStrategyNotes()).append("\n\n");
+        }
+        if (profile.getRiskFactors() != null && !profile.getRiskFactors().isBlank()) {
+            sb.append("【当前风险点】\n").append(profile.getRiskFactors()).append("\n\n");
+        }
+
+        sb.append("请基于以上信息，为用户提供个性化的学习规划和执行建议。");
+        if (profile.getWeaknessTags() != null && !profile.getWeaknessTags().isBlank()) {
+            sb.append("特别关注待加强项的提升。");
+        }
+
+        return sb.toString();
+    }
+
+    /**
+     * 导出完整 Agent 信息包（JSON 格式）。
+     * <p>用于 Agent 切换或上下文用尽时的续接。包含用户画像、当前规划摘要、关键节点。</p>
+     *
+     * @param userId 用户 ID
+     * @return 信息包 JSON 字符串，无画像时返回 null
+     */
+    public String exportAgentInfoPackage(String userId) {
+        UserProfile profile = userProfileMapper.findByUserId(userId);
+        if (profile == null) {
+            return null;
+        }
+
+        Map<String, Object> infoPackage = new LinkedHashMap<>();
+        infoPackage.put("info_package_id", UUID.randomUUID().toString());
+        infoPackage.put("generated_at", LocalDateTime.now().toString());
+        infoPackage.put("user_id", userId);
+
+        // Part 2: 用户画像
+        Map<String, Object> part2 = new LinkedHashMap<>();
+        part2.put("goal", profile.getGoal());
+        part2.put("target_school", profile.getTargetSchool());
+        part2.put("target_major", profile.getTargetMajor());
+        part2.put("background", profile.getBackground());
+        part2.put("strength_tags", profile.getStrengthTags());
+        part2.put("weakness_tags", profile.getWeaknessTags());
+        infoPackage.put("part2_user_profile", part2);
+
+        // Part 4: 当前规划
+        Map<String, Object> part4 = new LinkedHashMap<>();
+        part4.put("current_phase", profile.getCurrentPhase());
+        part4.put("daily_capacity", profile.getDailyCapacity());
+        part4.put("strategy_notes", profile.getStrategyNotes());
+        infoPackage.put("part4_approved_plan", part4);
+
+        // Part 5: 风险
+        infoPackage.put("part5_risk_factors", profile.getRiskFactors());
+
+        try {
+            return new com.fasterxml.jackson.databind.ObjectMapper()
+                    .writerWithDefaultPrettyPrinter()
+                    .writeValueAsString(infoPackage);
+        } catch (Exception e) {
+            log.warn("序列化信息包失败: {}", e.getMessage());
+            return "{\"error\": \"信息包生成失败\"}";
+        }
+    }
+
+    // ========== 私有辅助方法 ==========
+
+    private String nullToEmpty(String value) {
+        return value != null ? value : "";
+    }
+
+    private String incrementVersion(String version) {
+        try {
+            String[] parts = version.split("\\.");
+            int major = Integer.parseInt(parts[0].substring(1));
+            int minor = Integer.parseInt(parts[1]);
+            return String.format("v%d.%d", major, minor + 1);
+        } catch (Exception e) {
+            return "v1.1";
+        }
     }
 
     private String getCurrentUserId() {

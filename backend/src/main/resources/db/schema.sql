@@ -10,6 +10,36 @@
 --   5. 工具相关表（timers/pomodoro_records/todos）由人员B维护
 -- ============================================================
 
+-- ── 用户画像表（版本2.0新增） ──
+-- 存储结构化用户画像，每次对话自动加载到 System Prompt
+CREATE TABLE IF NOT EXISTS user_profiles (
+    profile_id      VARCHAR(36) PRIMARY KEY,
+    user_id         VARCHAR(36) NOT NULL UNIQUE,
+
+    -- 用户画像（信息包 Part 2 核心）
+    goal            TEXT NOT NULL,                 -- 终极目标描述
+    target_school   VARCHAR(100),                  -- 目标院校
+    target_major    VARCHAR(100),                  -- 目标专业
+    exam_subjects   TEXT,                          -- 考试科目（JSON 数组）
+    background      TEXT,                          -- 个人背景
+    strength_tags   TEXT,                          -- 优势标签（JSON，含置信度）
+    weakness_tags   TEXT,                          -- 弱点标签（JSON，含置信度）
+
+    -- 动态状态
+    current_phase   VARCHAR(50),                   -- 当前阶段名称
+    daily_capacity  DECIMAL(4,1),                  -- 每日可持续学习时长
+    strategy_notes  TEXT,                          -- 各科核心策略
+    risk_factors    TEXT,                          -- 当前风险点（JSON 数组）
+    change_log      TEXT,                          -- 最近 N 次变更记录（JSON）
+
+    -- 元信息
+    version         VARCHAR(10) DEFAULT 'v1.0',
+    last_updated    TIMESTAMP,
+    created_at      TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+    FOREIGN KEY (user_id) REFERENCES users(user_id)
+);
+
 -- ── 用户表（人员A维护） ──
 -- 存储用户账号信息，认证模块核心表
 CREATE TABLE IF NOT EXISTS users (

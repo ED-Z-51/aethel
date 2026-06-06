@@ -26,7 +26,7 @@ public class AgentController {
     private final LLMService llmService;
     private final MemoryService memoryService;
 
-    @Operation(summary = "AI 对话")
+    @Operation(summary = "AI 对话（v2.0 — 自动加载用户画像）")
     @PostMapping("/chat")
     public ApiResponse<ChatResponse> chat(@RequestBody ChatRequest request) {
         try {
@@ -38,12 +38,18 @@ public class AgentController {
             // 保存用户消息
             memoryService.saveMessage(userId, conversationId, "user", request.getMessage());
 
-            String reply = llmService.chat(request.getMessage());
+            // v2.0: 加载用户画像到 System Prompt
+            String systemPrompt = memoryService.assembleSystemPrompt(userId);
+            String reply = llmService.chatWithSystem(systemPrompt, request.getMessage());
 
             // 保存 AI 回复
             memoryService.saveMessage(userId, conversationId, "assistant", reply);
 
-            ChatResponse data = new ChatResponse(reply, false, null);
+            // v2.0: 返回是否有画像，让前端可以判断是否展示冷启动
+            boolean hasProfile = memoryService.getUserProfile(userId) != null;
+
+            ChatResponse data = new ChatResponse(reply, hasProfile,
+                    hasProfile ? null : "COLD_START_NEEDED");
             return ApiResponse.success(data);
         } catch (IOException e) {
             log.error("AI 对话失败: {}", e.getMessage());

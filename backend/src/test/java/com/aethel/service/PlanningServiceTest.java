@@ -50,7 +50,7 @@ class PlanningServiceTest {
     @BeforeEach
     void setUp() {
         planningService = new PlanningService(llmService, planMapper, planPhaseMapper,
-                planTaskMapper, adjustmentMapper, todoMapper, objectMapper);
+                planTaskMapper, adjustmentMapper, objectMapper, todoMapper);
     }
 
     // ==================== 生成规划 ====================

@@ -108,41 +108,7 @@ class ReportsServiceTest {
         assertEquals(0, ((Number) result.get("total_adjustments")).intValue());
     }
 
-    // ==================== 多周期报告 ====================
+    // ==================== 多周期报告（待版本2.0实现） ====================
+    // 周报/月报方法已在旧版本中移除，版本2.0将在Phase 2重新实现
 
-    @Test
-    @DisplayName("周报 → 聚合 7 天数据")
-    void getReport_weekly_shouldAggregate7Days() {
-        when(todoMapper.findByFilters(anyString(), any(), any(), any()))
-                .thenReturn(List.of());
-        when(pomodoroRecordMapper.findByUserIdAndDateRange(anyString(), any(), any()))
-                .thenReturn(List.of());
-        when(pomodoroRecordMapper.getLongestStreak(anyString())).thenReturn(0L);
-        when(adjustmentMapper.findRecentByUserId(anyString(), anyInt()))
-                .thenReturn(List.of());
-
-        Map<String, Object> report = reportsService.getReport(null, "weekly");
-
-        assertEquals("weekly", report.get("period"));
-        assertNotNull(report.get("stats"));
-        Map<String, Object> stats = (Map<String, Object>) report.get("stats");
-        assertTrue(stats.containsKey("trend"), "周报应包含 trend 字段");
-    }
-
-    @Test
-    @DisplayName("月报 → 聚合当月数据")
-    void getReport_monthly_shouldAggregateMonth() {
-        when(todoMapper.findByFilters(anyString(), any(), any(), any()))
-                .thenReturn(List.of());
-        when(pomodoroRecordMapper.findByUserIdAndDateRange(anyString(), any(), any()))
-                .thenReturn(List.of());
-        when(pomodoroRecordMapper.getLongestStreak(anyString())).thenReturn(0L);
-        when(adjustmentMapper.findRecentByUserId(anyString(), anyInt()))
-                .thenReturn(List.of());
-
-        Map<String, Object> report = reportsService.getReport(null, "monthly");
-
-        assertEquals("monthly", report.get("period"));
-        assertNotNull(report.get("stats"));
-    }
 }

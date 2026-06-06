@@ -5,10 +5,12 @@ import com.aethel.entity.Adjustment;
 import com.aethel.entity.Plan;
 import com.aethel.entity.PlanPhase;
 import com.aethel.entity.PlanTask;
+import com.aethel.entity.Todo;
 import com.aethel.mapper.AdjustmentMapper;
 import com.aethel.mapper.PlanMapper;
 import com.aethel.mapper.PlanPhaseMapper;
 import com.aethel.mapper.PlanTaskMapper;
+import com.aethel.mapper.TodoMapper;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -34,6 +36,7 @@ public class PlanningService {
     private final PlanTaskMapper planTaskMapper;
     private final AdjustmentMapper adjustmentMapper;
     private final ObjectMapper objectMapper;
+    private final TodoMapper todoMapper;
 
     /**
      * 生成规划：调用 DeepSeek 生成结构化规划内容并持久化。
@@ -194,6 +197,12 @@ public class PlanningService {
     /**
      * 获取当前活跃规划（含阶段和任务）。
      *
+     * <p>v2.0 改进：
+     * <ul>
+     *   <li>阶段进度从 Todo 完成率实时计算（替代静态字段）</li>
+     *   <li>自动判定阶段状态（已完成/进行中/待开始）</li>
+     * </ul>
+     *
      * @param userId 当前用户 ID
      * @return 规划完整信息，无规划时返回 null
      */
@@ -206,32 +215,36 @@ public class PlanningService {
         Plan plan = plans.get(0);
         List<PlanPhase> phases = planPhaseMapper.findByPlanId(plan.getPlanId());
 
-        // 计算当前阶段
-        PlanPhase currentPhase = null;
         LocalDate today = LocalDate.now();
         List<Map<String, Object>> phaseList = new ArrayList<>();
 
         for (PlanPhase phase : phases) {
-            // 计算进度
-            BigDecimal progress = phase.getProgress() != null ? phase.getProgress() : BigDecimal.ZERO;
-
-            // 判断是否为当前阶段
-            if (currentPhase == null && phase.getStartDate() != null && phase.getEndDate() != null) {
-                if (!today.isBefore(phase.getStartDate()) && !today.isAfter(phase.getEndDate())) {
-                    currentPhase = phase;
-                }
-            }
-            // 如果还没找到当前阶段且没有日期范围，用 week_start/week_end 推算
-            if (currentPhase == null && phase.getWeekStart() != null) {
-                LocalDate planStart = today.minusWeeks(1); // 近似
-                LocalDate phaseStart = planStart.plusWeeks(phase.getWeekStart() - 1);
-                LocalDate phaseEnd = planStart.plusWeeks(phase.getWeekEnd()).minusDays(1);
-                if (!today.isBefore(phaseStart) && !today.isAfter(phaseEnd)) {
-                    currentPhase = phase;
+            // v2.0: 从 Todo 完成率实时计算阶段进度
+            BigDecimal realProgress = BigDecimal.ZERO;
+            if (phase.getStartDate() != null && phase.getEndDate() != null) {
+                List<Todo> todos = todoMapper.findByUserIdAndDueDateBetween(
+                        userId, phase.getStartDate(), phase.getEndDate());
+                long total = todos.size();
+                long completed = todos.stream()
+                        .filter(t -> "completed".equals(t.getStatus()))
+                        .count();
+                if (total > 0) {
+                    realProgress = BigDecimal.valueOf((double) completed / total)
+                            .setScale(3, java.math.RoundingMode.HALF_UP);
                 }
             }
 
-            // 获取阶段内任务
+            // v2.0: 自动判定阶段状态
+            String phaseStatus;
+            if (phase.getEndDate() != null && today.isAfter(phase.getEndDate())) {
+                phaseStatus = "completed";
+            } else if (phase.getStartDate() != null && !today.isBefore(phase.getStartDate())) {
+                phaseStatus = "active";
+            } else {
+                phaseStatus = "pending";
+            }
+
+            // 获取阶段内任务列表
             List<PlanTask> tasks = planTaskMapper.findByPhaseId(phase.getPhaseId());
             List<Map<String, Object>> taskList = new ArrayList<>();
             for (PlanTask task : tasks) {
@@ -253,19 +266,24 @@ public class PlanningService {
             phaseMap.put("start_date", phase.getStartDate() != null ? phase.getStartDate().toString() : null);
             phaseMap.put("end_date", phase.getEndDate() != null ? phase.getEndDate().toString() : null);
             phaseMap.put("description", phase.getDescription());
-            phaseMap.put("progress", progress);
+            phaseMap.put("progress", realProgress);
+            phaseMap.put("status", phaseStatus);
             phaseMap.put("tasks", taskList);
             phaseList.add(phaseMap);
         }
 
+        // 查找当前活跃阶段
         Map<String, Object> currentPhaseMap = null;
-        if (currentPhase != null) {
-            currentPhaseMap = new LinkedHashMap<>();
-            currentPhaseMap.put("phase_id", currentPhase.getPhaseId());
-            currentPhaseMap.put("name", currentPhase.getName());
-            currentPhaseMap.put("week_start", currentPhase.getWeekStart());
-            currentPhaseMap.put("week_end", currentPhase.getWeekEnd());
-            currentPhaseMap.put("progress", currentPhase.getProgress());
+        for (PlanPhase phase : phases) {
+            if (phase.getStartDate() != null && phase.getEndDate() != null
+                    && !today.isBefore(phase.getStartDate()) && !today.isAfter(phase.getEndDate())) {
+                currentPhaseMap = new LinkedHashMap<>();
+                currentPhaseMap.put("phase_id", phase.getPhaseId());
+                currentPhaseMap.put("name", phase.getName());
+                currentPhaseMap.put("week_start", phase.getWeekStart());
+                currentPhaseMap.put("week_end", phase.getWeekEnd());
+                break;
+            }
         }
 
         Map<String, Object> result = new LinkedHashMap<>();

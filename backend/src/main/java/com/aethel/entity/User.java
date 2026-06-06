@@ -11,7 +11,7 @@ import java.time.LocalDateTime;
  * 用户实体
  *
  * <p>对应数据库 {@code users} 表，存储用户账号信息。
- * 由人员A维护，人员B的番茄钟、Todo 等模块通过 {@code user_id} 外键引用。</p>
+ * 由人员A维护，其他模块通过 {@code user_id} 外键引用。</p>
  *
  * @author 人员A
  * @since 2026-06-04

@@ -10,6 +10,6 @@ import lombok.NoArgsConstructor;
 public class ChatResponse {
 
     private String reply;
-    private boolean isSuggestion;
-    private String suggestionId;
+    private boolean hasProfile;
+    private String hint;
 }

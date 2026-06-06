@@ -3,6 +3,7 @@ package com.aethel.service;
 import com.aethel.entity.Plan;
 import com.aethel.entity.PlanPhase;
 import com.aethel.entity.PlanTask;
+import com.aethel.entity.Todo;
 import com.aethel.mapper.PlanMapper;
 import com.aethel.mapper.PlanPhaseMapper;
 import com.aethel.mapper.PlanTaskMapper;
@@ -84,14 +85,35 @@ public class CalendarService {
                 .max(LocalDate::compareTo)
                 .orElse(LocalDate.now().plusDays(30));
 
-        var summaries = todoMapper.getDailySummary(userId, startDate, endDate);
-        List<Map<String, Object>> dailyTasks = summaries.stream().map(s -> {
-            Map<String, Object> item = new LinkedHashMap<>();
-            item.put("date", s.getD().toString());
-            item.put("completed", s.completed);
-            item.put("total", s.total);
-            return item;
-        }).toList();
+        // v2.0: 查询日期范围内所有 Todo 明细并逐日分组
+        List<Todo> allTodos = todoMapper.findByUserIdAndDueDateBetween(userId, startDate, endDate);
+        Map<LocalDate, List<Todo>> todosByDate = allTodos.stream()
+                .filter(t -> t.getDueDate() != null)
+                .collect(java.util.stream.Collectors.groupingBy(Todo::getDueDate));
+
+        List<Map<String, Object>> dailyTasks = new ArrayList<>();
+        for (LocalDate date = startDate; !date.isAfter(endDate); date = date.plusDays(1)) {
+            List<Todo> dayTodos = todosByDate.getOrDefault(date, Collections.emptyList());
+            long total = dayTodos.size();
+            long completed = dayTodos.stream()
+                    .filter(t -> "completed".equals(t.getStatus()))
+                    .count();
+
+            List<Map<String, Object>> items = dayTodos.stream().map(t -> {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("todo_id", t.getTodoId());
+                item.put("title", t.getTitle());
+                item.put("completed", "completed".equals(t.getStatus()));
+                return item;
+            }).toList();
+
+            Map<String, Object> dayItem = new LinkedHashMap<>();
+            dayItem.put("date", date.toString());
+            dayItem.put("completed", completed);
+            dayItem.put("total", total);
+            dayItem.put("items", items);
+            dailyTasks.add(dayItem);
+        }
 
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("phases", phaseList);
