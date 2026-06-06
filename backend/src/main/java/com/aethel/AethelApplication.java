@@ -14,9 +14,6 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
  * cd backend
  * ./mvnw spring-boot:run
  * </pre>
- *
- * @see com.aethel.config.SecurityConfig
- * @see com.aethel.controller.AuthController
  */
 @SpringBootApplication
 public class AethelApplication {
