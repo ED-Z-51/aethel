@@ -59,6 +59,6 @@ jwt:
 # ── DeepSeek 大模型 API 配置 ──
 deepseek:
   api:
-    key: ${DEEPSEEK_API_KEY}
+    key: ${DEEPSEEK_API_KEY:}
     url: https://token.sensenova.cn/v1/chat/completions
     model: deepseek-v4-flash
