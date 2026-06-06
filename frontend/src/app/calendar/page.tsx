@@ -10,7 +10,12 @@ export default function CalendarPage() {
   const [viewMode, setViewMode] = useState<"default" | "phases">("default")
   const [data, setData] = useState<ApiCalendarData | null>(null)
   const [loading, setLoading] = useState(true)
-  const today = new Date().getDate()
+  const today = new Date()
+  const [currentMonth, setCurrentMonth] = useState(today.getMonth())
+  const [currentYear, setCurrentYear] = useState(today.getFullYear())
+
+  const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate()
+  const firstDayOfWeek = new Date(currentYear, currentMonth, 1).getDay()
 
   useEffect(() => {
     loadData()
@@ -29,36 +34,8 @@ export default function CalendarPage() {
   }
 
   const phases = data?.phases ?? []
-  const milestones = (data?.milestones ?? []).map(m => {
-    const d = new Date(m.date)
-    return d.getDate()
-  })
+  const milestones = (data?.milestones ?? [])
   const dailyTasks = data?.daily_tasks ?? []
-  const milestoneDates = new Set(milestones)
-
-  const getTaskStatus = (day: number) => {
-    const found = dailyTasks.find(t => {
-      const d = new Date(t.date)
-      return d.getDate() === day
-    })
-    if (!found || found.total === 0) return "none"
-    if (found.completed >= found.total) return "done"
-    return "partial"
-  }
-
-  const currentPhase = phases.find((p) => {
-    if (!p.start_date || !p.end_date) return false
-    const start = new Date(p.start_date).getDate()
-    const end = new Date(p.end_date).getDate()
-    return today >= start && today <= end
-  })
-
-  const getPhaseForDay = (day: number) => phases.find((p) => {
-    if (!p.start_date || !p.end_date) return false
-    const start = new Date(p.start_date).getDate()
-    const end = new Date(p.end_date).getDate()
-    return day >= start && day <= end
-  })
 
   return (
     <AppLayout>
@@ -87,11 +64,31 @@ export default function CalendarPage() {
 
         {/* Month Header */}
         <div className="flex items-center justify-between mb-4">
-          <button className="p-1.5 rounded-md hover:bg-muted transition-colors">
+          <button
+            onClick={() => {
+              if (currentMonth === 0) {
+                setCurrentMonth(11)
+                setCurrentYear(currentYear - 1)
+              } else {
+                setCurrentMonth(currentMonth - 1)
+              }
+            }}
+            className="p-1.5 rounded-md hover:bg-muted transition-colors"
+          >
             <ChevronLeft className="h-4 w-4" />
           </button>
-          <h2 className="font-semibold">2026年6月</h2>
-          <button className="p-1.5 rounded-md hover:bg-muted transition-colors">
+          <h2 className="font-semibold">{currentYear}年{currentMonth + 1}月</h2>
+          <button
+            onClick={() => {
+              if (currentMonth === 11) {
+                setCurrentMonth(0)
+                setCurrentYear(currentYear + 1)
+              } else {
+                setCurrentMonth(currentMonth + 1)
+              }
+            }}
+            className="p-1.5 rounded-md hover:bg-muted transition-colors"
+          >
             <ChevronRight className="h-4 w-4" />
           </button>
         </div>
@@ -130,14 +127,15 @@ export default function CalendarPage() {
               ))}
             </div>
             <div className="grid grid-cols-7 gap-1">
-              {[...Array(3)].map((_, i) => (
+              {Array.from({ length: firstDayOfWeek }, (_, i) => (
                 <div key={"empty-" + i} className="aspect-square" />
               ))}
-              {Array.from({ length: 30 }, (_, i) => i + 1).map((day) => {
-                const isToday = day === today
-                const isMilestone = milestoneDates.has(day)
-                const phase = getPhaseForDay(day)
-                const taskStatus = getTaskStatus(day)
+              {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((day) => {
+                const dateStr = `${currentYear}-${String(currentMonth + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`
+                const isToday = day === today.getDate() && currentMonth === today.getMonth() && currentYear === today.getFullYear()
+                const isMilestone = (data?.milestones ?? []).some(m => m.date === dateStr)
+                const found = dailyTasks.find(t => t.date === dateStr)
+                const taskStatus = !found || found.total === 0 ? "none" : found.completed >= found.total ? "done" : "partial"
 
                 return (
                   <div
@@ -160,7 +158,11 @@ export default function CalendarPage() {
         )}
 
         {/* Current Phase Info */}
-        {currentPhase && (
+        {phases.length > 0 && (() => {
+          const todayStr = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`
+          const current = phases.find(p => p.start_date && p.end_date && todayStr >= p.start_date && todayStr <= p.end_date)
+          if (!current) return null
+          return (
           <div className="mt-4 p-4 rounded-lg border border-border bg-card">
             <div className="flex items-center gap-2 mb-2">
               <Layers className="h-4 w-4 text-primary" />
@@ -169,18 +171,18 @@ export default function CalendarPage() {
             <div className="flex items-center gap-3">
               <div className="w-2 h-8 rounded-full bg-blue-500" />
               <div>
-                <p className="text-sm font-medium">{currentPhase.name}</p>
+                <p className="text-sm font-medium">{current.name}</p>
                 <p className="text-xs text-muted-foreground">
-                  {currentPhase.start_date} ~ {currentPhase.end_date}
+                  {current.start_date} ~ {current.end_date}
                 </p>
               </div>
               <div className="ml-auto text-right">
-                <div className="text-sm font-bold">{Math.round((currentPhase.progress ?? 0) * 100)}%</div>
+                <div className="text-sm font-bold">{Math.round((current.progress ?? 0) * 100)}%</div>
                 <p className="text-xs text-muted-foreground">进度</p>
               </div>
             </div>
           </div>
-        )}
+        )})()}
 
         {/* Key Node Alert */}
         {data?.milestones && data.milestones.length > 0 && (
