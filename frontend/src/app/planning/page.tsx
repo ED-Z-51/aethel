@@ -2,15 +2,17 @@
 
 import { useState, useEffect, useCallback } from "react"
 import { AppLayout } from "@/components/app-layout"
-import { Kanban, Plus, Check, Clock, History, RotateCcw } from "lucide-react"
-import { OnboardingFlow } from "@/components/planning/onboarding-flow"
+import { Kanban, Plus, Check, Clock, History, RotateCcw, AlertCircle } from "lucide-react"
 import { AdjustConfirmCard } from "@/components/planning/adjust-confirm-card"
 import { agentApi, planningApi } from "@/lib/api"
 import type { ColdStartInput, PlanAdjustment, IntentionSuggestion } from "@/lib/types"
 
 interface StageDisplay {
   name: string
-  date: string
+  startDate: string
+  endDate: string
+  progress: number
+  status: "completed" | "active" | "pending"
   tasks: { title: string; completed: boolean; taskId: string; estimatedMinutes?: number }[]
 }
 
@@ -25,8 +27,8 @@ export default function PlanningPage() {
   const [showHistory, setShowHistory] = useState(false)
   const [versionHistory, setVersionHistory] = useState<{ version: string; updated_at: string; description: string }[]>([])
   const [loading, setLoading] = useState(true)
-  const [isGenerating, setIsGenerating] = useState(false)
   const [showAdjustInput, setShowAdjustInput] = useState(false)
+  const [needAiAdvice, setNeedAiAdvice] = useState(false)
   const [adjustReason, setAdjustReason] = useState("")
   const [adjusting, setAdjusting] = useState(false)
 
@@ -41,12 +43,13 @@ export default function PlanningPage() {
         setPlanVersion(data.version || "v1.0")
         setPlanUpdatedAt(data.updatedAt || "")
 
-        // 转换 phases → stages
+        // 转换 phases → stages，包含状态和实时进度
         const loadedStages: StageDisplay[] = (data.phases || []).map((phase: any) => ({
           name: phase.name || "",
-          date: phase.startDate && phase.endDate
-            ? `${formatDate(phase.startDate)} - ${formatDate(phase.endDate)}`
-            : `第${phase.weekStart}-${phase.weekEnd}周`,
+          startDate: phase.startDate || "",
+          endDate: phase.endDate || "",
+          progress: phase.progress || 0,
+          status: phase.status || "pending",
           tasks: (phase.tasks || []).map((task: any) => ({
             title: task.title || "",
             completed: task.completed || false,
@@ -56,14 +59,12 @@ export default function PlanningPage() {
         }))
         setStages(loadedStages)
 
-        // 版本历史（mock 一期加载后构造）
         if (data.versionHistory) {
           setVersionHistory(data.versionHistory)
         } else {
           setVersionHistory([{ version: data.version || "v1.0", updated_at: data.updatedAt || "", description: "当前版本" }])
         }
 
-        // 检查是否有待处理的调整
         if (data.recentAdjustments) {
           const pending: PlanAdjustment[] = data.recentAdjustments
             .filter((a: any) => a.status === "pending")
@@ -109,55 +110,56 @@ export default function PlanningPage() {
     loadPlan()
   }, [loadPlan])
 
-  // 冷启动完成 → 调用生成规划接口
-  const handleOnboardingComplete = async (input: ColdStartInput) => {
-    setIsGenerating(true)
+  // 冷启动 → 生成规划（从私人助理页面跳转过来时）
+  const handleGeneratePlan = async (input: ColdStartInput) => {
+    // 这个场景较少，保留但简化（用户通常在 chat 完成冷启动）
     try {
-      const res = await agentApi.generatePlan({
+      await agentApi.generatePlan({
         goal: input.goal,
         duration_weeks: input.durationWeeks,
         daily_hours: input.dailyHours,
         current_level: input.currentLevel || undefined,
       })
-      if (res.code === 200) {
-        await loadPlan()
-      } else {
-        alert(res.message || "生成规划失败，请稍后再试")
-      }
+      await loadPlan()
     } catch {
-      alert("网络错误，请稍后再试")
-    } finally {
-      setIsGenerating(false)
+      alert("生成规划失败")
     }
   }
 
   // 请求调整规划
   const handleAdjustRequest = async () => {
-    if (!adjustReason.trim()) return
+    if (!adjustReason.trim() && needAiAdvice) return
     setAdjusting(true)
     try {
       const res = await loadCurrentPlanId()
       if (!res) return
-      const adjRes = await planningApi.adjust(res.planId, adjustReason)
-      if (adjRes.code === 200 && adjRes.data) {
-        const data = adjRes.data as any
-        const newAdjustment: PlanAdjustment = {
-          id: data.adjustmentId || data.id,
-          planId: data.planId || "",
-          reason: adjustReason,
-          suggestedChanges: data.suggestedChanges || [],
-          aiReasoning: data.reasoning || "",
-          intentionTag: data.intention?.tag,
-          intentionConfirmed: undefined,
-          status: "pending",
-          createdAt: data.createdAt || new Date().toISOString(),
+
+      if (needAiAdvice) {
+        // 流程一：需要 AI 建议
+        const adjRes = await planningApi.adjust(res.planId, adjustReason)
+        if (adjRes.code === 200 && adjRes.data) {
+          const data = adjRes.data as any
+          const newAdjustment: PlanAdjustment = {
+            id: data.adjustmentId || data.id,
+            planId: data.planId || "",
+            reason: adjustReason,
+            suggestedChanges: data.suggestedChanges || [],
+            aiReasoning: data.reasoning || "",
+            intentionTag: data.intention?.tag,
+            intentionConfirmed: undefined,
+            status: "pending",
+            createdAt: data.createdAt || new Date().toISOString(),
+          }
+          setPendingAdjustments((prev) => [...prev, newAdjustment])
+        } else {
+          alert(adjRes.message || "生成调整建议失败")
         }
-        setPendingAdjustments((prev) => [...prev, newAdjustment])
-        setAdjustReason("")
-        setShowAdjustInput(false)
-      } else {
-        alert(adjRes.message || "生成调整建议失败")
       }
+      // 流程二：不需要 AI 建议 → 直接进入编辑模式（v2.0 后续迭代实现手动编辑）
+
+      setAdjustReason("")
+      setShowAdjustInput(false)
+      setNeedAiAdvice(false)
     } catch {
       alert("网络错误")
     } finally {
@@ -165,7 +167,6 @@ export default function PlanningPage() {
     }
   }
 
-  // 获取当前规划 ID（从加载的数据中获取）
   const loadCurrentPlanId = async (): Promise<{ planId: string } | null> => {
     const res = await planningApi.getCurrent()
     if (res.code === 200 && res.data) {
@@ -174,7 +175,6 @@ export default function PlanningPage() {
     return null
   }
 
-  // 采纳调整建议
   const handleAcceptAdjustment = async (id: string) => {
     try {
       const res = await planningApi.acceptAdjustment(id)
@@ -184,7 +184,6 @@ export default function PlanningPage() {
           setPendingAdjustments((prev) => prev.filter((a) => a.id !== id))
           setAcceptedAdjustments((prev) => [...prev, { ...adj, status: "accepted" }])
         }
-        // 重新加载规划（版本号等已更新）
         await loadPlan()
       } else {
         alert(res.message || "采纳失败")
@@ -194,7 +193,6 @@ export default function PlanningPage() {
     }
   }
 
-  // 忽略调整建议
   const handleRejectAdjustment = async (id: string) => {
     try {
       await planningApi.rejectAdjustment(id)
@@ -204,7 +202,6 @@ export default function PlanningPage() {
     }
   }
 
-  // 意图确认反馈
   const handleIntentionConfirm = async (id: string, correct: boolean) => {
     const adj = pendingAdjustments.find((a) => a.id === id)
     if (!adj) return
@@ -219,7 +216,6 @@ export default function PlanningPage() {
     }
   }
 
-  // 修改（暂不支持）
   const handleModifyAdjustment = () => {
     alert("修改功能将在下次迭代中完善，目前你可以先忽略后重新提交调整请求")
   }
@@ -228,6 +224,19 @@ export default function PlanningPage() {
     if (!dateStr) return ""
     const d = new Date(dateStr)
     return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`
+  }
+
+  const getStatusBadge = (status: string) => {
+    switch (status) {
+      case "completed":
+        return <span className="flex items-center gap-1 text-xs text-green-600 bg-green-500/10 px-2 py-0.5 rounded-full"><Check className="h-3 w-3" />已完成</span>
+      case "active":
+        return <span className="flex items-center gap-1 text-xs text-blue-600 bg-blue-500/10 px-2 py-0.5 rounded-full"><div className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse" />进行中</span>
+      case "pending":
+        return <span className="flex items-center gap-1 text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded-full">待开始</span>
+      default:
+        return null
+    }
   }
 
   // 加载中
@@ -241,11 +250,25 @@ export default function PlanningPage() {
     )
   }
 
-  // 无规划 → 冷启动引导
+  // 无规划 → 简洁提示，引导去私人助理
   if (!hasPlan) {
     return (
       <AppLayout>
-        <OnboardingFlow onComplete={handleOnboardingComplete} isGenerating={isGenerating} />
+        <div className="p-6">
+          <div className="max-w-xl mx-auto text-center py-20">
+            <Kanban className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
+            <h2 className="text-xl font-semibold mb-2">还没有规划</h2>
+            <p className="text-sm text-muted-foreground mb-6">
+              去「私人助理」和 AI 聊聊，一起制定你的第一个规划吧
+            </p>
+            <a
+              href="/chat"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-primary text-primary-foreground text-sm hover:bg-primary/90 transition-colors"
+            >
+              前往私人助理
+            </a>
+          </div>
+        </div>
       </AppLayout>
     )
   }
@@ -259,7 +282,7 @@ export default function PlanningPage() {
             <div>
               <div className="flex items-center gap-2 mb-1">
                 <Kanban className="h-5 w-5" />
-                <h1 className="text-xl font-semibold">智能规划</h1>
+                <h1 className="text-xl font-semibold">我的规划</h1>
               </div>
               <p className="text-sm text-muted-foreground">{planGoal || "暂无目标"}</p>
             </div>
@@ -276,28 +299,60 @@ export default function PlanningPage() {
           </div>
         </div>
 
-        {/* 调整原因输入 */}
+        {/* 调整规划对话框（v2.0: checkbox + 原因） */}
         {showAdjustInput && (
           <div className="mb-6 p-4 rounded-lg border border-border bg-card">
-            <h3 className="text-sm font-medium mb-2">描述调整原因</h3>
-            <textarea
-              value={adjustReason}
-              onChange={(e) => setAdjustReason(e.target.value)}
-              placeholder="例如：最近学校有考试，每天只能投入2小时..."
-              className="w-full p-3 rounded-md border border-border bg-background text-sm resize-none h-20 focus:outline-none focus:ring-2 focus:ring-primary mb-3"
-            />
-            <div className="flex justify-end gap-2">
-              <button onClick={() => { setShowAdjustInput(false); setAdjustReason("") }} className="px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors">
-                取消
-              </button>
-              <button
-                onClick={handleAdjustRequest}
-                disabled={!adjustReason.trim() || adjusting}
-                className="flex items-center gap-2 px-4 py-1.5 rounded-md bg-primary text-primary-foreground text-sm hover:bg-primary/90 disabled:opacity-50 transition-colors"
-              >
-                {adjusting ? "生成中..." : "提交"}
-              </button>
-            </div>
+            <h3 className="text-sm font-medium mb-3">调整规划</h3>
+
+            {/* Checkbox：是否勾选 */}
+            <label className="flex items-center gap-2 mb-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={needAiAdvice}
+                onChange={(e) => setNeedAiAdvice(e.target.checked)}
+                className="rounded border-border"
+              />
+              <span className="text-sm">需要 AI 调整建议</span>
+            </label>
+
+            {/* 勾选后显示原因输入框 */}
+            {needAiAdvice && (
+              <>
+                <textarea
+                  value={adjustReason}
+                  onChange={(e) => setAdjustReason(e.target.value)}
+                  placeholder="描述调整原因，例如：最近学校有考试，每天只能投入2小时..."
+                  className="w-full p-3 rounded-md border border-border bg-background text-sm resize-none h-20 focus:outline-none focus:ring-2 focus:ring-primary mb-3"
+                />
+                <div className="flex justify-end gap-2">
+                  <button onClick={() => { setShowAdjustInput(false); setNeedAiAdvice(false); setAdjustReason("") }} className="px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors">
+                    取消
+                  </button>
+                  <button
+                    onClick={handleAdjustRequest}
+                    disabled={!adjustReason.trim() || adjusting}
+                    className="flex items-center gap-2 px-4 py-1.5 rounded-md bg-primary text-primary-foreground text-sm hover:bg-primary/90 disabled:opacity-50 transition-colors"
+                  >
+                    {adjusting ? "生成中..." : "提交 AI 分析"}
+                  </button>
+                </div>
+              </>
+            )}
+
+            {/* 不勾选时显示编辑提示 */}
+            {!needAiAdvice && (
+              <div className="space-y-3">
+                <p className="text-sm text-muted-foreground">不勾选时可直接进入编辑模式，手动修改阶段和任务。</p>
+                <div className="flex justify-end gap-2">
+                  <button onClick={() => { setShowAdjustInput(false); setNeedAiAdvice(false) }} className="px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors">
+                    取消
+                  </button>
+                  <button className="flex items-center gap-2 px-4 py-1.5 rounded-md border border-border text-sm hover:bg-muted transition-colors opacity-50 cursor-not-allowed">
+                    <span>进入编辑模式（即将推出）</span>
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -324,7 +379,7 @@ export default function PlanningPage() {
 
         {/* 版本号提示 */}
         <div className="mb-4 text-xs text-muted-foreground">
-          当前版本: {planVersion} {planUpdatedAt ? `· 最后更新 ${planUpdatedAt.substring(0, 10)}` : ""}
+          版本: {planVersion} {planUpdatedAt ? `· 最后更新 ${planUpdatedAt.substring(0, 10)}` : ""}
         </div>
 
         {/* 待确认调整卡片 */}
@@ -357,7 +412,7 @@ export default function PlanningPage() {
               <Check className="h-4 w-4 text-green-600" />
               <p className="text-sm font-medium text-green-600">调整已生效</p>
             </div>
-            <p className="text-xs text-muted-foreground">已采纳 {acceptedAdjustments.length} 条调整建议，新规划已自动同步到待办清单和日历</p>
+            <p className="text-xs text-muted-foreground">已采纳 {acceptedAdjustments.length} 条调整建议</p>
           </div>
         )}
 
@@ -368,18 +423,35 @@ export default function PlanningPage() {
               <div className="flex items-center justify-between mb-4">
                 <div>
                   <h2 className="font-semibold mb-1">{stage.name}</h2>
-                  <p className="text-xs text-muted-foreground">{stage.date}</p>
+                  <p className="text-xs text-muted-foreground">
+                    {stage.startDate && stage.endDate
+                      ? `${formatDate(stage.startDate)} - ${formatDate(stage.endDate)}`
+                      : ""}
+                  </p>
                 </div>
-                <span className="text-sm text-muted-foreground">
-                  {stage.tasks.filter((t) => t.completed).length}/{stage.tasks.length} 完成
-                </span>
+                <div className="flex items-center gap-2">
+                  {getStatusBadge(stage.status)}
+                  <span className="text-sm text-muted-foreground">
+                    {stage.tasks.filter((t) => t.completed).length}/{stage.tasks.length} 完成
+                  </span>
+                </div>
               </div>
-              <div className="h-1.5 rounded-full bg-muted overflow-hidden mb-4">
+
+              {/* 进度条 */}
+              <div className="h-2 rounded-full bg-muted overflow-hidden mb-3">
                 <div
-                  className="h-full bg-primary transition-all"
-                  style={{ width: `${stage.tasks.length > 0 ? (stage.tasks.filter((t) => t.completed).length / stage.tasks.length) * 100 : 0}%` }}
+                  className={`h-full transition-all ${
+                    stage.status === "completed" ? "bg-green-500" :
+                    stage.status === "active" ? "bg-primary" : "bg-muted-foreground/30"
+                  }`}
+                  style={{ width: `${Math.min(stage.progress * 100, 100)}%` }}
                 />
               </div>
+              <p className="text-xs text-muted-foreground mb-3">
+                进度 {Math.round(stage.progress * 100)}%
+              </p>
+
+              {/* 任务列表 */}
               <div className="space-y-2">
                 {stage.tasks.map((task, taskIndex) => (
                   <div key={taskIndex} className="flex items-center gap-3 p-3 rounded-md border border-border hover:bg-muted/50 transition-colors">

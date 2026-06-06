@@ -290,7 +290,7 @@ function snakeToCamel(obj: any): any {
 import type {
   ApiChatResponse, ApiAdjustment, ApiDashboardMetrics,
   ApiDailyReport, ApiCalendarData, ApiConversation,
-  ApiGeneratePlanResponse, ApiPlan,
+  ApiGeneratePlanResponse, ApiPlan, ApiUserProfile,
 } from "./types"
 
 export const agentApi = {
@@ -375,10 +375,38 @@ export const agentsApi = {
   },
 }
 
+// ========== API Key 设置 API ==========
+
+export interface ApiKeyStatus {
+  hasCustomKey: boolean
+  api_url?: string
+  model?: string
+}
+
+export const settingsApi = {
+  getApiKey() {
+    return get<ApiKeyStatus>('/api-keys')
+  },
+  saveApiKey(key: string, model?: string, apiUrl?: string) {
+    return post<{ key: string }>('/api-keys', { key, model, api_url: apiUrl })
+  },
+  deleteApiKey() {
+    return del<void>('/api-keys')
+  },
+}
+
 // ========== 记忆系统 API ==========
 
 export const memoryApi = {
   getRecentConversations(limit: number = 10) {
     return get<{ conversations: ApiConversation[]; total: number }>(`/memory/recent?limit=${limit}`)
+  },
+  /** v2.0: 获取用户画像 */
+  getProfile() {
+    return get<ApiUserProfile>('/memory/profile')
+  },
+  /** v2.0: 导出 Agent 信息包 */
+  getInfoPackage() {
+    return get<string>('/memory/info-package')
   },
 }

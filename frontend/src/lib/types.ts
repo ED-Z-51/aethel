@@ -106,6 +106,10 @@ export interface DashboardMetrics {
   weeklyTrend: { date: string; rate: number }[]
   phaseProgress: { name: string; progress: number; start: string; end: string }
   recentAdjustments: PlanAdjustment[]
+  // 图表相关（由前端转换生成）
+  tagsDistribution?: { name: string; value: number }[]
+  dailyCompletion30d?: { date: string; rate: number }[]
+  phases?: { name: string; progress: number; start: string; end: string }[]
 }
 
 // ========== 冷启动引导类型 ==========
@@ -130,8 +134,8 @@ export interface SocraticStep {
 
 export interface ApiChatResponse {
   reply: string
-  is_suggestion: boolean
-  suggestion_id: string | null
+  has_profile: boolean
+  hint: string | null
 }
 
 export interface ApiPlan {
@@ -199,10 +203,37 @@ export interface ApiDailyReport {
   suggestions: string[]
 }
 
+export interface ApiDailyTaskItem {
+  todo_id: string
+  title: string
+  completed: boolean
+}
+
 export interface ApiCalendarData {
   phases: { phase_id: string; name: string; start_date: string; end_date: string; progress: number; task_completion: { total: number; completed: number } }[]
   milestones: { date: string; title: string; description: string }[]
-  daily_tasks: { date: string; completed: number; total: number }[]
+  daily_tasks: { date: string; completed: number; total: number; items: ApiDailyTaskItem[] }[]
+}
+
+/** 用户画像（来自 GET /api/memory/profile） */
+export interface ApiUserProfile {
+  profileId: string
+  userId: string
+  goal: string
+  targetSchool: string | null
+  targetMajor: string | null
+  examSubjects: string | null
+  background: string | null
+  strengthTags: string | null
+  weaknessTags: string | null
+  currentPhase: string | null
+  dailyCapacity: number | null
+  strategyNotes: string | null
+  riskFactors: string | null
+  changeLog: string | null
+  version: string
+  lastUpdated: string | null
+  createdAt: string
 }
 
 export interface ApiConversation {

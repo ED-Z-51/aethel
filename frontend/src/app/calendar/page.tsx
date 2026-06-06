@@ -36,14 +36,27 @@ export default function CalendarPage() {
   const dailyTasks = data?.daily_tasks ?? []
   const milestoneDates = new Set(milestones)
 
+  const getDayData = (day: number) => {
+    const todayStr = `2026-06-${String(day).padStart(2, "0")}`
+    return dailyTasks.find(t => t.date === todayStr)
+  }
+
   const getTaskStatus = (day: number) => {
-    const found = dailyTasks.find(t => {
-      const d = new Date(t.date)
-      return d.getDate() === day
-    })
+    const found = getDayData(day)
     if (!found || found.total === 0) return "none"
     if (found.completed >= found.total) return "done"
     return "partial"
+  }
+
+  const [selectedDay, setSelectedDay] = useState<number | null>(null)
+  const [dayTodos, setDayTodos] = useState<{ todo_id: string; title: string; completed: boolean }[]>([])
+
+  const handleDayClick = (day: number) => {
+    const found = getDayData(day)
+    if (found && found.items && found.items.length > 0) {
+      setSelectedDay(day === selectedDay ? null : day)
+      setDayTodos(found.items)
+    }
   }
 
   const currentPhase = phases.find((p) => {
@@ -139,12 +152,16 @@ export default function CalendarPage() {
                 const phase = getPhaseForDay(day)
                 const taskStatus = getTaskStatus(day)
 
+                const isSelected = selectedDay === day
+
                 return (
                   <div
                     key={day}
-                    className={"aspect-square rounded-lg flex flex-col items-center justify-center text-sm transition-colors relative " + (
+                    onClick={() => handleDayClick(day)}
+                    className={"aspect-square rounded-lg flex flex-col items-center justify-center text-sm transition-colors relative cursor-pointer " + (
                       isToday ? "bg-primary text-primary-foreground font-semibold" :
                       isMilestone ? "bg-yellow-500/10 text-yellow-600 border border-yellow-500/20" :
+                      isSelected ? "ring-2 ring-primary bg-muted" :
                       "hover:bg-muted"
                     )}
                   >
@@ -155,6 +172,32 @@ export default function CalendarPage() {
                   </div>
                 )
               })}
+            </div>
+          </div>
+        )}
+
+        {/* Daily TODO List */}
+        {selectedDay && dayTodos.length > 0 && (
+          <div className="mt-4 p-4 rounded-lg border border-border bg-card">
+            <div className="flex items-center gap-2 mb-3">
+              <CheckCircle className="h-4 w-4 text-primary" />
+              <h3 className="font-medium text-sm">6月{selectedDay}日 待办</h3>
+              <span className="text-xs text-muted-foreground ml-auto">
+                {dayTodos.filter(t => t.completed).length}/{dayTodos.length} 完成
+              </span>
+            </div>
+            <div className="space-y-1.5">
+              {dayTodos.map((todo) => (
+                <div key={todo.todo_id} className="flex items-center gap-2.5 px-3 py-2 rounded-md hover:bg-muted/50 transition-colors">
+                  {todo.completed
+                    ? <CheckCircle className="h-3.5 w-3.5 text-green-500 flex-shrink-0" />
+                    : <Circle className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
+                  }
+                  <span className={`text-sm ${todo.completed ? "text-muted-foreground line-through" : ""}`}>
+                    {todo.title}
+                  </span>
+                </div>
+              ))}
             </div>
           </div>
         )}
