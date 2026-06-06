@@ -244,6 +244,116 @@ public class MemoryService {
         }
     }
 
+    // ============================================================
+    // 版本 2.0 Phase 2 — 置信度 + 用户校正
+    // ============================================================
+
+    /**
+     * 用户校正标签（确认/反驳/修改 Agent 对用户的认知）。
+     *
+     * @param userId  用户 ID
+     * @param request 校正请求
+     * @return 更新后的用户画像
+     */
+    public UserProfile correctTag(String userId, com.aethel.dto.request.CorrectTagRequest request) {
+        UserProfile profile = userProfileMapper.findByUserId(userId);
+        if (profile == null) {
+            throw new IllegalArgumentException("用户画像不存在，请先生成规划");
+        }
+
+        String tagField = "strength".equals(request.getTagType())
+                ? profile.getStrengthTags() : profile.getWeaknessTags();
+
+        if (tagField == null || tagField.isBlank()) {
+            throw new IllegalArgumentException("没有可校正的标签");
+        }
+
+        try {
+            com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+            com.fasterxml.jackson.databind.node.ArrayNode tags;
+            if (tagField.trim().startsWith("[")) {
+                tags = mapper.readValue(tagField, com.fasterxml.jackson.databind.node.ArrayNode.class);
+            } else {
+                // 旧格式：纯逗号分隔 → 转为标准 JSON
+                tags = mapper.createArrayNode();
+                for (String t : tagField.split(",")) {
+                    String trimmed = t.trim();
+                    if (!trimmed.isEmpty()) {
+                        com.fasterxml.jackson.databind.node.ObjectNode obj = mapper.createObjectNode();
+                        obj.put("tag", trimmed);
+                        obj.put("confidence", "low");
+                        tags.add(obj);
+                    }
+                }
+            }
+
+            // 找到目标标签并更新
+            boolean found = false;
+            for (int i = 0; i < tags.size(); i++) {
+                var node = tags.get(i);
+                String tagName = node.has("tag") ? node.get("tag").asText() : node.asText();
+                if (tagName.equals(request.getTagName())) {
+                    found = true;
+                    var obj = tags.get(i);
+                    if (obj instanceof com.fasterxml.jackson.databind.node.ObjectNode objectNode) {
+                        switch (request.getCorrection()) {
+                            case "confirm" -> {
+                                objectNode.put("confidence", "high");
+                                objectNode.put("source", "user_confirmed");
+                            }
+                            case "reject" -> {
+                                objectNode.put("confidence", "corrected");
+                                objectNode.put("source", "user_rejected");
+                                objectNode.put("user_reason", request.getReason() != null ? request.getReason() : "用户认为不准确");
+                            }
+                            case "update" -> {
+                                if (request.getUpdatedTag() != null && !request.getUpdatedTag().isBlank()) {
+                                    objectNode.put("tag", request.getUpdatedTag());
+                                }
+                                objectNode.put("confidence", "corrected");
+                                objectNode.put("source", "user_updated");
+                                objectNode.put("user_reason", request.getReason() != null ? request.getReason() : "用户修改");
+                            }
+                        }
+                        objectNode.put("last_verified", LocalDateTime.now().toString());
+                    }
+                    break;
+                }
+            }
+
+            if (!found) {
+                // 标签不存在 → 新增
+                var obj = mapper.createObjectNode();
+                obj.put("tag", request.getTagName());
+                obj.put("confidence", "corrected");
+                obj.put("source", "user_added");
+                if (request.getReason() != null) obj.put("user_reason", request.getReason());
+                obj.put("last_verified", LocalDateTime.now().toString());
+                tags.add(obj);
+            }
+
+            String updatedJson = mapper.writeValueAsString(tags);
+            if ("strength".equals(request.getTagType())) {
+                profile.setStrengthTags(updatedJson);
+            } else {
+                profile.setWeaknessTags(updatedJson);
+            }
+
+            profile.setLastUpdated(LocalDateTime.now());
+            profile.setVersion(incrementVersion(profile.getVersion() != null ? profile.getVersion() : "v1.0"));
+            userProfileMapper.updateById(profile);
+
+            log.info("用户 {} 校正了标签: type={}, tag={}, correction={}",
+                    userId, request.getTagType(), request.getTagName(), request.getCorrection());
+
+        } catch (Exception e) {
+            log.error("校正标签失败: {}", e.getMessage());
+            throw new RuntimeException("标签校正失败", e);
+        }
+
+        return profile;
+    }
+
     // ========== 私有辅助方法 ==========
 
     private String nullToEmpty(String value) {

@@ -432,4 +432,8 @@ export const memoryApi = {
   getInfoPackage() {
     return get<string>('/memory/info-package')
   },
+  /** v2.0 Phase 2: 校正标签 */
+  correctTag(params: { tagType: string; tagName: string; correction: string; updatedTag?: string; reason?: string }) {
+    return post<ApiUserProfile>('/memory/profile/tags/correct', params)
+  },
 }

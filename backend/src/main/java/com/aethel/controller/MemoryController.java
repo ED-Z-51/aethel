@@ -1,8 +1,10 @@
 package com.aethel.controller;
 
+import com.aethel.dto.request.CorrectTagRequest;
 import com.aethel.dto.response.ApiResponse;
 import com.aethel.entity.UserProfile;
 import com.aethel.service.MemoryService;
+import jakarta.validation.Valid;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -53,5 +55,19 @@ public class MemoryController {
             return ApiResponse.success(null);
         }
         return ApiResponse.success(infoPackage);
+    }
+
+    @Operation(summary = "校正标签（v2.0 Phase 2）", description = "用户确认/反驳/修改 Agent 的标签判断。")
+    @PostMapping("/profile/tags/correct")
+    public ApiResponse<?> correctTag(@Valid @RequestBody CorrectTagRequest request) {
+        String userId = SecurityContextHolder.getContext().getAuthentication().getName();
+        try {
+            UserProfile updated = memoryService.correctTag(userId, request);
+            return ApiResponse.success("标签已更新", updated);
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        } catch (RuntimeException e) {
+            return ApiResponse.error(500, e.getMessage());
+        }
     }
 }
