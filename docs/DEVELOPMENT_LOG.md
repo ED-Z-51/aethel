@@ -144,9 +144,18 @@ be12cb4 feat(reports): 实现报告模块 Service + Controller
 | `feature/agent-planning` | 保持不动 |
 
 ### 已知问题 / TODO
-- [ ] **路由守卫 middleware.ts** — 所有分支均缺失，需创建
-- [ ] **规划调整系列**（adjust/accept/intention/reject）— 后端 DTO 已存在，但未实现完整的 Service 逻辑
-- [ ] **应用启动配置** — 当前 application.yml 使用 PostgreSQL + DeepSeek 环境变量，需确认本地开发环境配置
+- [x] **路由守卫 middleware.ts** — 已创建（Edge 层 cookie 认证 + redirect）
+- [x] **规划调整系列** — adjust/accept/intention/reject Service 已完整实现
+- [x] **应用启动配置** — 已适配 JDK 24 + MySQL + DEEPSEEK_API_KEY 可选
+- [x] **仪表盘图表** — 饼图/热力图/甘特图已添加
+- [x] **报告多周期** — 日报/周报/月报已支持
+- [x] **Todo 规划同步** — generatePlan 自动创建 Todo
+- [ ] **P0: 对话→规划链路打通** — 冷启动后跳 AI 对话讨论确认再生成
+- [ ] **P1: 规划页手动编辑** — 用户可增删改阶段/任务
+- [ ] **P1: 基础记忆系统** — 每次对话自动加载用户画像
+- [ ] **P2: 定制 Agent 能力报告同步** — Agent 生成结构化简报同步规划Agent
 
 ### 联调状态
-- 未开始联调（需要先确认应用能启动）
+- ✅ 后端全部 API 就绪（16+ 端点）
+- ✅ 前端全部页面就绪（12 页面）
+- ✅ 认证/仪表盘/报告/规划/番茄钟/Todo 均已对接真实 API
