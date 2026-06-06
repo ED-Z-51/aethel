@@ -12,6 +12,7 @@ import type { DashboardMetrics } from "@/lib/types"
 export default function HomePage() {
   const { isLoggedIn, restoreSession } = useAuthStore()
   const [metrics, setMetrics] = useState<DashboardMetrics | null>(null)
+  const [metricsLoaded, setMetricsLoaded] = useState(false)
 
   useEffect(() => {
     restoreSession()
@@ -19,17 +20,23 @@ export default function HomePage() {
 
   useEffect(() => {
     if (!isLoggedIn) return
-    loadData()
+    // 5秒超时保护，防止 loading 卡死
+    const timer = setTimeout(() => setMetricsLoaded(true), 5000)
+    loadData().finally(() => {
+      clearTimeout(timer)
+      setMetricsLoaded(true)
+    })
+    return () => clearTimeout(timer)
   }, [isLoggedIn])
 
   const loadData = async () => {
     try {
       const res = await dashboardApi.getMetrics()
-      if (res.data) {
+      if (res.code === 200 && res.data) {
         setMetrics(res.data)
       }
     } catch {
-      // 静默失败，保持 null 状态
+      // 静默失败
     }
   }
 
@@ -59,6 +66,11 @@ export default function HomePage() {
         <div className="max-w-5xl mx-auto mb-10">
           {metrics ? (
             <DashboardMetricsPanel metrics={metrics} />
+          ) : metricsLoaded ? (
+            <div className="p-8 text-center text-muted-foreground">
+              <BarChart3 className="h-8 w-8 mx-auto mb-2 opacity-50" />
+              <p className="text-sm">暂无数据，开始使用后会在这里展示指标</p>
+            </div>
           ) : (
             <div className="p-8 text-center text-muted-foreground">
               <BarChart3 className="h-8 w-8 mx-auto mb-2 opacity-50" />

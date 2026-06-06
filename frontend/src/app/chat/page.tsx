@@ -67,17 +67,20 @@ export default function ChatPage() {
           content: res.data!.reply,
         }])
       } else {
+        const errorMsg = res.message?.includes("API Key")
+          ? "AI 服务暂未配置 API Key，请在「设置」页面上配置。"
+          : "抱歉，我暂时无法回复，请稍后再试。"
         setMessages(prev => [...prev, {
           id: prev.length + 1,
           role: "assistant",
-          content: "抱歉，我暂时无法回复，请稍后再试。",
+          content: errorMsg,
         }])
       }
     } catch {
       setMessages(prev => [...prev, {
         id: prev.length + 1,
         role: "assistant",
-        content: "网络连接失败，请检查网络后重试。",
+        content: "网络连接失败，请检查后端是否已启动。",
       }])
     } finally {
       setSending(false)
