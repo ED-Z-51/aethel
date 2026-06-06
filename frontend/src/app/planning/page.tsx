@@ -141,16 +141,17 @@ export default function PlanningPage() {
       const adjRes = await planningApi.adjust(res.planId, adjustReason)
       if (adjRes.code === 200 && adjRes.data) {
         const data = adjRes.data as any
+        // 注意：后端返回 snake_case（Jackson SNAKE_CASE 配置）
         const newAdjustment: PlanAdjustment = {
-          id: data.adjustmentId || data.id,
-          planId: data.planId || "",
+          id: data.adjustment_id || data.adjustmentId || data.id,
+          planId: data.plan_id || data.planId || "",
           reason: adjustReason,
-          suggestedChanges: data.suggestedChanges || [],
-          aiReasoning: data.reasoning || "",
-          intentionTag: data.intention?.tag,
+          suggestedChanges: data.suggested_changes || data.suggestedChanges || [],
+          aiReasoning: data.ai_reasoning || data.reasoning || "",
+          intentionTag: data.intention?.tag || data.intention_tag,
           intentionConfirmed: undefined,
           status: "pending",
-          createdAt: data.createdAt || new Date().toISOString(),
+          createdAt: data.created_at || data.createdAt || new Date().toISOString(),
         }
         setPendingAdjustments((prev) => [...prev, newAdjustment])
         setAdjustReason("")
@@ -169,7 +170,7 @@ export default function PlanningPage() {
   const loadCurrentPlanId = async (): Promise<{ planId: string } | null> => {
     const res = await planningApi.getCurrent()
     if (res.code === 200 && res.data) {
-      return { planId: (res.data as any).planId || (res.data as any).id }
+      return { planId: (res.data as any).plan_id || (res.data as any).planId || (res.data as any).id }
     }
     return null
   }
