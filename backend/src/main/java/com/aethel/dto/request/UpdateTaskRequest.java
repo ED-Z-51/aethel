@@ -1,0 +1,26 @@
+package com.aethel.dto.request;
+
+import jakarta.validation.constraints.NotBlank;
+import lombok.Data;
+
+/**
+ * 手动更新任务请求体
+ *
+ * @since 2026-06-06
+ */
+@Data
+public class UpdateTaskRequest {
+
+    @NotBlank(message = "任务ID不能为空")
+    private String taskId;
+
+    private String title;
+
+    private String type;
+
+    private String priority;
+
+    private Integer estimatedMinutes;
+
+    private Boolean completed;
+}

@@ -80,6 +80,10 @@ async function post<T>(path: string, body?: Record<string, unknown>): Promise<Ap
   return request<T>("POST", path, body)
 }
 
+async function put<T>(path: string, body?: Record<string, unknown>): Promise<ApiResponse<T>> {
+  return request<T>("PUT", path, body)
+}
+
 async function patch<T>(path: string, body?: Record<string, unknown>): Promise<ApiResponse<T>> {
   return request<T>("PATCH", path, body)
 }
@@ -325,6 +329,25 @@ export const planningApi = {
   },
   rejectAdjustment(adjustmentId: string) {
     return post<void>("/plans/adjust/reject", { adjustment_id: adjustmentId })
+  },
+  // v2.0: 手动编辑 CRUD
+  createPhase(data: { planId: string; name: string; description?: string; weekStart: number; weekEnd: number; startDate?: string; endDate?: string }) {
+    return post<{ phase_id: string; name: string }>("/plans/phases", data)
+  },
+  updatePhase(data: { phaseId: string; name?: string; description?: string; weekStart?: number; weekEnd?: number; startDate?: string; endDate?: string }) {
+    return put<{ phase_id: string; updated: boolean }>("/plans/phases", data)
+  },
+  deletePhase(phaseId: string) {
+    return del<{ deleted: boolean }>(`/plans/phases/${phaseId}`)
+  },
+  createTask(data: { phaseId: string; planId: string; title: string; type?: string; priority?: string; estimatedMinutes?: number }) {
+    return post<{ task_id: string; title: string }>("/plans/tasks", data)
+  },
+  updateTask(data: { taskId: string; title?: string; completed?: boolean; priority?: string }) {
+    return put<{ task_id: string; updated: boolean }>("/plans/tasks", data)
+  },
+  deleteTask(taskId: string) {
+    return del<{ deleted: boolean }>(`/plans/tasks/${taskId}`)
   },
 }
 

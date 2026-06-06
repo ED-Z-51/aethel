@@ -47,13 +47,33 @@ public class ReportsService {
         Map<String, Object> aiInsights = generateAiInsights(completionRate, focusMinutes, patterns);
         List<String> suggestions = generateSuggestions(completionRate, focusMinutes, patterns);
 
+        // v2.0: 检测用户手动变更（无原因的 manual 调整）
+        List<String> detectedChanges = detectManualChanges(userId, date);
+
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("date", date.toString());
         data.put("stats", stats);
         data.put("ai_insights", aiInsights);
         data.put("adjustment_patterns", patterns);
         data.put("suggestions", suggestions);
+        data.put("detected_changes", detectedChanges);
         return data;
+    }
+
+    /**
+     * v2.0: 检测用户近期的手动变更（status=manual 的调整记录）。
+     * <p>用于日报中 Agent 提问确认意图：用户改了 Todo/日历/规划，但未填原因。</p>
+     */
+    private List<String> detectManualChanges(String userId, LocalDate date) {
+        List<Adjustment> recent = adjustmentMapper.findRecentByUserId(userId, 20);
+        LocalDate weekAgo = date.minusDays(7);
+
+        return recent.stream()
+                .filter(a -> "manual".equals(a.getStatus()))
+                .filter(a -> a.getCreatedAt() != null
+                        && !a.getCreatedAt().toLocalDate().isBefore(weekAgo))
+                .map(a -> a.getReason() != null ? a.getReason() : "未记录的手动变更")
+                .toList();
     }
 
     public Map<String, Object> getAdjustmentPatterns(int days) {

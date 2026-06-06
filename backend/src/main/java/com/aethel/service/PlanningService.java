@@ -591,4 +591,174 @@ public class PlanningService {
             return Collections.singletonList("规划已调整");
         }
     }
+
+    // ============================================================
+    // 版本 2.0 — 手动编辑 CRUD（直接修改，不生成 AI 建议）
+    // ============================================================
+
+    /**
+     * 手动新增阶段。
+     * <p>所有手动改动记录到 adjustments 表（status=manual）。</p>
+     */
+    @Transactional
+    public Map<String, Object> createPhase(String userId, com.aethel.dto.request.CreatePhaseRequest request) {
+        Plan plan = planMapper.selectById(request.getPlanId());
+        if (plan == null) throw new IllegalArgumentException("规划不存在");
+        if (!plan.getUserId().equals(userId)) throw new IllegalArgumentException("无权操作此规划");
+
+        PlanPhase phase = new PlanPhase();
+        phase.setPlanId(request.getPlanId());
+        phase.setName(request.getName());
+        phase.setDescription(request.getDescription());
+        phase.setWeekStart(request.getWeekStart());
+        phase.setWeekEnd(request.getWeekEnd());
+        phase.setStartDate(request.getStartDate());
+        phase.setEndDate(request.getEndDate());
+        phase.setProgress(BigDecimal.ZERO);
+        planPhaseMapper.insert(phase);
+
+        recordManualChange(plan.getPlanId(), userId, "新增阶段: " + request.getName());
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("phase_id", phase.getPhaseId());
+        result.put("name", phase.getName());
+        return result;
+    }
+
+    /**
+     * 手动更新阶段。
+     */
+    @Transactional
+    public Map<String, Object> updatePhase(String userId, com.aethel.dto.request.UpdatePhaseRequest request) {
+        PlanPhase phase = planPhaseMapper.selectById(request.getPhaseId());
+        if (phase == null) throw new IllegalArgumentException("阶段不存在");
+
+        Plan plan = planMapper.selectById(phase.getPlanId());
+        if (plan == null || !plan.getUserId().equals(userId)) throw new IllegalArgumentException("无权操作");
+
+        if (request.getName() != null) phase.setName(request.getName());
+        if (request.getDescription() != null) phase.setDescription(request.getDescription());
+        if (request.getWeekStart() != null) phase.setWeekStart(request.getWeekStart());
+        if (request.getWeekEnd() != null) phase.setWeekEnd(request.getWeekEnd());
+        if (request.getStartDate() != null) phase.setStartDate(request.getStartDate());
+        if (request.getEndDate() != null) phase.setEndDate(request.getEndDate());
+        planPhaseMapper.updateById(phase);
+
+        recordManualChange(phase.getPlanId(), userId, "更新阶段: " + phase.getName());
+
+        return Map.of("phase_id", phase.getPhaseId(), "updated", true);
+    }
+
+    /**
+     * 手动删除阶段（级联删除阶段内任务）。
+     */
+    @Transactional
+    public Map<String, Object> deletePhase(String userId, String phaseId) {
+        PlanPhase phase = planPhaseMapper.selectById(phaseId);
+        if (phase == null) throw new IllegalArgumentException("阶段不存在");
+
+        Plan plan = planMapper.selectById(phase.getPlanId());
+        if (plan == null || !plan.getUserId().equals(userId)) throw new IllegalArgumentException("无权操作");
+
+        // 级联删除阶段内任务
+        List<PlanTask> tasks = planTaskMapper.findByPhaseId(phaseId);
+        for (PlanTask task : tasks) {
+            planTaskMapper.deleteById(task.getTaskId());
+        }
+        planPhaseMapper.deleteById(phaseId);
+
+        recordManualChange(phase.getPlanId(), userId, "删除阶段: " + phase.getName());
+
+        return Map.of("deleted", true, "phase_id", phaseId);
+    }
+
+    /**
+     * 手动新增任务。
+     */
+    @Transactional
+    public Map<String, Object> createTask(String userId, com.aethel.dto.request.CreateTaskRequest request) {
+        PlanPhase phase = planPhaseMapper.selectById(request.getPhaseId());
+        if (phase == null) throw new IllegalArgumentException("阶段不存在");
+
+        Plan plan = planMapper.selectById(request.getPlanId());
+        if (plan == null || !plan.getUserId().equals(userId)) throw new IllegalArgumentException("无权操作");
+
+        PlanTask task = new PlanTask();
+        task.setPhaseId(request.getPhaseId());
+        task.setPlanId(request.getPlanId());
+        task.setTitle(request.getTitle());
+        task.setType(request.getType() != null ? request.getType() : "daily");
+        task.setPriority(request.getPriority() != null ? request.getPriority() : "P1");
+        task.setEstimatedMinutes(request.getEstimatedMinutes());
+        task.setCompleted(false);
+        planTaskMapper.insert(task);
+
+        recordManualChange(request.getPlanId(), userId, "新增任务: " + request.getTitle());
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("task_id", task.getTaskId());
+        result.put("title", task.getTitle());
+        return result;
+    }
+
+    /**
+     * 手动更新任务。
+     */
+    @Transactional
+    public Map<String, Object> updateTask(String userId, com.aethel.dto.request.UpdateTaskRequest request) {
+        PlanTask task = planTaskMapper.selectById(request.getTaskId());
+        if (task == null) throw new IllegalArgumentException("任务不存在");
+
+        Plan plan = planMapper.selectById(task.getPlanId());
+        if (plan == null || !plan.getUserId().equals(userId)) throw new IllegalArgumentException("无权操作");
+
+        if (request.getTitle() != null) task.setTitle(request.getTitle());
+        if (request.getType() != null) task.setType(request.getType());
+        if (request.getPriority() != null) task.setPriority(request.getPriority());
+        if (request.getEstimatedMinutes() != null) task.setEstimatedMinutes(request.getEstimatedMinutes());
+        if (request.getCompleted() != null) task.setCompleted(request.getCompleted());
+        planTaskMapper.updateById(task);
+
+        recordManualChange(task.getPlanId(), userId, "更新任务: " + task.getTitle());
+
+        return Map.of("task_id", task.getTaskId(), "updated", true);
+    }
+
+    /**
+     * 手动删除任务。
+     */
+    @Transactional
+    public Map<String, Object> deleteTask(String userId, String taskId) {
+        PlanTask task = planTaskMapper.selectById(taskId);
+        if (task == null) throw new IllegalArgumentException("任务不存在");
+
+        Plan plan = planMapper.selectById(task.getPlanId());
+        if (plan == null || !plan.getUserId().equals(userId)) throw new IllegalArgumentException("无权操作");
+
+        planTaskMapper.deleteById(taskId);
+
+        recordManualChange(task.getPlanId(), userId, "删除任务: " + task.getTitle());
+
+        return Map.of("deleted", true, "task_id", taskId);
+    }
+
+    /**
+     * 记录手动变更到 adjustments 表（status=manual，不递增版号）。
+     */
+    private void recordManualChange(String planId, String userId, String description) {
+        try {
+            Adjustment adj = new Adjustment();
+            adj.setPlanId(planId);
+            adj.setUserId(userId);
+            adj.setReason(description);
+            adj.setSuggestedChanges("[{\"description\":\"" + description + "\"}]");
+            adj.setAiReasoning("用户手动编辑");
+            adj.setIntentionTag("手动编辑");
+            adj.setStatus("manual");
+            adj.setCreatedAt(LocalDateTime.now());
+            adjustmentMapper.insert(adj);
+        } catch (Exception e) {
+            log.warn("记录手动变更失败: {}", e.getMessage());
+        }
+    }
 }

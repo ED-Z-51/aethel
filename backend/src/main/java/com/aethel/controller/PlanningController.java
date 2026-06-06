@@ -1,6 +1,14 @@
 package com.aethel.controller;
 
-import com.aethel.dto.request.*;
+import com.aethel.dto.request.AcceptAdjustmentRequest;
+import com.aethel.dto.request.AdjustRequest;
+import com.aethel.dto.request.CreatePhaseRequest;
+import com.aethel.dto.request.CreateTaskRequest;
+import com.aethel.dto.request.GeneratePlanRequest;
+import com.aethel.dto.request.IntentionRequest;
+import com.aethel.dto.request.RejectAdjustmentRequest;
+import com.aethel.dto.request.UpdatePhaseRequest;
+import com.aethel.dto.request.UpdateTaskRequest;
 import com.aethel.dto.response.ApiResponse;
 import com.aethel.service.PlanningService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -96,6 +104,76 @@ public class PlanningController {
         try {
             planningService.reject(userId, request);
             return ApiResponse.success("已忽略", null);
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    // ============================================================
+    // 版本 2.0 — 手动编辑 CRUD（不经过 AI）
+    // ============================================================
+
+    @Operation(summary = "手动新增阶段（v2.0）")
+    @PostMapping("/api/plans/phases")
+    public ApiResponse<?> createPhase(@Valid @RequestBody CreatePhaseRequest request) {
+        String userId = SecurityContextHolder.getContext().getAuthentication().getName();
+        try {
+            return ApiResponse.success(planningService.createPhase(userId, request));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @Operation(summary = "手动更新阶段（v2.0）")
+    @PutMapping("/api/plans/phases")
+    public ApiResponse<?> updatePhase(@Valid @RequestBody UpdatePhaseRequest request) {
+        String userId = SecurityContextHolder.getContext().getAuthentication().getName();
+        try {
+            return ApiResponse.success(planningService.updatePhase(userId, request));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @Operation(summary = "手动删除阶段（v2.0）", description = "级联删除阶段内的所有任务。")
+    @DeleteMapping("/api/plans/phases/{phaseId}")
+    public ApiResponse<?> deletePhase(@PathVariable String phaseId) {
+        String userId = SecurityContextHolder.getContext().getAuthentication().getName();
+        try {
+            return ApiResponse.success(planningService.deletePhase(userId, phaseId));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @Operation(summary = "手动新增任务（v2.0）")
+    @PostMapping("/api/plans/tasks")
+    public ApiResponse<?> createTask(@Valid @RequestBody CreateTaskRequest request) {
+        String userId = SecurityContextHolder.getContext().getAuthentication().getName();
+        try {
+            return ApiResponse.success(planningService.createTask(userId, request));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @Operation(summary = "手动更新任务（v2.0）")
+    @PutMapping("/api/plans/tasks")
+    public ApiResponse<?> updateTask(@Valid @RequestBody UpdateTaskRequest request) {
+        String userId = SecurityContextHolder.getContext().getAuthentication().getName();
+        try {
+            return ApiResponse.success(planningService.updateTask(userId, request));
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        }
+    }
+
+    @Operation(summary = "手动删除任务（v2.0）")
+    @DeleteMapping("/api/plans/tasks/{taskId}")
+    public ApiResponse<?> deleteTask(@PathVariable String taskId) {
+        String userId = SecurityContextHolder.getContext().getAuthentication().getName();
+        try {
+            return ApiResponse.success(planningService.deleteTask(userId, taskId));
         } catch (IllegalArgumentException e) {
             return ApiResponse.error(e.getMessage());
         }

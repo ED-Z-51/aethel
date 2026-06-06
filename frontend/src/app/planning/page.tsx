@@ -31,6 +31,11 @@ export default function PlanningPage() {
   const [needAiAdvice, setNeedAiAdvice] = useState(false)
   const [adjustReason, setAdjustReason] = useState("")
   const [adjusting, setAdjusting] = useState(false)
+  const [editMode, setEditMode] = useState(false)
+  const [editingPhaseIndex, setEditingPhaseIndex] = useState<number | null>(null)
+  const [editPhaseName, setEditPhaseName] = useState("")
+  const [editPhaseStart, setEditPhaseStart] = useState("")
+  const [editPhaseEnd, setEditPhaseEnd] = useState("")
 
   // 加载当前规划
   const loadPlan = useCallback(async () => {
@@ -339,7 +344,7 @@ export default function PlanningPage() {
               </>
             )}
 
-            {/* 不勾选时显示编辑提示 */}
+            {/* 不勾选时显示编辑入口 */}
             {!needAiAdvice && (
               <div className="space-y-3">
                 <p className="text-sm text-muted-foreground">不勾选时可直接进入编辑模式，手动修改阶段和任务。</p>
@@ -347,8 +352,11 @@ export default function PlanningPage() {
                   <button onClick={() => { setShowAdjustInput(false); setNeedAiAdvice(false) }} className="px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors">
                     取消
                   </button>
-                  <button className="flex items-center gap-2 px-4 py-1.5 rounded-md border border-border text-sm hover:bg-muted transition-colors opacity-50 cursor-not-allowed">
-                    <span>进入编辑模式（即将推出）</span>
+                  <button
+                    onClick={() => { setShowAdjustInput(false); setEditMode(true) }}
+                    className="flex items-center gap-2 px-4 py-1.5 rounded-md bg-primary text-primary-foreground text-sm hover:bg-primary/90 transition-colors"
+                  >
+                    进入编辑模式
                   </button>
                 </div>
               </div>
@@ -416,18 +424,71 @@ export default function PlanningPage() {
           </div>
         )}
 
+        {/* 编辑模式工具栏 */}
+        {editMode && (
+          <div className="mb-4 p-3 rounded-lg border border-primary/20 bg-primary/5 flex items-center justify-between">
+            <span className="text-sm font-medium text-primary">✏️ 编辑模式</span>
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-muted-foreground">点击标题或任务直接修改</span>
+              <button onClick={() => setEditMode(false)} className="px-3 py-1 rounded-md bg-primary text-primary-foreground text-xs hover:bg-primary/90 transition-colors">
+                完成编辑
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* 阶段列表 */}
         <div className="space-y-6">
           {stages.map((stage, stageIndex) => (
             <div key={stageIndex} className="p-5 rounded-lg border border-border bg-card">
               <div className="flex items-center justify-between mb-4">
                 <div>
-                  <h2 className="font-semibold mb-1">{stage.name}</h2>
-                  <p className="text-xs text-muted-foreground">
-                    {stage.startDate && stage.endDate
-                      ? `${formatDate(stage.startDate)} - ${formatDate(stage.endDate)}`
-                      : ""}
-                  </p>
+                  {editMode ? (
+                    <div className="space-y-1">
+                      <input
+                        type="text"
+                        value={stage.name}
+                        onChange={(e) => {
+                          const newStages = [...stages]
+                          newStages[stageIndex] = { ...newStages[stageIndex], name: e.target.value }
+                          setStages(newStages)
+                        }}
+                        className="font-semibold text-sm w-full px-2 py-1 rounded border border-primary/30 bg-background focus:outline-none focus:ring-1 focus:ring-primary"
+                      />
+                      <div className="flex gap-2">
+                        <input
+                          type="date"
+                          value={stage.startDate || ""}
+                          onChange={(e) => {
+                            const newStages = [...stages]
+                            newStages[stageIndex] = { ...newStages[stageIndex], startDate: e.target.value }
+                            setStages(newStages)
+                          }}
+                          className="text-xs w-full px-1.5 py-0.5 rounded border border-border bg-background focus:outline-none"
+                        />
+                        <span className="text-xs text-muted-foreground self-center">~</span>
+                        <input
+                          type="date"
+                          value={stage.endDate || ""}
+                          onChange={(e) => {
+                            const newStages = [...stages]
+                            newStages[stageIndex] = { ...newStages[stageIndex], endDate: e.target.value }
+                            setStages(newStages)
+                          }}
+                          className="text-xs w-full px-1.5 py-0.5 rounded border border-border bg-background focus:outline-none"
+                        />
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      <h2 className="font-semibold mb-1">{stage.name}</h2>
+                      <p className="text-xs text-muted-foreground">
+                        {stage.startDate && stage.endDate
+                          ? `${formatDate(stage.startDate)} - ${formatDate(stage.endDate)}`
+                          : ""}
+                      </p>
+                    </>
+                  )}
                 </div>
                 <div className="flex items-center gap-2">
                   {getStatusBadge(stage.status)}
@@ -455,11 +516,46 @@ export default function PlanningPage() {
               <div className="space-y-2">
                 {stage.tasks.map((task, taskIndex) => (
                   <div key={taskIndex} className="flex items-center gap-3 p-3 rounded-md border border-border hover:bg-muted/50 transition-colors">
-                    <div className={`p-1 rounded ${task.completed ? "bg-primary text-primary-foreground" : "bg-muted"}`}>
+                    {/* 编辑模式下点击切换完成状态 */}
+                    <button
+                      onClick={async () => {
+                        if (!editMode) return
+                        try {
+                          await planningApi.updateTask({ taskId: task.taskId, completed: !task.completed })
+                          const newStages = [...stages]
+                          const newTasks = [...newStages[stageIndex].tasks]
+                          newTasks[taskIndex] = { ...newTasks[taskIndex], completed: !task.completed }
+                          newStages[stageIndex] = { ...newStages[stageIndex], tasks: newTasks }
+                          setStages(newStages)
+                        } catch { /* ignore */ }
+                      }}
+                      className={`p-1 rounded transition-colors ${task.completed ? "bg-primary text-primary-foreground" : editMode ? "bg-muted hover:bg-primary/20" : "bg-muted"}`}
+                    >
                       <Check className="h-3 w-3" />
-                    </div>
-                    <span className={`text-sm ${task.completed ? "text-muted-foreground line-through" : ""}`}>{task.title}</span>
-                    {!task.completed && task.estimatedMinutes && (
+                    </button>
+
+                    {editMode ? (
+                      <input
+                        type="text"
+                        value={task.title}
+                        onChange={async (e) => {
+                          const newTitle = e.target.value
+                          // 本地更新
+                          const newStages = [...stages]
+                          const newTasks = [...newStages[stageIndex].tasks]
+                          newTasks[taskIndex] = { ...newTasks[taskIndex], title: newTitle }
+                          newStages[stageIndex] = { ...newStages[stageIndex], tasks: newTasks }
+                          setStages(newStages)
+                          // 自动保存到后端
+                          try { await planningApi.updateTask({ taskId: task.taskId, title: newTitle }) } catch { /* ignore */ }
+                        }}
+                        className="flex-1 text-sm px-2 py-1 rounded border border-primary/30 bg-background focus:outline-none focus:ring-1 focus:ring-primary"
+                      />
+                    ) : (
+                      <span className={`text-sm flex-1 ${task.completed ? "text-muted-foreground line-through" : ""}`}>{task.title}</span>
+                    )}
+
+                    {!task.completed && task.estimatedMinutes && !editMode && (
                       <span className="ml-auto flex items-center gap-1 text-xs text-muted-foreground">
                         <Clock className="h-3 w-3" />预计 {task.estimatedMinutes} 分钟
                       </span>
