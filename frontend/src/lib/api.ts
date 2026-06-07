@@ -308,6 +308,10 @@ export const agentApi = {
   generatePlan(params: { goal: string; duration_weeks: number; daily_hours: number; current_level?: string }) {
     return post<ApiGeneratePlanResponse>("/agent/generate-plan", params)
   },
+  /** v2.1: 生成规划草稿（不保存，仅预览） */
+  generatePlanDraft(params: { goal: string; duration_weeks: number; daily_hours: number; current_level?: string }) {
+    return post<ApiGeneratePlanResponse>("/agent/plan-draft", params)
+  },
 }
 
 // ========== 规划管理 API ==========

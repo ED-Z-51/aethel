@@ -30,6 +30,20 @@ public class PlanningController {
 
     private final PlanningService planningService;
 
+    @Operation(summary = "生成规划草稿（不保存，仅预览）")
+    @PostMapping("/api/agent/plan-draft")
+    public ApiResponse<?> generatePlanDraft(@Valid @RequestBody GeneratePlanRequest request) {
+        String userId = SecurityContextHolder.getContext().getAuthentication().getName();
+        log.info("用户 {} 请求规划草稿: goal={}", userId, request.getGoal());
+        try {
+            Map<String, Object> draft = planningService.generatePlanDraft(request, userId);
+            return ApiResponse.success(draft);
+        } catch (RuntimeException e) {
+            log.error("生成规划草稿失败", e);
+            return ApiResponse.error(400, e.getMessage());
+        }
+    }
+
     @Operation(summary = "生成规划")
     @PostMapping("/api/agent/generate-plan")
     public ApiResponse<?> generatePlan(@Valid @RequestBody GeneratePlanRequest request) {

@@ -1,14 +1,21 @@
 package com.aethel.service;
 
 import com.aethel.entity.ChatMessage;
+import com.aethel.entity.Plan;
+import com.aethel.entity.PlanPhase;
+import com.aethel.entity.Todo;
 import com.aethel.entity.UserProfile;
 import com.aethel.mapper.ChatMessageMapper;
+import com.aethel.mapper.PlanMapper;
+import com.aethel.mapper.PlanPhaseMapper;
+import com.aethel.mapper.TodoMapper;
 import com.aethel.mapper.UserProfileMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
 
@@ -29,6 +36,9 @@ public class MemoryService {
 
     private final ChatMessageMapper chatMessageMapper;
     private final UserProfileMapper userProfileMapper;
+    private final PlanMapper planMapper;
+    private final PlanPhaseMapper planPhaseMapper;
+    private final TodoMapper todoMapper;
 
     /**
      * 保存一条对话消息。
@@ -131,9 +141,8 @@ public class MemoryService {
     }
 
     /**
-     * 组装用户画像为 System Prompt 文本。
-     * <p>格式为自然语言描述，直接注入到 AI 的 System Prompt 中。
-     * 如果用户尚未建立画像，返回一个简短的基础提示。</p>
+     * 组装用户画像为 System Prompt 文本（v2.1 扩展版）。
+     * <p>包含用户画像 + 当前规划摘要 + 今日执行数据。</p>
      *
      * @param userId 用户 ID
      * @return System Prompt 字符串
@@ -150,6 +159,7 @@ public class MemoryService {
         sb.append("你是用户的私人规划 Agent，帮助用户制定和执行长期学习规划。\n");
         sb.append("以下是关于用户的完整信息，请基于此提供个性化协助：\n\n");
 
+        // ── Part 1: 用户目标 ──
         sb.append("【用户目标】\n");
         sb.append("- 终极目标：").append(nullToEmpty(profile.getGoal())).append("\n");
         if (profile.getTargetSchool() != null) {
@@ -163,6 +173,7 @@ public class MemoryService {
         }
         sb.append("\n");
 
+        // ── Part 2: 当前状态 ──
         sb.append("【当前状态】\n");
         if (profile.getCurrentPhase() != null) {
             sb.append("- 当前阶段：").append(profile.getCurrentPhase()).append("\n");
@@ -172,6 +183,7 @@ public class MemoryService {
         }
         sb.append("\n");
 
+        // ── Part 3: 认知标签 ──
         sb.append("【认知标签】\n");
         if (profile.getStrengthTags() != null && !profile.getStrengthTags().isBlank()) {
             sb.append("- 优势：").append(profile.getStrengthTags()).append("\n");
@@ -181,6 +193,47 @@ public class MemoryService {
         }
         sb.append("\n");
 
+        // ── Part 4: 当前规划（v2.1） ──
+        List<Plan> activePlans = planMapper.findByUserIdAndStatus(userId, "active");
+        if (!activePlans.isEmpty()) {
+            Plan plan = activePlans.get(0);
+            List<PlanPhase> phases = planPhaseMapper.findByPlanId(plan.getPlanId());
+            sb.append("【当前规划】\n");
+            sb.append("- 目标：").append(nullToEmpty(plan.getGoal())).append("\n");
+            sb.append("- 版本：").append(nullToEmpty(plan.getVersion())).append("\n");
+            if (!phases.isEmpty()) {
+                sb.append("- 阶段列表：\n");
+                LocalDate today = LocalDate.now();
+                for (PlanPhase ph : phases) {
+                    String status = "待开始";
+                    if (ph.getEndDate() != null && today.isAfter(ph.getEndDate())) status = "已完成";
+                    else if (ph.getStartDate() != null && !today.isBefore(ph.getStartDate())) status = "进行中";
+                    sb.append("  · ").append(ph.getName())
+                            .append(" (").append(status).append(")")
+                            .append(ph.getStartDate() != null ? " " + ph.getStartDate() : "")
+                            .append(ph.getEndDate() != null ? " ~ " + ph.getEndDate() : "")
+                            .append("\n");
+                }
+            }
+            sb.append("\n");
+        }
+
+        // ── Part 5: 执行数据（v2.1） ──
+        LocalDate today = LocalDate.now();
+        List<Todo> todayTodos = todoMapper.findByUserIdAndDueDateBetween(userId, today, today);
+        if (!todayTodos.isEmpty()) {
+            long completed = todayTodos.stream().filter(t -> "completed".equals(t.getStatus())).count();
+            sb.append("【今日执行数据】\n");
+            sb.append("- 待办事项：").append(completed).append("/").append(todayTodos.size()).append(" 已完成\n");
+            if (completed < todayTodos.size()) {
+                sb.append("- 未完成：\n");
+                todayTodos.stream().filter(t -> !"completed".equals(t.getStatus())).forEach(t ->
+                        sb.append("  · ").append(nullToEmpty(t.getTitle())).append("\n"));
+            }
+            sb.append("\n");
+        }
+
+        // ── Part 6: 策略与风险 ──
         if (profile.getStrategyNotes() != null) {
             sb.append("【核心策略】\n").append(profile.getStrategyNotes()).append("\n\n");
         }

@@ -74,3 +74,45 @@ export const useAuthStore = create<AuthStore>((set) => ({
     }
   },
 }))
+
+// ========== 对话 Store ==========
+
+export interface ConversationItem {
+  id: string
+  title: string
+  date: string
+}
+
+interface ConversationStore {
+  conversations: ConversationItem[]
+  currentId: string | null
+  panelOpen: boolean
+  setPanelOpen: (open: boolean) => void
+  togglePanel: () => void
+  setConversations: (list: ConversationItem[]) => void
+  setCurrentId: (id: string) => void
+  createNewConversation: () => string
+}
+
+export const useConversationStore = create<ConversationStore>((set, get) => ({
+  conversations: [],
+  currentId: null,
+  panelOpen: true,
+
+  setPanelOpen: (open) => set({ panelOpen: open }),
+  togglePanel: () => set((s) => ({ panelOpen: !s.panelOpen })),
+
+  setConversations: (list) => set({ conversations: list }),
+
+  setCurrentId: (id) => {
+    localStorage.setItem("aethel_current_conv", id)
+    set({ currentId: id })
+  },
+
+  createNewConversation: () => {
+    const id = "conv_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8)
+    localStorage.setItem("aethel_current_conv", id)
+    set({ currentId: id })
+    return id
+  },
+}))

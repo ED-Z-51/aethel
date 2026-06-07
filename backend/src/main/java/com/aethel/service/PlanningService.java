@@ -6,6 +6,8 @@ import com.aethel.entity.Plan;
 import com.aethel.entity.PlanPhase;
 import com.aethel.entity.PlanTask;
 import com.aethel.entity.Todo;
+import com.aethel.entity.UserProfile;
+import com.aethel.mapper.UserProfileMapper;
 import com.aethel.mapper.AdjustmentMapper;
 import com.aethel.mapper.PlanMapper;
 import com.aethel.mapper.PlanPhaseMapper;
@@ -37,6 +39,89 @@ public class PlanningService {
     private final AdjustmentMapper adjustmentMapper;
     private final ObjectMapper objectMapper;
     private final TodoMapper todoMapper;
+    private final MemoryService memoryService;
+    private final UserProfileMapper userProfileMapper;
+
+    /**
+     * 生成规划草稿（不保存到数据库，仅做预览）。
+     * 供前端"快速启动"流程中使用：用户看到草案后确认/再调整。
+     */
+    public Map<String, Object> generatePlanDraft(GeneratePlanRequest request, String userId) {
+        String systemPrompt = "你是一个专业的学习规划助手。请根据用户的目标和时间安排，生成一份详细的长期规划。"
+                + "只输出 JSON，不要包含其他文字说明。JSON 格式：\n"
+                + "{\n"
+                + "  \"phases\": [\n"
+                + "    {\n"
+                + "      \"name\": \"阶段名称\",\n"
+                + "      \"description\": \"阶段描述\",\n"
+                + "      \"week_start\": 1,\n"
+                + "      \"week_end\": 4,\n"
+                + "      \"tasks\": [\n"
+                + "        {\n"
+                + "          \"title\": \"任务标题\",\n"
+                + "          \"type\": \"daily\",\n"
+                + "          \"priority\": \"P0\",\n"
+                + "          \"estimated_minutes\": 30\n"
+                + "        }\n"
+                + "      ]\n"
+                + "    }\n"
+                + "  ]\n"
+                + "}\n"
+                + "type 取值范围: daily, weekly, milestone\n"
+                + "priority 取值范围: P0, P1, P2";
+
+        String userMessage = String.format(
+                "目标：%s\n周期：%d周\n每天可用：%d小时\n当前水平：%s",
+                request.getGoal(), request.getDurationWeeks(), request.getDailyHours(),
+                request.getCurrentLevel() != null ? request.getCurrentLevel() : "无");
+
+        try {
+            String llmResponse = llmService.chatWithSystem(systemPrompt, userMessage);
+            String jsonStr = llmResponse.contains("```")
+                    ? llmResponse.replaceAll("(?s)```(?:json)?\\s*", "").trim()
+                    : llmResponse;
+            JsonNode root = objectMapper.readTree(jsonStr);
+            JsonNode phasesNode = root.get("phases");
+            if (phasesNode == null || !phasesNode.isArray()) {
+                throw new RuntimeException("LLM 返回格式异常：缺少 phases 数组");
+            }
+
+            List<Map<String, Object>> phaseList = new ArrayList<>();
+            for (JsonNode phaseNode : phasesNode) {
+                Map<String, Object> phaseMap = new LinkedHashMap<>();
+                phaseMap.put("name", phaseNode.get("name").asText());
+                phaseMap.put("description", phaseNode.has("description") ? phaseNode.get("description").asText() : "");
+                phaseMap.put("week_start", phaseNode.get("week_start").asInt());
+                phaseMap.put("week_end", phaseNode.get("week_end").asInt());
+
+                List<Map<String, Object>> taskList = new ArrayList<>();
+                JsonNode tasksNode = phaseNode.get("tasks");
+                if (tasksNode != null && tasksNode.isArray()) {
+                    for (JsonNode taskNode : tasksNode) {
+                        Map<String, Object> taskMap = new LinkedHashMap<>();
+                        taskMap.put("title", taskNode.get("title").asText());
+                        taskMap.put("type", taskNode.has("type") ? taskNode.get("type").asText() : "daily");
+                        taskMap.put("priority", taskNode.has("priority") ? taskNode.get("priority").asText() : "P1");
+                        taskMap.put("estimated_minutes", taskNode.has("estimated_minutes") ? taskNode.get("estimated_minutes").asInt() : null);
+                        taskList.add(taskMap);
+                    }
+                }
+                phaseMap.put("tasks", taskList);
+                phaseList.add(phaseMap);
+            }
+
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("goal", request.getGoal());
+            result.put("duration_weeks", request.getDurationWeeks());
+            result.put("daily_hours", request.getDailyHours());
+            result.put("phases", phaseList);
+            return result;
+
+        } catch (IOException e) {
+            log.error("调用 DeepSeek 生成规划草稿失败", e);
+            throw new RuntimeException("AI 服务暂时不可用，请稍后再试", e);
+        }
+    }
 
     /**
      * 生成规划：调用 DeepSeek 生成结构化规划内容并持久化。
@@ -185,6 +270,20 @@ public class PlanningService {
             result.put("status", plan.getStatus());
             result.put("phases", phaseList);
             result.put("created_at", plan.getCreatedAt().toString());
+
+            // v2.1: 生成初始用户画像（信息包）
+            UserProfile existingProfile = userProfileMapper.findByUserId(userId);
+            if (existingProfile == null) {
+                UserProfile profile = new UserProfile();
+                profile.setGoal(request.getGoal());
+                profile.setDailyCapacity(request.getDailyHours() != null
+                        ? BigDecimal.valueOf(request.getDailyHours()) : null);
+                profile.setCurrentPhase(phaseList.size() > 0
+                        ? ((Map<String, Object>) phaseList.get(0)).get("name").toString() : null);
+                profile.setBackground(request.getCurrentLevel());
+                memoryService.saveUserProfile(userId, profile);
+                log.info("已为用户 {} 生成初始信息包", userId);
+            }
 
             return result;
 
