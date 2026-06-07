@@ -151,47 +151,21 @@ function AgentCognitionTab({ profile, onCorrected }: { profile: ApiUserProfile |
           <div><p className="text-xs text-muted-foreground mb-1">目标</p><p className="text-sm font-medium">{profile.goal}</p></div>
           {profile.currentPhase && <div><p className="text-xs text-muted-foreground mb-1">当前阶段</p><p className="text-sm font-medium">{profile.currentPhase}</p></div>}
           {profile.dailyCapacity != null && <div><p className="text-xs text-muted-foreground mb-1">每日可用</p><p className="text-sm font-medium">{profile.dailyCapacity}h</p></div>}
-          {profile.targetSchool && <div><p className="text-xs text-muted-foreground mb-1">目标院校</p><p className="text-sm font-medium">{profile.targetSchool}</p></div>}
         </div>
       </div>
 
-      {/* 优势标签 */}
+      {/* 信息包摘要 */}
       <div className="p-5 rounded-lg border border-border bg-card">
         <div className="flex items-center gap-2 mb-3">
-          <TrendingUp className="h-4 w-4 text-green-600" />
-          <h3 className="text-sm font-medium">优势标签</h3>
+          <Brain className="h-4 w-4 text-primary" />
+          <h3 className="text-sm font-medium">AI 对你的认知</h3>
         </div>
-        {parseTags(profile.strengthTags).length > 0 ? (
-          <div className="flex flex-wrap gap-2">
-            {parseTags(profile.strengthTags).map((tag: any, i: number) => (
-              <TagPill key={i} tag={tag} tagType="strength" onCorrect={() => setCorrectTag({ tag, tagType: "strength" })} />
-            ))}
-          </div>
-        ) : <p className="text-sm text-muted-foreground">暂无数据</p>}
+        {profile.summary ? (
+          <p className="text-sm text-muted-foreground whitespace-pre-line leading-relaxed">{profile.summary}</p>
+        ) : (
+          <p className="text-sm text-muted-foreground">Agent 还在了解你，多聊聊吧</p>
+        )}
       </div>
-
-      {/* 待加强项 */}
-      <div className="p-5 rounded-lg border border-border bg-card">
-        <div className="flex items-center gap-2 mb-3">
-          <AlertCircle className="h-4 w-4 text-yellow-600" />
-          <h3 className="text-sm font-medium">待加强项</h3>
-        </div>
-        {parseTags(profile.weaknessTags).length > 0 ? (
-          <div className="flex flex-wrap gap-2">
-            {parseTags(profile.weaknessTags).map((tag: any, i: number) => (
-              <TagPill key={i} tag={tag} tagType="weakness" onCorrect={() => setCorrectTag({ tag, tagType: "weakness" })} />
-            ))}
-          </div>
-        ) : <p className="text-sm text-muted-foreground">暂无数据</p>}
-        <p className="text-xs text-muted-foreground mt-3">置信度：高=多次验证 | 中=等待验证 | 低=系统推测 | 已校正=你确认过</p>
-      </div>
-
-      {profile.strategyNotes && (
-        <div className="p-5 rounded-lg border border-border bg-card">
-          <div className="flex items-center gap-2 mb-3"><Target className="h-4 w-4 text-primary" /><h3 className="text-sm font-medium">核心策略</h3></div>
-          <p className="text-sm text-muted-foreground whitespace-pre-line">{profile.strategyNotes}</p>
-        </div>
-      )}
 
       <div className="text-xs text-muted-foreground">
         画像版本: {profile.version || "v1.0"}
