@@ -1,14 +1,14 @@
 ﻿"use client"
 
 import { AppLayout } from "@/components/app-layout"
-import { Send, MessageSquare, Sparkles, LoaderCircle, Zap, ArrowRight, Check } from "lucide-react"
+import { Send, MessageSquare, Sparkles, LoaderCircle, Zap, Check } from "lucide-react"
 import { useEffect, useState, useRef } from "react"
 import { agentApi, memoryApi, planningApi } from "@/lib/api"
 
 type ChatMessage = { id: number; role: "user" | "assistant"; content: string; isCard?: boolean }
 
 /** 冷启动卡片：快速启动输入 */
-function QuickStartCard({ onSubmit, isGenerating }: { onSubmit: (text: string) => void; isGenerating: boolean }) {
+function QuickStartCard({ onSubmit, isGenerating, onBack }: { onSubmit: (text: string) => void; isGenerating: boolean; onBack: () => void }) {
   const [text, setText] = useState("")
   return (
     <div className="border border-border rounded-lg p-4 bg-card mt-2">
@@ -22,7 +22,13 @@ function QuickStartCard({ onSubmit, isGenerating }: { onSubmit: (text: string) =
         placeholder='例如："在职备考心理学研究生，目标220分，每天最多3小时，周期12周"'
         className="w-full p-2.5 rounded-md border border-border bg-background text-sm resize-none h-20 focus:outline-none focus:ring-2 focus:ring-primary mb-2"
       />
-      <div className="flex justify-end">
+      <div className="flex items-center justify-between">
+        <button
+          onClick={onBack}
+          className="flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs text-muted-foreground hover:bg-muted transition-colors"
+        >
+          ← 返回重新选择
+        </button>
         <button
           onClick={() => onSubmit(text)}
           disabled={!text.trim() || isGenerating}
@@ -75,6 +81,7 @@ export default function ChatPage() {
   const [loadingHistory, setLoadingHistory] = useState(true)
   const [hasProfile, setHasProfile] = useState<boolean | null>(null)
   const [showQuickInput, setShowQuickInput] = useState(false)
+  const [showSocraticReply, setShowSocraticReply] = useState(false)
   const [isGenerating, setIsGenerating] = useState(false)
   const [lastUpdated, setLastUpdated] = useState<string | null>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
@@ -94,6 +101,8 @@ export default function ChatPage() {
       const profileRes = await memoryApi.getProfile()
       const profileExists = profileRes.code === 200 && profileRes.data !== null
       setHasProfile(profileExists)
+      setShowQuickInput(false)
+      setShowSocraticReply(false)
       if (profileExists && profileRes.data?.lastUpdated) {
         setLastUpdated(profileRes.data.lastUpdated)
       }
@@ -119,20 +128,20 @@ export default function ChatPage() {
         setMessages([{
           id: nextId.current++,
           role: "assistant",
-          content: "你好！我是你的私人规划助理 👋\n\n看起来你还没有设定目标。你想怎么开始？",
+          content: "你好！我是你的 private agent 👋\n\n看起来你还没有设定目标。你想怎么开始？",
         }])
       } else {
         setMessages([{
           id: nextId.current++,
           role: "assistant",
-          content: "你好！我是你的私人规划助理 👋\n今天有什么我可以帮助你的吗？",
+          content: "你好！我是你的 private agent 👋\n今天有什么我可以帮助你的吗？",
         }])
       }
     } catch {
       setMessages([{
         id: nextId.current++,
         role: "assistant",
-        content: "你好！我是你的私人规划助理 👋\n今天有什么我可以帮助你的吗？",
+        content: "你好！我是你的 private agent 👋\n今天有什么我可以帮助你的吗？",
       }])
       setHasProfile(false)
     } finally {
@@ -166,10 +175,11 @@ export default function ChatPage() {
           setHasProfile(true)
         }
       } else {
+        // 显示后端返回的具体错误信息
         setMessages(prev => [...prev, {
           id: nextId.current++,
           role: "assistant",
-          content: "抱歉，我暂时无法回复，请稍后再试。",
+          content: res.message || "抱歉，我暂时无法回复，请稍后再试。",
         }])
       }
     } catch {
@@ -227,12 +237,13 @@ export default function ChatPage() {
 
   // 点击"一步步聊聊"按钮
   const handleSocraticClick = () => {
+    setShowSocraticReply(true)
+    setShowQuickInput(false)
     setMessages(prev => [...prev, {
       id: nextId.current++,
       role: "assistant",
       content: "好的！那我们一步步来。\n\n首先，你的核心目标是什么？\n\n例如：考研英语目标80分、3个月瘦20斤、学会Python数据分析",
     }])
-    setShowQuickInput(false)
   }
 
   return (
@@ -242,7 +253,7 @@ export default function ChatPage() {
         <div className="px-6 py-4 border-b border-border">
           <div className="flex items-center gap-2">
             <MessageSquare className="h-5 w-5" />
-            <h1 className="font-semibold">私人助理</h1>
+            <h1 className="font-semibold">private agent</h1>
             {hasProfile && lastUpdated && (
               <span className="text-[10px] px-2 py-0.5 rounded-full bg-primary/10 text-primary ml-2">
                 续接上次对话 · {new Date(lastUpdated).toLocaleDateString()}
@@ -283,14 +294,28 @@ export default function ChatPage() {
                       <p className="text-sm">{message.content}</p>
                     </div>
 
-                    {/* 冷启动：如果没有画像且是第一条 assistant 消息，显示选择卡片 */}
-                    {message.role === "assistant" && !hasProfile && messages.filter(m => m.role === "assistant").length === 1 && !showQuickInput && (
-                      <ColdStartChoice onQuick={handleQuickClick} onSocratic={handleSocraticClick} />
+                    {/* 冷启动：没有画像时一直显示选择卡片，让用户可返回重新选 */}
+                    {message.role === "assistant" && !hasProfile && messages.filter(m => m.role === "assistant").length >= 1 && !showQuickInput && (
+                      <>
+                        {!showSocraticReply && (
+                          <ColdStartChoice onQuick={handleQuickClick} onSocratic={handleSocraticClick} />
+                        )}
+                        {showSocraticReply && (
+                          <div className="mt-1">
+                            <button
+                              onClick={() => setShowSocraticReply(false)}
+                              className="flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors"
+                            >
+                              ← 返回重新选择启动方式
+                            </button>
+                          </div>
+                        )}
+                      </>
                     )}
 
                     {/* 快速启动输入框 */}
                     {message.role === "assistant" && showQuickInput && (
-                      <QuickStartCard onSubmit={handleQuickSubmit} isGenerating={isGenerating} />
+                      <QuickStartCard onSubmit={handleQuickSubmit} isGenerating={isGenerating} onBack={() => setShowQuickInput(false)} />
                     )}
                   </div>
                 </div>

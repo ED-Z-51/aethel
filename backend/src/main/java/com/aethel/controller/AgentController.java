@@ -38,9 +38,9 @@ public class AgentController {
             // 保存用户消息
             memoryService.saveMessage(userId, conversationId, "user", request.getMessage());
 
-            // v2.0: 加载用户画像到 System Prompt
+            // v2.0: 加载用户画像到 System Prompt，传入 userId 以使用用户自定义 API Key
             String systemPrompt = memoryService.assembleSystemPrompt(userId);
-            String reply = llmService.chatWithSystem(systemPrompt, request.getMessage());
+            String reply = llmService.chatWithSystem(userId, systemPrompt, request.getMessage());
 
             // 保存 AI 回复
             memoryService.saveMessage(userId, conversationId, "assistant", reply);
@@ -53,7 +53,7 @@ public class AgentController {
             return ApiResponse.success(data);
         } catch (IOException e) {
             log.error("AI 对话失败: {}", e.getMessage());
-            return ApiResponse.error("AI 服务暂时不可用，请稍后再试");
+            return ApiResponse.error(400, e.getMessage());
         }
     }
 }

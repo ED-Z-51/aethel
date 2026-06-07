@@ -189,7 +189,7 @@ CREATE TABLE IF NOT EXISTS agent_reports (
 CREATE TABLE IF NOT EXISTS chat_messages (
     message_id VARCHAR(36) PRIMARY KEY,
     user_id VARCHAR(36) NOT NULL,            -- 所属用户
-    conversation_id VARCHAR(36) NOT NULL,    -- 会话分组 ID
+    conversation_id VARCHAR(100) NOT NULL,   -- 会话分组 ID（格式: chat_{userId}_{date}）
     role VARCHAR(20) NOT NULL,               -- user/assistant
     content TEXT NOT NULL,                   -- 消息内容
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,

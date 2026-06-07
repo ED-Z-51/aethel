@@ -128,11 +128,11 @@ export default function SettingsPage() {
           </div>
         </div>
 
-        {/* API Key 设置（独立卡片，始终展开） */}
+        {/* API 设置（独立卡片，始终展开） */}
         <div className="mb-6 p-5 rounded-lg border border-border bg-card">
           <div className="flex items-center gap-2 mb-4">
             <Key className="h-5 w-5 text-muted-foreground" />
-            <h2 className="font-medium">API 密钥</h2>
+            <h2 className="font-medium">API 设置</h2>
           </div>
 
           {loading ? (
@@ -148,16 +148,16 @@ export default function SettingsPage() {
                 {hasCustomKey ? (
                   <span className="flex items-center gap-1 text-green-600">
                     <Check className="h-3 w-3" />
-                    使用自定义密钥
+                    使用自定义配置
                   </span>
                 ) : (
-                  <span className="text-foreground">DeepSeek（默认）</span>
+                  <span className="text-foreground">codingplan 代理（默认）</span>
                 )}
               </div>
 
               {/* API Key 输入 */}
               <div>
-                <label className="block text-sm font-medium mb-1.5">DeepSeek API Key</label>
+                <label className="block text-sm font-medium mb-1.5">API Key</label>
                 <input
                   type="password"
                   value={apiKey}
@@ -170,13 +170,13 @@ export default function SettingsPage() {
               {/* 自定义 API 地址（可选） */}
               <div>
                 <label className="block text-sm font-medium mb-1.5">
-                  API 地址 <span className="text-muted-foreground font-normal">（可选，默认 DeepSeek）</span>
+                  API 地址 <span className="text-muted-foreground font-normal">（可选，切换第三方 API 时修改）</span>
                 </label>
                 <input
                   type="text"
                   value={apiUrl}
                   onChange={(e) => setApiUrl(e.target.value)}
-                  placeholder="https://api.deepseek.com/v1/chat/completions"
+                  placeholder="https://token.sensenova.cn/v1/chat/completions"
                   className="block w-full rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm outline-none focus:border-primary focus:ring-1 focus:ring-primary"
                 />
               </div>
@@ -184,7 +184,7 @@ export default function SettingsPage() {
               {/* 模型名（可选） */}
               <div>
                 <label className="block text-sm font-medium mb-1.5">
-                  模型名 <span className="text-muted-foreground font-normal">（可选，默认 deepseek-v4-flash）</span>
+                  模型名 <span className="text-muted-foreground font-normal">（可选，切换第三方 API 时修改）</span>
                 </label>
                 <input
                   type="text"
@@ -227,7 +227,7 @@ export default function SettingsPage() {
               </div>
 
               <p className="text-xs text-muted-foreground">
-                未设置时使用服务端默认 DeepSeek 配置。自定义后所有 AI 对话将使用你的密钥。
+                未设置时使用服务端默认 codingplan 代理配置。自定义后所有 AI 对话将使用你的配置。
               </p>
             </div>
           )}
@@ -267,3 +267,4 @@ export default function SettingsPage() {
     </AppLayout>
   )
 }
+

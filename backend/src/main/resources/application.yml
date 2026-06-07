@@ -57,7 +57,9 @@ jwt:
   expiration: 604800000                                  # 过期时间：7天（单位毫秒）
 
 # ── DeepSeek 大模型 API 配置 ──
+# 默认指向 codingplan 代理（sensenova），API Key 必须通过环境变量或设置页配置
 deepseek:
   api:
     key: ${DEEPSEEK_API_KEY:}
-    url: https://api.deepseek.com/v1/chat/completions
+    url: https://token.sensenova.cn/v1/chat/completions
+    model: deepseek-v4-flash

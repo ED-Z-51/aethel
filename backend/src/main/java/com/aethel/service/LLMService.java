@@ -1,5 +1,7 @@
 package com.aethel.service;
 
+import com.aethel.entity.UserApiKey;
+import com.aethel.mapper.UserApiKeyMapper;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -18,10 +20,15 @@ import java.util.concurrent.TimeUnit;
 public class LLMService {
 
     @Value("${deepseek.api.key}")
-    private String apiKey;
+    private String defaultApiKey;
 
     @Value("${deepseek.api.url}")
-    private String apiUrl;
+    private String defaultApiUrl;
+
+    @Value("${deepseek.api.model:deepseek-chat}")
+    private String defaultApiModel;
+
+    private final UserApiKeyMapper userApiKeyMapper;
 
     private final OkHttpClient client = new OkHttpClient.Builder()
             .connectTimeout(30, TimeUnit.SECONDS)
@@ -31,26 +38,62 @@ public class LLMService {
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
+    /**
+     * 获取用户的自定义 API 配置（优先使用用户在设置页保存的 Key）
+     */
+    private ApiConfig resolveApiConfig(String userId) {
+        // 先查用户自定义 API Key
+        if (userId != null) {
+            UserApiKey userKey = userApiKeyMapper.findActiveByUserId(userId);
+            if (userKey != null && userKey.getApiKey() != null && !userKey.getApiKey().isBlank()) {
+                String url = userKey.getApiUrl() != null && !userKey.getApiUrl().isBlank()
+                        ? userKey.getApiUrl() : defaultApiUrl;
+                String model = userKey.getModel() != null && !userKey.getModel().isBlank()
+                        ? userKey.getModel() : defaultApiModel;
+                log.info("使用用户自定义 API Key (model={})", model);
+                return new ApiConfig(userKey.getApiKey(), url, model);
+            }
+        }
+        // 回退到默认环境变量配置
+        return new ApiConfig(defaultApiKey, defaultApiUrl, defaultApiModel);
+    }
+
     public String chat(String message) throws IOException {
+        return chat(null, message);
+    }
+
+    public String chat(String userId, String message) throws IOException {
         List<Map<String, String>> messages = new ArrayList<>();
         messages.add(Map.of("role", "user", "content", message));
-        return doChat(messages);
+        return doChat(messages, userId);
     }
 
     public String chatWithSystem(String systemPrompt, String userMessage) throws IOException {
+        return chatWithSystem(null, systemPrompt, userMessage);
+    }
+
+    public String chatWithSystem(String userId, String systemPrompt, String userMessage) throws IOException {
         List<Map<String, String>> messages = new ArrayList<>();
         messages.add(Map.of("role", "system", "content", systemPrompt));
         messages.add(Map.of("role", "user", "content", userMessage));
-        return doChat(messages);
+        return doChat(messages, userId);
     }
 
     public String chatWithHistory(List<Map<String, String>> messages) throws IOException {
-        return doChat(messages);
+        return doChat(messages, null);
     }
 
-    private String doChat(List<Map<String, String>> messages) throws IOException {
+    private String doChat(List<Map<String, String>> messages, String userId) throws IOException {
+        ApiConfig config = resolveApiConfig(userId);
+
+        // 检查 API Key 是否为空
+        if (config.apiKey == null || config.apiKey.isBlank()) {
+            log.warn("DeepSeek API Key 未配置，请在环境变量 DEEPSEEK_API_KEY 或设置页中配置");
+            throw new IOException("API Key 未配置，请在设置页中填入 DeepSeek API Key");
+        }
+
         Map<String, Object> requestBody = new HashMap<>();
-        requestBody.put("model", "deepseek-chat");
+        requestBody.put("model", config.model);
         requestBody.put("messages", messages);
         requestBody.put("temperature", 0.7);
         requestBody.put("max_tokens", 2048);
@@ -63,8 +106,8 @@ public class LLMService {
         );
 
         Request request = new Request.Builder()
-                .url(apiUrl)
-                .addHeader("Authorization", "Bearer " + apiKey)
+                .url(config.apiUrl)
+                .addHeader("Authorization", "Bearer " + config.apiKey)
                 .addHeader("Content-Type", "application/json")
                 .post(body)
                 .build();
@@ -72,6 +115,7 @@ public class LLMService {
         try (Response response = client.newCall(request).execute()) {
             if (!response.isSuccessful()) {
                 String responseBody = response.body() != null ? response.body().string() : "null";
+                log.error("DeepSeek API call failed: HTTP {} body={}", response.code(), responseBody);
                 throw new IOException("DeepSeek API call failed: HTTP " + response.code());
             }
 
@@ -85,4 +129,7 @@ public class LLMService {
                     .asText();
         }
     }
+
+    /** API 配置（Key、地址、模型名） */
+    private record ApiConfig(String apiKey, String apiUrl, String model) {}
 }
