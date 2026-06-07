@@ -529,35 +529,46 @@ public class MemoryService {
     }
     public void generateProfileFromConversation(String userId, Plan plan) {
         try {
-            String convId = "chat_" + userId + "_" + LocalDate.now();
-            List<ChatMessage> history = chatMessageMapper.findByConversationId(convId);
+            List<String> recentConvIds = chatMessageMapper.findRecentConversations(userId, 3);
+            StringBuilder sb = new StringBuilder();
+            for (String cid : recentConvIds) {
+                List<ChatMessage> msgs = chatMessageMapper.findByConversationId(cid);
+                for (ChatMessage m : msgs) {
+                    sb.append(m.getRole()).append(": ").append(m.getContent()).append("\n");
+                }
+            }
             UserProfile profile = new UserProfile();
             profile.setGoal(plan.getGoal());
             profile.setDailyCapacity(plan.getDailyHours());
             profile.setCurrentPhase(plan.getGoal());
-            if (!history.isEmpty()) {
-                StringBuilder sb = new StringBuilder();
-                for (ChatMessage m : history) { sb.append(m.getRole()).append(": ").append(m.getContent()).append("\n"); }
-                String prompt = "根据以下对话生成用户画像JSON(不要其他文字):"
-                    + "{\"background\":\"\",\"target_school\":\"\",\"target_major\":\"\","
-                    + "\"strength_tags\":\"[{\\\"tag\\\":\\\"优点\\\"}]\","
-                    + "\"weakness_tags\":\"[{\\\"tag\\\":\\\"待加强\\\"}]\","
-                    + "\"strategy_notes\":\"\",\"risk_factors\":\"[]\"}"
-                    + "\n\n对话：\n" + sb;
-                String resp = llmService.chatWithSystem(prompt, "生成画像");
-                String json = resp.contains("`") ? resp.replaceAll("(?s)`(?:json)?\\s*", "").trim() : resp;
+            if (!sb.isEmpty()) {
+                String prompt = "你是一个专业的学习分析助手。根据以下用户与AI的对话内容，生成该用户的完整画像。"
+                        + "只输出JSON，不要包含其他文字。JSON格式：\n"
+                        + "{\n  \"background\": \"个人背景描述\",\n  \"target_school\": \"目标院校（如未确定则null）\",\n"
+                        + "  \"target_major\": \"目标专业（如未确定则null）\",\n"
+                        + "  \"strength_tags\": \"[{\\\"tag\\\":\\\"具体科目\\\",\\\"confidence\\\":\\\"high\\\",\\\"reason\\\":\\\"依据\\\"}]\",\n"
+                        + "  \"weakness_tags\": \"[{\\\"tag\\\":\\\"具体待加强项\\\",\\\"confidence\\\":\\\"medium\\\",\\\"reason\\\":\\\"依据\\\"}]\",\n"
+                        + "  \"strategy_notes\": \"具体学习策略\",\n"
+                        + "  \"risk_factors\": \"[\\\"风险点\\\"]\"\n"
+                        + "}\n\n对话内容：\n" + sb;
+                log.info("正在生成用户画像，共 {} 条对话", recentConvIds.size());
+                String resp = llmService.chatWithSystem(prompt, "请生成用户画像");
+                String json = resp.contains("```") ? resp.replaceAll("(?s)```(?:json)?\\s*", "").trim() : resp;
                 JsonNode root = new com.fasterxml.jackson.databind.ObjectMapper().readTree(json);
                 if (root.has("background")) profile.setBackground(root.get("background").asText());
-                if (root.has("target_school")) profile.setTargetSchool(root.get("target_school").asText());
-                if (root.has("target_major")) profile.setTargetMajor(root.get("target_major").asText());
+                if (root.has("target_school") && !root.get("target_school").isNull()) profile.setTargetSchool(root.get("target_school").asText());
+                if (root.has("target_major") && !root.get("target_major").isNull()) profile.setTargetMajor(root.get("target_major").asText());
                 if (root.has("strength_tags")) profile.setStrengthTags(root.get("strength_tags").asText());
                 if (root.has("weakness_tags")) profile.setWeaknessTags(root.get("weakness_tags").asText());
                 if (root.has("strategy_notes")) profile.setStrategyNotes(root.get("strategy_notes").asText());
                 if (root.has("risk_factors")) profile.setRiskFactors(root.get("risk_factors").asText());
+                log.info("已从对话生成用户 {} 的完整画像", userId);
+            } else {
+                log.warn("无对话历史，使用基础画像");
             }
             saveUserProfile(userId, profile);
         } catch (Exception e) {
-            log.warn("生成画像失败: {}", e.getMessage());
+            log.error("生成用户画像失败: {}", e.getMessage(), e);
             UserProfile bp = new UserProfile();
             bp.setGoal(plan.getGoal()); bp.setDailyCapacity(plan.getDailyHours()); bp.setCurrentPhase(plan.getGoal());
             saveUserProfile(userId, bp);
