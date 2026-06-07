@@ -28,6 +28,7 @@ export function setToken(token: string) {
 export function clearToken() {
   localStorage.removeItem("aethel_token")
   localStorage.removeItem("aethel_user")
+  localStorage.removeItem("aethel_current_conv")
   // 清除 cookie
   document.cookie = "aethel_token=; path=/; max-age=0"
 }

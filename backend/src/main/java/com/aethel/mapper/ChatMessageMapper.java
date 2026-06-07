@@ -36,5 +36,5 @@ public interface ChatMessageMapper extends BaseMapper<ChatMessage> {
      * @return 消息列表
      */
     @Select("SELECT * FROM chat_messages WHERE conversation_id = #{conversationId} ORDER BY created_at ASC")
-    List<ChatMessage> findByConversationId(@Param("conversationId") String conversationId);
+    List<ChatMessage> findByConversationId(@Param("conversationId") String conversationId, @Param("userId") String userId);
 }

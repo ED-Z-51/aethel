@@ -41,7 +41,7 @@ public class AgentController {
             }
 
             // v2.1: 加载该会话的历史消息
-            List<ChatMessage> history = memoryService.getConversationMessages(conversationId);
+            List<ChatMessage> history = memoryService.getConversationMessages(conversationId, userId);
             List<Map<String, String>> messages = new ArrayList<>();
 
             // 1) System Prompt（用户画像 + 规划 + 执行数据）

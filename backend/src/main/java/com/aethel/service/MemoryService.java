@@ -45,8 +45,8 @@ public class MemoryService {
     /**
      * 获取指定会话的全部消息（按时间正序）。
      */
-    public List<ChatMessage> getConversationMessages(String conversationId) {
-        List<ChatMessage> messages = chatMessageMapper.findByConversationId(conversationId);
+    public List<ChatMessage> getConversationMessages(String conversationId, String userId) {
+        List<ChatMessage> messages = chatMessageMapper.findByConversationId(conversationId, userId);
         messages.sort(Comparator.comparing(ChatMessage::getCreatedAt));
         return messages;
     }
@@ -83,7 +83,7 @@ public class MemoryService {
 
         List<Map<String, Object>> conversations = new ArrayList<>();
         for (String convId : convIds) {
-            List<ChatMessage> messages = chatMessageMapper.findByConversationId(convId);
+            List<ChatMessage> messages = chatMessageMapper.findByConversationId(convId, userId);
             if (messages.isEmpty()) continue;
 
             List<Map<String, String>> msgList = new ArrayList<>();
@@ -532,7 +532,7 @@ public class MemoryService {
             List<String> recentConvIds = chatMessageMapper.findRecentConversations(userId, 3);
             StringBuilder sb = new StringBuilder();
             for (String cid : recentConvIds) {
-                List<ChatMessage> msgs = chatMessageMapper.findByConversationId(cid);
+                List<ChatMessage> msgs = chatMessageMapper.findByConversationId(cid, userId);
                 for (ChatMessage m : msgs) {
                     sb.append(m.getRole()).append(": ").append(m.getContent()).append("\n");
                 }
