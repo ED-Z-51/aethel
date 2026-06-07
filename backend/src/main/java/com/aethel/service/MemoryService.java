@@ -537,7 +537,11 @@ public class MemoryService {
         UserProfile profile = new UserProfile();
         profile.setGoal(plan.getGoal());
         profile.setDailyCapacity(plan.getDailyHours());
-        profile.setCurrentPhase(plan.getGoal());
+        try {
+            List<PlanPhase> phases = planPhaseMapper.findByPlanId(plan.getPlanId());
+            if (!phases.isEmpty()) profile.setCurrentPhase(phases.get(0).getName());
+        } catch (Exception ignored) {}
+        if (profile.getCurrentPhase() == null) profile.setCurrentPhase(plan.getGoal());
         profile.setSummary("用户目标：" + nullToEmpty(plan.getGoal())
                 + "。每日可用：" + (plan.getDailyHours() != null ? plan.getDailyHours() + "h" : "未设定")
                 + "。已制定分阶段学习规划。");
