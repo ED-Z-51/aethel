@@ -29,7 +29,7 @@ export function ConversationList({ loading, onSelect, onNew }: ConversationListP
   const { conversations, currentId, panelOpen, togglePanel } = useConversationStore()
 
   return (
-    <div className="relative h-full flex items-center">
+    <div className="relative h-full flex flex-col items-end justify-start pt-[10vh]">
       {/* 收起状态：右侧小标签 */}
       {!panelOpen && (
         <button onClick={togglePanel}
@@ -42,7 +42,7 @@ export function ConversationList({ loading, onSelect, onNew }: ConversationListP
       {/* 展开状态：浮动面板 */}
       {panelOpen && (
         <div className="rounded-xl border border-border bg-card shadow-md flex flex-col overflow-hidden"
-          style={{ height: "75vh", width: "17rem" }}>
+          style={{ height: "80vh", width: "17rem" }}>
           {/* 头部 */}
           <div className="flex items-center justify-between px-4 py-3 border-b border-border flex-shrink-0">
             <span className="text-sm font-medium">对话历史</span>
