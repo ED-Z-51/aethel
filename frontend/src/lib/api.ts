@@ -449,7 +449,10 @@ export const memoryApi = {
   },
   /** v2.0: 获取用户画像 */
   getProfile() {
-    return get<ApiUserProfile>('/memory/profile')
+    return get<ApiUserProfile>('/memory/profile').then(res => {
+      if (res.data) res.data = snakeToCamel(res.data)
+      return res
+    })
   },
   /** v2.0: 导出 Agent 信息包 */
   getInfoPackage() {
