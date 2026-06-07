@@ -305,7 +305,8 @@ export const agentApi = {
   chat(message: string, conversationId?: string) {
     return post<ApiChatResponse>("/agent/chat", { message, conversation_id: conversationId })
   },
-  generatePlan(params: { goal: string; duration_weeks: number; daily_hours: number; current_level?: string }) {
+  /** v2.1: 生成规划（带 phases 时直接保存，不调 LLM 重新生成） */
+  generatePlan(params: { goal: string; duration_weeks: number; daily_hours: number; current_level?: string; phases?: any[] }) {
     return post<ApiGeneratePlanResponse>("/agent/generate-plan", params)
   },
   /** v2.1: 生成规划草稿（不保存，仅预览） */

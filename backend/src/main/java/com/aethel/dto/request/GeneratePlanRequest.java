@@ -3,6 +3,8 @@ package com.aethel.dto.request;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import lombok.Data;
+import java.util.List;
+import java.util.Map;
 
 @Data
 public class GeneratePlanRequest {
@@ -17,4 +19,7 @@ public class GeneratePlanRequest {
     private Integer dailyHours;
 
     private String currentLevel;
+
+    /** v2.1: 来自对话确认的完整规划数据（含 phases/tasks），非空时跳过 LLM 直接保存 */
+    private List<Map<String, Object>> phases;
 }

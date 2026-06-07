@@ -215,14 +215,16 @@ export default function ChatPage() {
     } finally { setIsGenerating(false); setShowQuickInput(false) }
   }
 
-  // 用户确认规划 → 真正保存到数据库
+  // 用户确认规划 → 真正保存到数据库（传完整 phases，后端直接保存不重新生成）
   const handleConfirmPlan = async () => {
     if (!pendingDraft) return
     setSavingDraft(true)
     try {
       const res = await agentApi.generatePlan({
-        goal: pendingDraft.goal || "学习规划", duration_weeks: pendingDraft.duration_weeks || 12,
+        goal: pendingDraft.goal || "学习规划",
+        duration_weeks: pendingDraft.duration_weeks || 12,
         daily_hours: pendingDraft.daily_hours || 3,
+        phases: pendingDraft.phases,
       })
       if (res.code === 200) {
         setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "✅ 规划已确认保存！可以在「我的规划」页面查看详情。\n\n个人档案已生成，可在个人中心查看和校正。" }])

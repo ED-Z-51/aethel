@@ -140,6 +140,11 @@ public class PlanningService {
             planMapper.updateById(p);
         }
 
+        // v2.1: 如果前端传了 phases，直接使用（来自对话确认），不调 LLM
+        if (request.getPhases() != null && !request.getPhases().isEmpty()) {
+            return savePlanFromConversation(request, userId);
+        }
+
         // 构建系统提示词
         String systemPrompt = "你是一个专业的学习规划助手。请根据用户的目标和时间安排，生成一份详细的长期规划。"
                 + "只输出 JSON，不要包含其他文字说明。JSON 格式：\n"
@@ -271,18 +276,10 @@ public class PlanningService {
             result.put("phases", phaseList);
             result.put("created_at", plan.getCreatedAt().toString());
 
-            // v2.1: 生成初始用户画像（信息包）
+            // v2.1: 从对话历史生成完整用户画像（首次）
             UserProfile existingProfile = userProfileMapper.findByUserId(userId);
             if (existingProfile == null) {
-                UserProfile profile = new UserProfile();
-                profile.setGoal(request.getGoal());
-                profile.setDailyCapacity(request.getDailyHours() != null
-                        ? BigDecimal.valueOf(request.getDailyHours()) : null);
-                profile.setCurrentPhase(phaseList.size() > 0
-                        ? ((Map<String, Object>) phaseList.get(0)).get("name").toString() : null);
-                profile.setBackground(request.getCurrentLevel());
-                memoryService.saveUserProfile(userId, profile);
-                log.info("已为用户 {} 生成初始信息包", userId);
+                memoryService.generateProfileFromConversation(userId, plan);
             }
 
             return result;
@@ -291,6 +288,57 @@ public class PlanningService {
             log.error("调用 DeepSeek 生成规划失败", e);
             throw new RuntimeException("AI 服务暂时不可用，请稍后再试", e);
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> savePlanFromConversation(GeneratePlanRequest request, String userId) {
+        Plan plan = new Plan();
+        plan.setUserId(userId); plan.setGoal(request.getGoal());
+        plan.setDurationWeeks(request.getDurationWeeks());
+        plan.setDailyHours(request.getDailyHours() != null ? BigDecimal.valueOf(request.getDailyHours()) : null);
+        plan.setCurrentLevel(request.getCurrentLevel());
+        plan.setStatus("active"); plan.setVersion("v1.0");
+        plan.setCreatedAt(LocalDateTime.now()); plan.setUpdatedAt(LocalDateTime.now());
+        planMapper.insert(plan);
+        String planId = plan.getPlanId();
+        LocalDate psd = LocalDate.now();
+        List<Map<String, Object>> phaseList = new ArrayList<>();
+        for (Map<String, Object> pd : request.getPhases()) {
+            PlanPhase phase = new PlanPhase();
+            phase.setPlanId(planId);
+            phase.setName((String) pd.getOrDefault("name", "阶段"));
+            phase.setDescription((String) pd.getOrDefault("description", ""));
+            int ws = ((Number) pd.getOrDefault("week_start", 1)).intValue();
+            int we = ((Number) pd.getOrDefault("week_end", 4)).intValue();
+            phase.setWeekStart(ws); phase.setWeekEnd(we);
+            phase.setStartDate(psd.plusWeeks(ws - 1));
+            phase.setEndDate(psd.plusWeeks(we).minusDays(1));
+            phase.setProgress(BigDecimal.ZERO);
+            planPhaseMapper.insert(phase);
+            String pid = phase.getPhaseId();
+            for (Map<String, Object> td : (List<Map<String, Object>>) pd.getOrDefault("tasks", new ArrayList<>())) {
+                PlanTask t = new PlanTask();
+                t.setPhaseId(pid); t.setPlanId(planId);
+                t.setTitle((String) td.getOrDefault("title", "任务"));
+                t.setType((String) td.getOrDefault("type", "daily"));
+                t.setPriority((String) td.getOrDefault("priority", "P1"));
+                t.setEstimatedMinutes(td.get("estimated_minutes") != null ? ((Number) td.get("estimated_minutes")).intValue() : null);
+                t.setCompleted(false);
+                planTaskMapper.insert(t);
+            }
+            Map<String, Object> pm = new LinkedHashMap<>();
+            pm.put("phase_id", pid); pm.put("name", phase.getName());
+            pm.put("week_start", phase.getWeekStart()); pm.put("week_end", phase.getWeekEnd());
+            phaseList.add(pm);
+        }
+        if (userProfileMapper.findByUserId(userId) == null) {
+            memoryService.generateProfileFromConversation(userId, plan);
+        }
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("plan_id", planId); result.put("goal", plan.getGoal());
+        result.put("status", plan.getStatus()); result.put("phases", phaseList);
+        result.put("created_at", plan.getCreatedAt().toString());
+        return result;
     }
 
     /**
