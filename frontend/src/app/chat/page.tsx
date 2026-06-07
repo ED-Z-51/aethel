@@ -190,7 +190,6 @@ export default function ChatPage() {
               <h1 className="font-semibold">private agent</h1>
               {hasProfile && lastUpdated && <span className="text-[10px] px-2 py-0.5 rounded-full bg-primary/10 text-primary ml-2">续接 · {new Date(lastUpdated).toLocaleDateString()}</span>}
             </div>
-            <p className="text-sm text-muted-foreground mt-1">有记忆、会成长的 AI 学习伙伴</p>
           </div>
           <div className="flex-1 overflow-y-auto p-6">
             <div className="max-w-3xl mx-auto space-y-4">
@@ -230,7 +229,7 @@ export default function ChatPage() {
             </div>
           </div>
         </div>
-        <div className="relative flex-shrink-0">
+        <div className="relative flex-shrink-0 overflow-visible pr-8">
           <ConversationList loading={convLoading} onSelect={handleSelectConversation} onNew={handleNewConversation} />
         </div>
       </div>

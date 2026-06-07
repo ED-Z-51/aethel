@@ -1,6 +1,6 @@
-"use client"
+﻿"use client"
 
-import { MessageSquare, Plus, PanelRightClose, PanelRightOpen, LoaderCircle } from "lucide-react"
+import { MessageSquare, Plus, PanelRightClose, PanelRightOpen, Search, LoaderCircle } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useConversationStore, type ConversationItem } from "@/lib/store"
 
@@ -29,55 +29,43 @@ export function ConversationList({ loading, onSelect, onNew }: ConversationListP
   const { conversations, currentId, panelOpen, togglePanel } = useConversationStore()
 
   return (
-    <>
-      {/* 切换按钮 */}
-      <button
-        onClick={togglePanel}
-        className="absolute right-0 top-4 z-10 p-1.5 rounded-l-md border border-border border-r-0 bg-card text-muted-foreground hover:text-foreground transition-colors"
-        title={panelOpen ? "隐藏对话列表" : "显示对话列表"}
-      >
-        {panelOpen ? <PanelRightClose className="h-4 w-4" /> : <PanelRightOpen className="h-4 w-4" />}
-      </button>
+    <div className="relative h-full flex items-start pt-[10vh]">
+      {/* 浮动切换按钮组（三个图标） */}
+      <div className="absolute -left-10 top-[10vh] z-20 flex flex-col items-center gap-1.5 p-1.5 rounded-lg border border-border bg-card shadow-sm">
+        <button onClick={togglePanel} className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors" title={panelOpen ? "隐藏" : "显示"}>
+          {panelOpen ? <PanelRightClose className="h-4 w-4" /> : <PanelRightOpen className="h-4 w-4" />}
+        </button>
+        <button onClick={onNew} className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors" title="新建对话">
+          <Plus className="h-4 w-4" />
+        </button>
+        <button className="p-1.5 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors" title="搜索">
+          <Search className="h-4 w-4" />
+        </button>
+      </div>
 
-      {/* 右侧面板 */}
+      {/* 右侧浮动画板 */}
       <div
         className={cn(
-          "h-full border-l border-border bg-card flex flex-col transition-all duration-300 ease-in-out overflow-hidden",
-          panelOpen ? "w-60" : "w-0 border-l-0"
+          "rounded-xl border border-border bg-card shadow-md flex flex-col transition-all duration-300 ease-in-out overflow-hidden",
+          panelOpen ? "w-56" : "w-0 border-0"
         )}
+        style={{ height: "70vh" }}
       >
-        {/* 头部：新对话按钮 */}
         <div className="flex items-center justify-between px-3 py-3 border-b border-border flex-shrink-0">
-          <span className="text-xs font-medium text-muted-foreground">对话列表</span>
-          <button
-            onClick={onNew}
-            className="flex items-center gap-1 px-2 py-1 rounded-md text-xs bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
-          >
-            <Plus className="h-3 w-3" />
-            新对话
-          </button>
+          <span className="text-xs font-medium text-muted-foreground">对话历史</span>
         </div>
 
-        {/* 列表 */}
         <div className="flex-1 overflow-y-auto px-2 py-2 space-y-1">
           {loading ? (
-            <div className="flex items-center justify-center py-8">
-              <LoaderCircle className="h-4 w-4 animate-spin text-muted-foreground" />
-            </div>
+            <div className="flex items-center justify-center py-8"><LoaderCircle className="h-4 w-4 animate-spin text-muted-foreground" /></div>
           ) : conversations.length === 0 ? (
             <p className="text-xs text-muted-foreground text-center py-8">暂无对话记录</p>
           ) : (
             conversations.map((conv) => (
-              <button
-                key={conv.id}
-                onClick={() => onSelect(conv.id)}
-                className={cn(
-                  "w-full text-left px-3 py-2 rounded-md text-sm transition-colors",
-                  currentId === conv.id
-                    ? "bg-primary/10 text-primary"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
-                )}
-              >
+              <button key={conv.id} onClick={() => onSelect(conv.id)}
+                className={cn("w-full text-left px-3 py-2 rounded-md text-sm transition-colors",
+                  currentId === conv.id ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                )}>
                 <div className="flex items-start gap-2">
                   <MessageSquare className="h-3.5 w-3.5 mt-0.5 flex-shrink-0" />
                   <div className="min-w-0 flex-1">
@@ -90,6 +78,6 @@ export function ConversationList({ loading, onSelect, onNew }: ConversationListP
           )}
         </div>
       </div>
-    </>
+    </div>
   )
 }

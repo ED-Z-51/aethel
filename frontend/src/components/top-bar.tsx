@@ -30,7 +30,7 @@ export function TopBar() {
         <Link href="/" className="flex items-center gap-2">
           <Sparkles className="h-4 w-4" />
           <span className="font-semibold text-sm">Aethel</span>
-          <span className="text-[11px] text-muted-foreground/60 hidden sm:inline">有记忆、会成长的 AI 学习伙伴</span>
+          <span className="text-[9px] text-muted-foreground/60 ml-2">有记忆、会成长的 AI 学习伙伴</span>
         </Link>
       </div>
 

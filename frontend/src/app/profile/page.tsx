@@ -145,14 +145,6 @@ function AgentCognitionTab({ profile, onCorrected }: { profile: ApiUserProfile |
 
   return (
     <div className="space-y-6">
-      <div className="p-5 rounded-lg border border-border bg-card">
-        <h3 className="text-sm font-medium mb-4">基本信息</h3>
-        <div className="flex gap-6">
-          <div><p className="text-xs text-muted-foreground mb-1">目标</p><p className="text-sm font-medium">{profile.goal}</p></div>
-          {profile.dailyCapacity != null && <div><p className="text-xs text-muted-foreground mb-1">每日可用</p><p className="text-sm font-medium">{profile.dailyCapacity}h</p></div>}
-        </div>
-      </div>
-
       {/* 信息包摘要 */}
       <div className="p-5 rounded-lg border border-border bg-card">
         <div className="flex items-center gap-2 mb-3">
