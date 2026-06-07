@@ -17,7 +17,7 @@ spring:
   # 部署环境（未来）：PostgreSQL（Railway）— 需切换配置
   # ════════════════════════════════════════════════════════════
   datasource:
-    url: jdbc:mysql://localhost:3306/aethel?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&characterEncoding=utf8mb4
+    url: jdbc:mysql://localhost:3306/aethel?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&characterEncoding=UTF-8
     username: root
     password: 123456
     driver-class-name: com.mysql.cj.jdbc.Driver
@@ -59,5 +59,5 @@ jwt:
 # ── DeepSeek 大模型 API 配置 ──
 deepseek:
   api:
-    key: ${DEEPSEEK_API_KEY}
+    key: ${DEEPSEEK_API_KEY:}
     url: https://api.deepseek.com/v1/chat/completions
