@@ -543,13 +543,20 @@ public class MemoryService {
             profile.setCurrentPhase(plan.getGoal());
             if (!sb.isEmpty()) {
                 String prompt = "你是一个专业的学习分析助手。根据以下用户与AI的对话内容，生成该用户的完整画像。"
-                        + "只输出JSON，不要包含其他文字。JSON格式：\n"
-                        + "{\n  \"background\": \"个人背景描述\",\n  \"target_school\": \"目标院校（如未确定则null）\",\n"
-                        + "  \"target_major\": \"目标专业（如未确定则null）\",\n"
-                        + "  \"strength_tags\": \"[{\\\"tag\\\":\\\"具体科目\\\",\\\"confidence\\\":\\\"high\\\",\\\"reason\\\":\\\"依据\\\"}]\",\n"
-                        + "  \"weakness_tags\": \"[{\\\"tag\\\":\\\"具体待加强项\\\",\\\"confidence\\\":\\\"medium\\\",\\\"reason\\\":\\\"依据\\\"}]\",\n"
-                        + "  \"strategy_notes\": \"具体学习策略\",\n"
-                        + "  \"risk_factors\": \"[\\\"风险点\\\"]\"\n"
+                        + "只输出JSON，不要包含其他文字。\n"
+                        + "规则：\n"
+                        + "- background: 详细描述用户背景、各科学习进度和当前状况\n"
+                        + "- strength_tags: 初始为空[]，仅当AI通过多次交互验证了真实能力时才填充\n"
+                        + "- weakness_tags: 初始为空[]，仅当AI通过多次交互验证了真实薄弱点时才填充\n"
+                        + "- strategy_notes: 根据进度制定的学习策略\n"
+                        + "- risk_factors: 潜在风险点\n"
+                        + "JSON格式：\n"
+                        + "{\n  \"background\": \"详细背景和各科进度\",\n  \"target_school\": null,\n"
+                        + "  \"target_major\": null,\n"
+                        + "  \"strength_tags\": \"[]\",\n"
+                        + "  \"weakness_tags\": \"[]\",\n"
+                        + "  \"strategy_notes\": \"学习策略\",\n"
+                        + "  \"risk_factors\": \"[\\\"风险\\\"]\"\n"
                         + "}\n\n对话内容：\n" + sb;
                 log.info("正在生成用户画像，共 {} 条对话", recentConvIds.size());
                 String resp = llmService.chatWithSystem(prompt, "请生成用户画像");
