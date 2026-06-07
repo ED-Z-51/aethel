@@ -41,6 +41,15 @@ public class MemoryService {
     private final TodoMapper todoMapper;
 
     /**
+     * 获取指定会话的全部消息（按时间正序）。
+     */
+    public List<ChatMessage> getConversationMessages(String conversationId) {
+        List<ChatMessage> messages = chatMessageMapper.findByConversationId(conversationId);
+        messages.sort(Comparator.comparing(ChatMessage::getCreatedAt));
+        return messages;
+    }
+
+    /**
      * 保存一条对话消息。
      *
      * @param userId         用户 ID
@@ -152,7 +161,10 @@ public class MemoryService {
 
         if (profile == null) {
             return "你是用户的私人规划 Agent，帮助用户制定和执行长期学习规划。"
-                    + "你正在逐步了解用户，目前还没有完整的用户画像。";
+                    + "你正在逐步了解用户，目前还没有完整的用户画像。\n\n"
+                    + "[规划确认指令]\n"
+                    + "当用户确认规划时（如说'就这个'、'确认了'、'可以'等），请在回复末尾附上规划数据以便系统保存：\n"
+                    + "[SAVE_PLAN]{\"goal\":\"用户目标\",\"duration_weeks\":数字,\"daily_hours\":数字,\"phases\":[{\"name\":\"阶段名\",\"week_start\":1,\"week_end\":4,\"tasks\":[{\"title\":\"任务\",\"type\":\"daily\",\"priority\":\"P0\",\"estimated_minutes\":30}]}]}[/SAVE_PLAN]";
         }
 
         StringBuilder sb = new StringBuilder();
@@ -245,6 +257,11 @@ public class MemoryService {
         if (profile.getWeaknessTags() != null && !profile.getWeaknessTags().isBlank()) {
             sb.append("特别关注待加强项的提升。");
         }
+
+        // v2.1: 规划确认指令
+        sb.append("\n\n[规划确认指令]\n");
+        sb.append("当用户确认规划时（如说'就这个'、'确认了'、'可以'等），请在回复末尾附上规划数据以便系统保存：\n");
+        sb.append("[SAVE_PLAN]{\"goal\":\"用户目标\",\"duration_weeks\":数字,\"daily_hours\":数字,\"phases\":[{\"name\":\"阶段名\",\"week_start\":1,\"week_end\":4,\"tasks\":[{\"title\":\"任务\",\"type\":\"daily\",\"priority\":\"P0\",\"estimated_minutes\":30}]}]}[/SAVE_PLAN]");
 
         return sb.toString();
     }

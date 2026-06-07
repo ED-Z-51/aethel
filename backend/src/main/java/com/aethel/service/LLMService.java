@@ -83,6 +83,10 @@ public class LLMService {
         return doChat(messages, null);
     }
 
+    public String chatWithHistory(String userId, List<Map<String, String>> messages) throws IOException {
+        return doChat(messages, userId);
+    }
+
     private String doChat(List<Map<String, String>> messages, String userId) throws IOException {
         ApiConfig config = resolveApiConfig(userId);
 

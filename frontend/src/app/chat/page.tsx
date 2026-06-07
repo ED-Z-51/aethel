@@ -165,9 +165,24 @@ export default function ChatPage() {
     setMessages(prev => [...prev, { id: nextId.current++, role: "user", content: msg }])
     setInput(""); setSending(true)
     try {
-      const res = await agentApi.chat(msg)
+      const res = await agentApi.chat(msg, currentId || undefined)
       if (res.data) {
-        setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: res.data!.reply }])
+        const reply = res.data.reply
+        // 检测是否包含 [SAVE_PLAN] 标记
+        const saveMatch = reply.match(/\[SAVE_PLAN\]([\s\S]*?)\[\/SAVE_PLAN\]/)
+        if (saveMatch) {
+          try {
+            const planData = JSON.parse(saveMatch[1])
+            setPendingDraft(planData)
+            // 去掉标记，只保留文本
+            const cleanReply = reply.replace(/\[SAVE_PLAN\][\s\S]*?\[\/SAVE_PLAN\]/, "").trim()
+            setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: cleanReply, draft: planData }])
+          } catch {
+            setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: reply }])
+          }
+        } else {
+          setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: reply }])
+        }
         if (res.data.has_profile) setHasProfile(true)
         loadConversationList()
       } else {
@@ -206,7 +221,7 @@ export default function ChatPage() {
     setSavingDraft(true)
     try {
       const res = await agentApi.generatePlan({
-        goal: pendingDraft.goal, duration_weeks: pendingDraft.duration_weeks || 12,
+        goal: pendingDraft.goal || "学习规划", duration_weeks: pendingDraft.duration_weeks || 12,
         daily_hours: pendingDraft.daily_hours || 3,
       })
       if (res.code === 200) {

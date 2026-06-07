@@ -302,8 +302,8 @@ import type {
 } from "./types"
 
 export const agentApi = {
-  chat(message: string) {
-    return post<ApiChatResponse>("/agent/chat", { message })
+  chat(message: string, conversationId?: string) {
+    return post<ApiChatResponse>("/agent/chat", { message, conversation_id: conversationId })
   },
   generatePlan(params: { goal: string; duration_weeks: number; daily_hours: number; current_level?: string }) {
     return post<ApiGeneratePlanResponse>("/agent/generate-plan", params)
