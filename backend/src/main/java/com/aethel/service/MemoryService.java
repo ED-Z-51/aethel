@@ -197,7 +197,13 @@ public class MemoryService {
         }
         sb.append("\n");
 
-        // ── Part 3: 认知标签 ──
+
+        // ── Part 3: 信息包摘要（v2.1 叙事文本，优先使用） ──
+        if (profile.getSummary() != null && !profile.getSummary().isBlank()) {
+            sb.append("【用户信息包】\n").append(profile.getSummary()).append("\n\n");
+        }
+
+        // ── Part 4: 认知标签 ──
         sb.append("【认知标签】\n");
         if (profile.getStrengthTags() != null && !profile.getStrengthTags().isBlank()) {
             sb.append("- 优势：").append(profile.getStrengthTags()).append("\n");
@@ -542,40 +548,32 @@ public class MemoryService {
             profile.setDailyCapacity(plan.getDailyHours());
             profile.setCurrentPhase(plan.getGoal());
             if (!sb.isEmpty()) {
-                String prompt = "你是一个专业的学习分析助手。根据以下用户与AI的对话内容，生成该用户的完整画像。"
-                        + "只输出JSON，不要包含其他文字。\n"
-                        + "规则：\n"
-                        + "- background: 详细描述用户背景、各科学习进度和当前状况\n"
-                        + "- strength_tags: 初始为空[]，仅当AI通过多次交互验证了真实能力时才填充\n"
-                        + "- weakness_tags: 初始为空[]，仅当AI通过多次交互验证了真实薄弱点时才填充\n"
-                        + "- strategy_notes: 根据进度制定的学习策略\n"
-                        + "- risk_factors: 潜在风险点\n"
-                        + "JSON格式：\n"
-                        + "{\n  \"background\": \"详细背景和各科进度\",\n  \"target_school\": null,\n"
-                        + "  \"target_major\": null,\n"
-                        + "  \"strength_tags\": \"[]\",\n"
-                        + "  \"weakness_tags\": \"[]\",\n"
-                        + "  \"strategy_notes\": \"学习策略\",\n"
-                        + "  \"risk_factors\": \"[\\\"风险\\\"]\"\n"
-                        + "}\n\n对话内容：\n" + sb;
-                log.info("正在生成用户画像，共 {} 条对话", recentConvIds.size());
-                String resp = llmService.chatWithSystem(prompt, "请生成用户画像");
-                String json = resp.contains("```") ? resp.replaceAll("(?s)```(?:json)?\\s*", "").trim() : resp;
-                JsonNode root = new com.fasterxml.jackson.databind.ObjectMapper().readTree(json);
-                if (root.has("background")) profile.setBackground(root.get("background").asText());
-                if (root.has("target_school") && !root.get("target_school").isNull()) profile.setTargetSchool(root.get("target_school").asText());
-                if (root.has("target_major") && !root.get("target_major").isNull()) profile.setTargetMajor(root.get("target_major").asText());
-                if (root.has("strength_tags")) profile.setStrengthTags(root.get("strength_tags").asText());
-                if (root.has("weakness_tags")) profile.setWeaknessTags(root.get("weakness_tags").asText());
-                if (root.has("strategy_notes")) profile.setStrategyNotes(root.get("strategy_notes").asText());
-                if (root.has("risk_factors")) profile.setRiskFactors(root.get("risk_factors").asText());
-                log.info("已从对话生成用户 {} 的完整画像", userId);
+                String prompt = "你是一个专业的用户信息包生成助手。"
+                        + "根据以下用户与AI的对话内容，生成一份完整的用户信息包。\n\n"
+                        + "【要求】\n"
+                        + "这份信息包将作为用户的唯一档案，在新对话或切换模型时传递给新的AI。"
+                        + "新AI只能通过这份信息包了解用户，因此它必须足够详细和完整。\n\n"
+                        + "【必须覆盖以下维度，但不限于这些】\n"
+                        + "1. 用户身份背景：用户是谁，起点如何\n"
+                        + "2. 终极目标：想达成什么，时间线/截止时间\n"
+                        + "3. 当前进度：已完成的部分，当前处于什么阶段\n"
+                        + "4. 执行策略：整体安排，时间分配\n"
+                        + "5. 优势与进展：哪些方面进展顺利\n"
+                        + "6. 风险与挑战：哪些方面薄弱或滞后\n"
+                        + "7. 调整历史（如有）：做过什么调整，原因\n\n"
+                        + "【格式要求】\n"
+                        + "自然段落叙事，不要用列表以外的结构化标记。用流畅的叙述文写作，让一个完全不了解用户的AI读完就能无缝接手。\n\n"
+                        + "对话内容：\n" + sb;
+                log.info("正在生成用户信息包，共 {} 条对话", recentConvIds.size());
+                String summary = llmService.chatWithSystem(prompt, "请根据以上对话生成用户信息包");
+                profile.setSummary(summary);
+                log.info("已从对话生成用户 {} 的信息包", userId);
             } else {
-                log.warn("无对话历史，使用基础画像");
+                log.warn("无对话历史，使用基础信息包");
             }
             saveUserProfile(userId, profile);
         } catch (Exception e) {
-            log.error("生成用户画像失败: {}", e.getMessage(), e);
+            log.error("生成用户信息包失败: {}", e.getMessage(), e);
             UserProfile bp = new UserProfile();
             bp.setGoal(plan.getGoal()); bp.setDailyCapacity(plan.getDailyHours()); bp.setCurrentPhase(plan.getGoal());
             saveUserProfile(userId, bp);

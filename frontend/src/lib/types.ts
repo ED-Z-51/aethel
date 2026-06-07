@@ -237,6 +237,7 @@ export interface ApiUserProfile {
   dailyCapacity: number | null
   strategyNotes: string | null
   riskFactors: string | null
+  summary: string | null
   changeLog: string | null
   version: string
   lastUpdated: string | null

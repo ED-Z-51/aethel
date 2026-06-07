@@ -65,6 +65,9 @@ public class UserProfile {
     /** 当前风险点（JSON 数组） */
     private String riskFactors;
 
+    /** 信息包摘要（AI 叙事文本，v2.1） */
+    private String summary;
+
     /** 最近 N 次变更记录（JSON） */
     private String changeLog;
 
