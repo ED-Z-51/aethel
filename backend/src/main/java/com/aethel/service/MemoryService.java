@@ -534,6 +534,13 @@ public class MemoryService {
         return SecurityContextHolder.getContext().getAuthentication().getName();
     }
     public void generateProfileFromConversation(String userId, Plan plan) {
+        UserProfile profile = new UserProfile();
+        profile.setGoal(plan.getGoal());
+        profile.setDailyCapacity(plan.getDailyHours());
+        profile.setCurrentPhase(plan.getGoal());
+        profile.setSummary("用户目标：" + nullToEmpty(plan.getGoal())
+                + "。每日可用：" + (plan.getDailyHours() != null ? plan.getDailyHours() + "h" : "未设定")
+                + "。已制定分阶段学习规划。");
         try {
             List<String> recentConvIds = chatMessageMapper.findRecentConversations(userId, 3);
             StringBuilder sb = new StringBuilder();
@@ -543,10 +550,6 @@ public class MemoryService {
                     sb.append(m.getRole()).append(": ").append(m.getContent()).append("\n");
                 }
             }
-            UserProfile profile = new UserProfile();
-            profile.setGoal(plan.getGoal());
-            profile.setDailyCapacity(plan.getDailyHours());
-            profile.setCurrentPhase(plan.getGoal());
             if (!sb.isEmpty()) {
                 String prompt = "你是一个专业的用户信息包生成助手。"
                         + "根据以下用户与AI的对话内容，生成一份完整的用户信息包。\n\n"
@@ -562,22 +565,21 @@ public class MemoryService {
                         + "6. 风险与挑战：哪些方面薄弱或滞后\n"
                         + "7. 调整历史（如有）：做过什么调整，原因\n\n"
                         + "【格式要求】\n"
-                        + "自然段落叙事，不要用列表以外的结构化标记。用流畅的叙述文写作，让一个完全不了解用户的AI读完就能无缝接手。\n\n"
+                        + "自然段落叙事，用流畅的叙述文写作，让一个完全不了解用户的AI读完就能无缝接手。\n\n"
                         + "对话内容：\n" + sb;
                 log.info("正在生成用户信息包，共 {} 条对话", recentConvIds.size());
                 String summary = llmService.chatWithSystem(prompt, "请根据以上对话生成用户信息包");
-                profile.setSummary(summary);
-                log.info("已从对话生成用户 {} 的信息包", userId);
+                if (summary != null && !summary.isBlank()) {
+                    profile.setSummary(summary);
+                    log.info("已从对话生成用户 {} 的信息包", userId);
+                }
             } else {
-                log.warn("无对话历史，使用基础信息包");
+                log.warn("无对话历史，使用默认信息包");
             }
-            saveUserProfile(userId, profile);
         } catch (Exception e) {
-            log.error("生成用户信息包失败: {}", e.getMessage(), e);
-            UserProfile bp = new UserProfile();
-            bp.setGoal(plan.getGoal()); bp.setDailyCapacity(plan.getDailyHours()); bp.setCurrentPhase(plan.getGoal());
-            saveUserProfile(userId, bp);
+            log.error("生成用户信息包失败，使用默认信息包: {}", e.getMessage());
         }
+        saveUserProfile(userId, profile);
     }
 
 }
