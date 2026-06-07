@@ -184,13 +184,6 @@ export default function ChatPage() {
     <AppLayout>
       <div className="h-[calc(100vh-3rem)] flex">
         <div className="flex-1 flex flex-col min-w-0">
-          <div className="px-6 py-4 border-b border-border flex-shrink-0">
-            <div className="flex items-center gap-2">
-              <MessageSquare className="h-5 w-5" />
-              <h1 className="font-semibold">private agent</h1>
-              {hasProfile && lastUpdated && <span className="text-[10px] px-2 py-0.5 rounded-full bg-primary/10 text-primary ml-2">续接 · {new Date(lastUpdated).toLocaleDateString()}</span>}
-            </div>
-          </div>
           <div className="flex-1 overflow-y-auto p-6">
             <div className="max-w-3xl mx-auto space-y-4">
               {loadingHistory ? (
