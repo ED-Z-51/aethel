@@ -1,4 +1,4 @@
-﻿"use client"
+"use client"
 
 import { AppLayout } from "@/components/app-layout"
 import { ConversationList } from "@/components/conversation-list"
