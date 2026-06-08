@@ -340,21 +340,50 @@ export const planningApi = {
   rejectAdjustment(adjustmentId: string) {
     return post<void>("/plans/adjust/reject", { adjustment_id: adjustmentId })
   },
-  // v2.0: 手动编辑 CRUD
+  // v2.0: 手动编辑 CRUD（注意：后端 Jackson 使用 SNAKE_CASE，字段名必须用下划线）
   createPhase(data: { planId: string; name: string; description?: string; weekStart: number; weekEnd: number; startDate?: string; endDate?: string }) {
-    return post<{ phase_id: string; name: string }>("/plans/phases", data)
+    return post<{ phase_id: string; name: string }>("/plans/phases", {
+      plan_id: data.planId,
+      name: data.name,
+      description: data.description,
+      week_start: data.weekStart,
+      week_end: data.weekEnd,
+      start_date: data.startDate,
+      end_date: data.endDate,
+    })
   },
-  updatePhase(data: { phaseId: string; name?: string; description?: string; weekStart?: number; weekEnd?: number; startDate?: string; endDate?: string }) {
-    return put<{ phase_id: string; updated: boolean }>("/plans/phases", data)
+  updatePhase(data: { phaseId: string; name?: string; description?: string; weekStart?: number; weekEnd?: number; startDate?: string; endDate?: string; status?: string }) {
+    return put<{ phase_id: string; updated: boolean }>("/plans/phases", {
+      phase_id: data.phaseId,
+      name: data.name,
+      description: data.description,
+      week_start: data.weekStart,
+      week_end: data.weekEnd,
+      start_date: data.startDate,
+      end_date: data.endDate,
+      status: data.status,
+    })
   },
   deletePhase(phaseId: string) {
     return del<{ deleted: boolean }>(`/plans/phases/${phaseId}`)
   },
   createTask(data: { phaseId: string; planId: string; title: string; type?: string; priority?: string; estimatedMinutes?: number }) {
-    return post<{ task_id: string; title: string }>("/plans/tasks", data)
+    return post<{ task_id: string; title: string }>("/plans/tasks", {
+      phase_id: data.phaseId,
+      plan_id: data.planId,
+      title: data.title,
+      type: data.type,
+      priority: data.priority,
+      estimated_minutes: data.estimatedMinutes,
+    })
   },
   updateTask(data: { taskId: string; title?: string; completed?: boolean; priority?: string }) {
-    return put<{ task_id: string; updated: boolean }>("/plans/tasks", data)
+    return put<{ task_id: string; updated: boolean }>("/plans/tasks", {
+      task_id: data.taskId,
+      title: data.title,
+      completed: data.completed,
+      priority: data.priority,
+    })
   },
   deleteTask(taskId: string) {
     return del<{ deleted: boolean }>(`/plans/tasks/${taskId}`)
