@@ -35,4 +35,14 @@ public interface PlanTaskMapper extends BaseMapper<PlanTask> {
      */
     @Select("SELECT * FROM plan_tasks WHERE phase_id = #{phaseId} ORDER BY priority ASC")
     List<PlanTask> findByPhaseId(String phaseId);
+
+    /**
+     * 按阶段 ID + 任务分类查询（v2.2）。
+     *
+     * @param phaseId      阶段 ID
+     * @param taskCategory 任务分类（phase_goal / daily_recurring / milestone / weekly）
+     * @return 任务列表
+     */
+    @Select("SELECT * FROM plan_tasks WHERE phase_id = #{phaseId} AND task_category = #{taskCategory} ORDER BY priority ASC")
+    List<PlanTask> findByPhaseIdAndCategory(String phaseId, String taskCategory);
 }

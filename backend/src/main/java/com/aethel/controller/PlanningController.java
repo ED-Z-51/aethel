@@ -192,4 +192,26 @@ public class PlanningController {
             return ApiResponse.error(e.getMessage());
         }
     }
+
+    // ============================================================
+    // v2.2 — AI 分类 + 补齐
+    // ============================================================
+
+    @Operation(summary = "AI 自检分类 + 补齐（v2.2）",
+               description = "将规划任务分类为 phase_goal/daily_recurring/milestone，"
+                           + "缺失维度自动补齐。新建规划时自动调用，也支持手动触发。")
+    @PostMapping("/api/plans/{planId}/classify")
+    public ApiResponse<?> classifyAndFill(@PathVariable String planId) {
+        String userId = SecurityContextHolder.getContext().getAuthentication().getName();
+        log.info("用户 {} 请求分类规划 {}", userId, planId);
+        try {
+            Map<String, Object> result = planningService.classifyAndFillPlan(planId, userId);
+            return ApiResponse.success("分类完成", result);
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(e.getMessage());
+        } catch (Exception e) {
+            log.error("分类规划失败 planId={}", planId, e);
+            return ApiResponse.error(500, "分类失败: " + e.getMessage());
+        }
+    }
 }

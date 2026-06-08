@@ -60,18 +60,23 @@ public class CalendarService {
             phaseList.add(phaseData);
         }
 
+        // v2.2: 从 task_category='milestone' 读取里程碑，带高亮标记
         List<Map<String, Object>> milestones = new ArrayList<>();
         List<PlanTask> allTasks = planTaskMapper.findByPlanId(activePlan.getPlanId());
         for (PlanTask task : allTasks) {
-            if ("milestone".equals(task.getType())) {
+            if ("milestone".equals(task.getTaskCategory()) || "milestone".equals(task.getType())) {
                 PlanPhase phase = phases.stream()
                         .filter(p -> p.getPhaseId().equals(task.getPhaseId()))
                         .findFirst().orElse(null);
-                if (phase != null && phase.getStartDate() != null) {
+                if (phase != null && (task.getMilestoneDate() != null || phase.getStartDate() != null)) {
                     Map<String, Object> milestone = new LinkedHashMap<>();
-                    milestone.put("date", phase.getStartDate().toString());
+                    milestone.put("date", task.getMilestoneDate() != null
+                            ? task.getMilestoneDate().toString() : phase.getStartDate().toString());
                     milestone.put("title", task.getTitle());
-                    milestone.put("description", phase.getName() + " - " + task.getTitle());
+                    milestone.put("description", (phase != null ? phase.getName() + " - " : "") + task.getTitle());
+                    milestone.put("phase_name", phase != null ? phase.getName() : "");
+                    milestone.put("highlighted", true);
+                    milestone.put("color", "#FF4444");
                     milestone.put("type", "plan");
                     milestones.add(milestone);
                 }
@@ -99,27 +104,88 @@ public class CalendarService {
                 .filter(t -> t.getDueDate() != null)
                 .collect(java.util.stream.Collectors.groupingBy(Todo::getDueDate));
 
+        // v2.2: 合入 daily_recurring 任务（查询时合成，不预创建 todo）
+        // 查出所有 active 阶段的 daily_recurring 任务
+        LocalDate todayCal = LocalDate.now();
+        List<PlanTask> dailyRecurringTasks = new ArrayList<>();
+        for (PlanPhase phase : phases) {
+            if (phase.getStartDate() != null && phase.getEndDate() != null
+                    && !todayCal.isAfter(phase.getEndDate())) { // 阶段已开始或即将开始
+                dailyRecurringTasks.addAll(
+                        planTaskMapper.findByPhaseIdAndCategory(phase.getPhaseId(), "daily_recurring"));
+            }
+        }
+        // 按阶段名分组，方便后续获取阶段名
+        Map<String, String> phaseNameMap = new HashMap<>();
+        for (PlanPhase phase : phases) {
+            phaseNameMap.put(phase.getPhaseId(), phase.getName());
+        }
+
+        // 建立 milestone 日期索引（快速查找某天是否有 milestone）
+        Set<String> milestoneDateSet = new HashSet<>();
+        for (Map<String, Object> ms : milestones) {
+            milestoneDateSet.add((String) ms.get("date"));
+        }
+        Map<String, String> milestoneTitleMap = new HashMap<>();
+        for (PlanTask task : allTasks) {
+            if ("milestone".equals(task.getTaskCategory()) && task.getMilestoneDate() != null) {
+                milestoneTitleMap.put(task.getMilestoneDate().toString(), task.getTitle());
+            }
+        }
+
         List<Map<String, Object>> dailyTasks = new ArrayList<>();
         for (LocalDate date = startDate; !date.isAfter(endDate); date = date.plusDays(1)) {
             List<Todo> dayTodos = todosByDate.getOrDefault(date, Collections.emptyList());
-            long total = dayTodos.size();
-            long completed = dayTodos.stream()
-                    .filter(t -> "completed".equals(t.getStatus()))
-                    .count();
 
-            List<Map<String, Object>> items = dayTodos.stream().map(t -> {
+            // 合入 daily_recurring 任务（仅在该阶段 active 的日期范围内）
+            List<Map<String, Object>> items = new ArrayList<>();
+            for (Todo t : dayTodos) {
                 Map<String, Object> item = new LinkedHashMap<>();
                 item.put("todo_id", t.getTodoId());
                 item.put("title", t.getTitle());
                 item.put("completed", "completed".equals(t.getStatus()));
-                return item;
-            }).toList();
+                item.put("source", t.getSource() != null ? t.getSource() : "manual");
+                items.add(item);
+            }
+
+            // 合入 daily_recurring 任务（查询时合成）
+            for (PlanTask dr : dailyRecurringTasks) {
+                // 找该任务所属的阶段日期范围
+                PlanPhase taskPhase = phases.stream()
+                        .filter(p -> p.getPhaseId().equals(dr.getPhaseId()))
+                        .findFirst().orElse(null);
+                if (taskPhase != null && taskPhase.getStartDate() != null && taskPhase.getEndDate() != null
+                        && !date.isBefore(taskPhase.getStartDate()) && !date.isAfter(taskPhase.getEndDate())) {
+                    // 检查是否已存在同名 todo（避免重复）
+                    boolean alreadyExists = items.stream()
+                            .anyMatch(i -> dr.getTitle().equals(i.get("title")));
+                    if (!alreadyExists) {
+                        Map<String, Object> item = new LinkedHashMap<>();
+                        item.put("plan_task_id", dr.getTaskId());
+                        item.put("title", dr.getTitle());
+                        item.put("completed", false);
+                        item.put("source", "daily_recurring");
+                        item.put("phase_name", phaseNameMap.getOrDefault(dr.getPhaseId(), ""));
+                        items.add(item);
+                    }
+                }
+            }
+
+            String dateStr = date.toString();
+            long completed = items.stream().filter(i -> Boolean.TRUE.equals(i.get("completed"))).count();
 
             Map<String, Object> dayItem = new LinkedHashMap<>();
-            dayItem.put("date", date.toString());
+            dayItem.put("date", dateStr);
             dayItem.put("completed", completed);
-            dayItem.put("total", total);
+            dayItem.put("total", items.size());
             dayItem.put("items", items);
+
+            // v2.2: milestone 高亮标记
+            if (milestoneDateSet.contains(dateStr)) {
+                dayItem.put("milestone_highlight", true);
+                dayItem.put("milestone_title", milestoneTitleMap.get(dateStr));
+            }
+
             dailyTasks.add(dayItem);
         }
 

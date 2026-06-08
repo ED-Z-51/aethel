@@ -198,6 +198,31 @@ CREATE TABLE IF NOT EXISTS chat_messages (
     FOREIGN KEY (user_id) REFERENCES users(user_id)
 );
 
+-- ── 规划任务分类扩展字段（版本 2.2 新增） ──
+-- 将 AI 规划任务分为三类（phase_goal / daily_recurring / milestone / weekly）
+-- 实现从 plan_tasks 到日历/Todo/番茄钟的分流
+ALTER TABLE plan_tasks ADD COLUMN IF NOT EXISTS task_category VARCHAR(20) DEFAULT 'daily_recurring';
+ALTER TABLE plan_tasks ADD COLUMN IF NOT EXISTS milestone_date DATE;
+ALTER TABLE plan_tasks ADD COLUMN IF NOT EXISTS weekly_schedule VARCHAR(50);
+ALTER TABLE plan_tasks ADD COLUMN IF NOT EXISTS weekly_target INTEGER;
+ALTER TABLE plan_tasks ADD COLUMN IF NOT EXISTS weekly_completed INTEGER DEFAULT 0;
+
+-- ── 每日任务完成记录表（版本 2.2 新增） ──
+-- 记录 daily_recurring 任务按天的完成状态
+-- 替代预创建 todo 的方式，实现轻量完成追踪
+CREATE TABLE IF NOT EXISTS task_completions (
+    completion_id   VARCHAR(36) PRIMARY KEY,
+    user_id         VARCHAR(36) NOT NULL,
+    plan_task_id    VARCHAR(36) NOT NULL,
+    completion_date DATE NOT NULL,
+    completed       BOOLEAN DEFAULT TRUE,
+    completed_at    TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+    UNIQUE KEY uk_user_task_date (user_id, plan_task_id, completion_date),
+    FOREIGN KEY (user_id) REFERENCES users(user_id),
+    FOREIGN KEY (plan_task_id) REFERENCES plan_tasks(task_id)
+);
+
 -- ── 调整记录表（人员A维护） ──
 -- 记录 AI 生成的规划调整建议及用户反馈
 CREATE TABLE IF NOT EXISTS adjustments (

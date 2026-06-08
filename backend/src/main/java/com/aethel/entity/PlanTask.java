@@ -5,11 +5,22 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
 
+import java.time.LocalDate;
+
 /**
  * 规划任务实体
  *
  * <p>对应数据库 {@code plan_tasks} 表，存储阶段内的具体任务项。
  * 任务可被同步到 Todo 模块供用户执行。</p>
+ *
+ * <p>v2.2 新增 task_category 字段，将任务分为三类：
+ * <ul>
+ *   <li>{@code phase_goal} — 阶段目标（展示在我的规划）</li>
+ *   <li>{@code daily_recurring} — 每日重复任务（查询时合入日历/Todo）</li>
+ *   <li>{@code milestone} — 重要节点（我的规划 + 日历高亮）</li>
+ *   <li>{@code weekly} — 周任务（双重身份：进度展示 + 周期执行）</li>
+ * </ul>
+ * </p>
  *
  * @author 人员A
  * @since 2026-06-05
@@ -31,7 +42,7 @@ public class PlanTask {
     /** 任务标题 */
     private String title;
 
-    /** 任务类型：daily(每日) / weekly(每周) / milestone(里程碑) */
+    /** 任务类型：daily(每日) / weekly(每周) / milestone(里程碑) / goal(阶段目标) */
     private String type;
 
     /** 优先级：P0(必须) / P1(建议) / P2(有余力) */
@@ -42,4 +53,21 @@ public class PlanTask {
 
     /** 是否完成 */
     private Boolean completed;
+
+    // ========== v2.2 扩展字段 ==========
+
+    /** 任务分类：phase_goal / daily_recurring / milestone / weekly */
+    private String taskCategory;
+
+    /** 里程碑日期（仅 milestone 类型使用） */
+    private LocalDate milestoneDate;
+
+    /** 周任务执行日期（如 monday, tuesday, ...） */
+    private String weeklySchedule;
+
+    /** 阶段内应完成次数（如 16 次） */
+    private Integer weeklyTarget;
+
+    /** 已完成的次数 */
+    private Integer weeklyCompleted;
 }
