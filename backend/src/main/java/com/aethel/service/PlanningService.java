@@ -145,8 +145,19 @@ public class PlanningService {
             return savePlanFromConversation(request, userId);
         }
 
-        // 构建系统提示词
+        // 构建系统提示词（v2.2: 三层结构 — goals / daily_tasks / milestones）
         String systemPrompt = "你是一个专业的学习规划助手。请根据用户的目标和时间安排，生成一份详细的长期规划。"
+                + "规划中的每个阶段包含三类内容，分别输出到三个数组中。\n\n"
+                + "三类内容的定义：\n"
+                + "  1. goals（阶段目标）：该阶段结束时要达到的**程度/结果**，如'掌握2000词'、'学完高数上册'\n"
+                + "  2. daily_tasks（每日重复任务）：每天可**具体执行的动作**，如'背单词60分钟'、'看武忠祥基础篇1节+做对应660题20道'\n"
+                + "  3. milestones（重要节点）：有**具体日期**的关键事件，如考研报名(2026-10-10)\n\n"
+                + "核心规范：\n"
+                + "- daily_tasks 必须是你认为用户**每天都能执行的具体动作**，不要写阶段描述\n"
+                + "- 错误的例子：'数学二：高等数学系统巩固' → 这是阶段描述，不是每日任务\n"
+                + "- 正确的例子：'看武忠祥基础篇视频1节+做对应660题20道' → 这是每天能做的具体动作\n"
+                + "- goals 描述要达成的程度，不是动作本身\n"
+                + "- milestones 必须含具体日期\n\n"
                 + "只输出 JSON，不要包含其他文字说明。JSON 格式：\n"
                 + "{\n"
                 + "  \"phases\": [\n"
@@ -155,19 +166,20 @@ public class PlanningService {
                 + "      \"description\": \"阶段描述\",\n"
                 + "      \"week_start\": 1,\n"
                 + "      \"week_end\": 4,\n"
-                + "      \"tasks\": [\n"
-                + "        {\n"
-                + "          \"title\": \"任务标题\",\n"
-                + "          \"type\": \"daily\",\n"
-                + "          \"priority\": \"P0\",\n"
-                + "          \"estimated_minutes\": 30\n"
-                + "        }\n"
+                + "      \"start_date\": \"YYYY-MM-DD\",\n"
+                + "      \"end_date\": \"YYYY-MM-DD\",\n"
+                + "      \"goals\": [\n"
+                + "        {\"title\": \"科目名\", \"target\": \"该阶段结束要达到的程度\"}\n"
+                + "      ],\n"
+                + "      \"daily_tasks\": [\n"
+                + "        {\"title\": \"具体可执行的动作\", \"estimated_minutes\": 数字}\n"
+                + "      ],\n"
+                + "      \"milestones\": [\n"
+                + "        {\"date\": \"YYYY-MM-DD\", \"title\": \"事件名\", \"description\": \"\"}\n"
                 + "      ]\n"
                 + "    }\n"
                 + "  ]\n"
-                + "}\n"
-                + "type 取值范围: daily(每日任务), weekly(周任务), milestone(里程碑)\n"
-                + "priority 取值范围: P0(必须完成), P1(建议完成), P2(有余力再做)";
+                + "}";
 
         String userMessage = String.format(
                 "目标：%s\n周期：%d周\n每天可用：%d小时\n当前水平：%s",
@@ -233,10 +245,85 @@ public class PlanningService {
                 planPhaseMapper.insert(phase);
                 String phaseId = phase.getPhaseId();
 
-                // 解析阶段内任务
+                // v2.2: 解析三层结构 — goals / daily_tasks / milestones
                 List<Map<String, Object>> taskList = new ArrayList<>();
+                List<Map<String, Object>> goalList = new ArrayList<>();
+                List<Map<String, Object>> milestoneList = new ArrayList<>();
+
+                // 1. 解析 goals（阶段目标）
+                JsonNode goalsNode = phaseNode.get("goals");
+                if (goalsNode != null && goalsNode.isArray()) {
+                    for (JsonNode g : goalsNode) {
+                        String title = g.get("title").asText();
+                        String target = g.has("target") ? g.get("target").asText() : "";
+                        PlanTask goal = new PlanTask();
+                        goal.setPhaseId(phaseId);
+                        goal.setPlanId(planId);
+                        goal.setTitle(title + " → " + target);
+                        goal.setType("goal");
+                        goal.setTaskCategory("phase_goal");
+                        goal.setPriority("P0");
+                        goal.setCompleted(false);
+                        planTaskMapper.insert(goal);
+                        Map<String, Object> gm = new LinkedHashMap<>();
+                        gm.put("task_id", goal.getTaskId());
+                        gm.put("title", goal.getTitle());
+                        goalList.add(gm);
+                    }
+                }
+
+                // 2. 解析 daily_tasks（每日重复任务）
+                JsonNode dailyTasksNode = phaseNode.get("daily_tasks");
+                if (dailyTasksNode != null && dailyTasksNode.isArray()) {
+                    for (JsonNode dt : dailyTasksNode) {
+                        PlanTask daily = new PlanTask();
+                        daily.setPhaseId(phaseId);
+                        daily.setPlanId(planId);
+                        daily.setTitle(dt.get("title").asText());
+                        daily.setType("daily");
+                        daily.setTaskCategory("daily_recurring");
+                        daily.setPriority("P1");
+                        daily.setEstimatedMinutes(dt.has("estimated_minutes")
+                                ? dt.get("estimated_minutes").asInt() : null);
+                        daily.setCompleted(false);
+                        planTaskMapper.insert(daily);
+                        Map<String, Object> dm = new LinkedHashMap<>();
+                        dm.put("task_id", daily.getTaskId());
+                        dm.put("title", daily.getTitle());
+                        taskList.add(dm);
+                    }
+                }
+
+                // 3. 解析 milestones（重要节点）
+                JsonNode milestonesNode = phaseNode.get("milestones");
+                if (milestonesNode != null && milestonesNode.isArray()) {
+                    for (JsonNode ms : milestonesNode) {
+                        PlanTask milestone = new PlanTask();
+                        milestone.setPhaseId(phaseId);
+                        milestone.setPlanId(planId);
+                        milestone.setTitle(ms.get("title").asText());
+                        milestone.setType("milestone");
+                        milestone.setTaskCategory("milestone");
+                        milestone.setPriority("P0");
+                        if (ms.has("date")) {
+                            milestone.setMilestoneDate(LocalDate.parse(ms.get("date").asText()));
+                        }
+                        milestone.setCompleted(false);
+                        planTaskMapper.insert(milestone);
+                        Map<String, Object> mm = new LinkedHashMap<>();
+                        mm.put("task_id", milestone.getTaskId());
+                        mm.put("title", milestone.getTitle());
+                        milestoneList.add(mm);
+                    }
+                }
+
+                // 4. 兼容旧格式：备用的 tasks 数组（仅新格式全部缺失时使用）
                 JsonNode tasksNode = phaseNode.get("tasks");
-                if (tasksNode != null && tasksNode.isArray()) {
+                boolean hasNewFormat = (goalsNode != null && goalsNode.isArray() && goalsNode.size() > 0)
+                        || (dailyTasksNode != null && dailyTasksNode.isArray() && dailyTasksNode.size() > 0)
+                        || (milestonesNode != null && milestonesNode.isArray() && milestonesNode.size() > 0);
+                if (tasksNode != null && tasksNode.isArray() && !tasksNode.isEmpty() && !hasNewFormat) {
+                    // 只有旧格式有 tasks 且新格式全部缺失时才解析
                     for (JsonNode taskNode : tasksNode) {
                         PlanTask task = new PlanTask();
                         task.setPhaseId(phaseId);
@@ -248,13 +335,9 @@ public class PlanningService {
                                 ? taskNode.get("estimated_minutes").asInt() : null);
                         task.setCompleted(false);
                         planTaskMapper.insert(task);
-
                         Map<String, Object> taskMap = new LinkedHashMap<>();
                         taskMap.put("task_id", task.getTaskId());
                         taskMap.put("title", task.getTitle());
-                        taskMap.put("type", task.getType());
-                        taskMap.put("priority", task.getPriority());
-                        taskMap.put("estimated_minutes", task.getEstimatedMinutes());
                         taskList.add(taskMap);
                     }
                 }
