@@ -272,3 +272,61 @@ fba0b99 feat: 阶段增加status字段支持手动设置状态
 fcc5698 fix: CRUD API请求体字段改为snake_case以匹配后端Jackson配置
 8a688cf fix: 对话列表absolute浮动+图标重排+上移40px, 顶栏副标题11px
 ```
+
+---
+
+## 2026-06-08 Session 6 — 产品形态对齐：规划→日历→Todo 同步链路设计
+
+### 做了什么
+- **产品需求对齐**
+  - 与用户确认产品设想：规划生成后自动分两层（阶段目标/每日重复任务），每日任务自动同步到日历→Todo→番茄钟
+  - 用户明确：我的规划只展示阶段目标+重要节点，不展示每日任务细则
+  - 用户明确：里程碑日期要在日历中高亮，该日期的任务自动包含报名等事件
+
+- **文档同步**
+  - `docs/版本2.0优化方案.md` 大规模更新：
+    - **§二** 重写数据流闭环 → 新增"规划→日历→Todo→番茄钟同步链路"（完整分层结构 + AI Prompt + 同步链路图 + 数据库字段 + TaskAutoSyncService 设计）
+    - **§三 3.1** 页面映射表更新为 v2.2
+    - **§三 3.3** 我的规划页面重写 → 只展示阶段目标+重要节点（含新版 ASCII 原型图）
+    - **§三 3.5** 日历页面重写 → 展示每日任务 + 里程碑高亮（含新版 JSON 响应格式）
+    - **§六** 实现指南重写：新增分层 Prompt 设计、TaskAutoSyncService 核心逻辑、v2.2 执行顺序、v2.2 优先级速查
+    - **§八** 文档更新记录追加本次变更
+
+### 决策记录
+- **规划三层结构**：AI 输出分为 phase_goal（阶段目标）、daily_recurring（每日重复）、milestone（重要节点）
+- ~~**懒加载同步**：用户登录/进入日历页时触发 TaskAutoSyncService~~ → **已废弃**
+- ~~**不重复创建**：同一 source_task_id + 同一天已有 todo → 跳过~~ → **已废弃**
+- **最终方案**：查询时合成（不预创建 todo）+ task_completions 按天记录完成状态
+
+### 当前进度
+- Phase1 核心后端：5/8 ✅
+- Phase1 前端改造：6/6 ✅（全部完成）
+- **规划→日历→Todo 同步链路：后端已完成、待前端 ✅**
+  - schema: plan_tasks 扩展字段 + task_completions 新表 ✅
+  - entities: PlanTask扩展 + TaskCompletion新建 ✅
+  - PlanningService.classifyAndFillPlan() AI自检分类 ✅
+  - getCurrentPlan() 按三组返回 ✅
+  - CalendarService 里程碑高亮 + daily_recurring 合入 ✅
+  - PlanningController classify endpoint ✅
+
+### 已知问题 / TODO
+- [ ] **P0: 规划→日历→Todo 同步链路（待前端）**
+  - [x] ~~plan_tasks 加 task_category, milestone_date, weekly_* 字段~~ ✅
+  - [x] ~~task_completions 新表 + 实体 + Mapper~~ ✅
+  - [x] ~~PlanningService AI 自检分类+补齐改造~~ ✅
+  - [x] ~~PlanningService.getCurrentPlan() 按三组返回~~ ✅
+  - [x] ~~CalendarService 里程碑高亮 + daily_recurring 合入~~ ✅
+  - [ ] ReportsService 合入 task_completions
+  - [ ] MemoryService.assembleSystemPrompt() 合入 task_completions
+  - [ ] 前端我的规划重写（只展示 goals + milestones）
+  - [ ] 前端日历 daily_recurring + milestone 高亮
+  - [ ] 前端 Todo/番茄钟合入 daily_recurring
+  - [ ] CalendarService 里程碑高亮改造
+  - [ ] 前端"我的规划"重写
+  - [ ] 前端日历展示每日任务+里程碑高亮
+  - [ ] Todo 来源标签
+  - [ ] 番茄钟优先展示今日自动 todo
+- [ ] Phase 2：置信度前端展示 + 用户校正
+- [ ] Phase 3：定制 Agent 简报同步管道
+- [ ] Phase 4：Agent 交接机制（信息包导出/导入）
+- [ ] 零封监测 + 跨周期对比
