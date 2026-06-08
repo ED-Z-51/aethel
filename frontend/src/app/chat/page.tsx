@@ -182,8 +182,8 @@ export default function ChatPage() {
 
   return (
     <AppLayout>
-      <div className="h-[calc(100vh-3rem)] flex">
-        <div className="flex-1 flex flex-col min-w-0">
+      <div className="h-[calc(100vh-3rem)] relative">
+        <div className="h-full flex flex-col">
           <div className="flex-1 overflow-y-auto p-6">
             <div className="max-w-3xl mx-auto space-y-4">
               {loadingHistory ? (
@@ -222,9 +222,7 @@ export default function ChatPage() {
             </div>
           </div>
         </div>
-        <div className="relative flex-shrink-0 overflow-visible pr-8">
-          <ConversationList loading={convLoading} onSelect={handleSelectConversation} onNew={handleNewConversation} />
-        </div>
+        <ConversationList loading={convLoading} onSelect={handleSelectConversation} onNew={handleNewConversation} />
       </div>
     </AppLayout>
   )
