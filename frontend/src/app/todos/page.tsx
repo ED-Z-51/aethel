@@ -11,7 +11,7 @@ export default function TodosPage() {
 
   const [todos, setTodos] = useState<TodoItem[]>([])
   const [summary, setSummary] = useState<TodoListData["summary"] | null>(null)
-  const [filter, setFilter] = useState<"all" | "planning" | "manual">("all")
+  const [filter, setFilter] = useState<"all" | "planning" | "manual" | "daily_recurring">("all")
   const [showFilter, setShowFilter] = useState(false)
   const [loading, setLoading] = useState(true)
 
@@ -117,17 +117,17 @@ export default function TodosPage() {
                 className="flex items-center gap-1.5 px-3 py-2 rounded-md border border-border hover:bg-muted transition-colors text-sm"
               >
                 <Filter className="h-3.5 w-3.5" />
-                <span>{filter === "all" ? "全部" : filter === "planning" ? "规划" : "手动"}</span>
+                <span>{filter === "all" ? "全部" : filter === "daily_recurring" ? "每日" : filter === "planning" ? "规划" : "手动"}</span>
               </button>
               {showFilter && (
                 <div className="absolute right-0 top-full mt-1 w-28 p-1 rounded-lg border border-border bg-card shadow-lg z-10">
-                  {(["all", "planning", "manual"] as const).map((f) => (
+                  {(["all", "daily_recurring", "planning", "manual"] as const).map((f) => (
                     <button
                       key={f}
                       onClick={() => { setFilter(f); setShowFilter(false) }}
                       className={"w-full text-left px-3 py-1.5 rounded-md text-sm transition-colors " + (filter === f ? "bg-muted font-medium" : "hover:bg-muted")}
                     >
-                      {f === "all" ? "全部" : f === "planning" ? "规划同步" : "手动添加"}
+                      {f === "all" ? "全部" : f === "daily_recurring" ? "每日任务" : f === "planning" ? "规划同步" : "手动添加"}
                     </button>
                   ))}
                 </div>
@@ -158,6 +158,7 @@ export default function TodosPage() {
             <div className="h-full bg-primary transition-all" style={{ width: total > 0 ? (progress / total) * 100 + "%" : "0%" }} />
           </div>
           <div className="flex items-center gap-4 mt-2 text-xs text-muted-foreground">
+            <span>每日任务: {summary?.from_daily_recurring ?? 0} 项</span>
             <span>规划同步: {summary?.from_planning ?? 0} 项</span>
             <span>手动添加: {summary?.from_manual ?? 0} 项</span>
           </div>
@@ -240,8 +241,8 @@ export default function TodosPage() {
                 className="flex items-center gap-3 p-4 rounded-lg border border-border bg-card hover:bg-muted/50 transition-colors group"
               >
                 <button
-                  onClick={() => handleToggle(todo)}
-                  className={"p-1 rounded flex-shrink-0 transition-colors " + (todo.status === "completed" ? "bg-primary text-primary-foreground" : "bg-muted hover:bg-primary/20")}
+                  onClick={() => todo.source !== "daily_recurring" && handleToggle(todo)}
+                  className={"p-1 rounded flex-shrink-0 transition-colors " + (todo.status === "completed" ? "bg-primary text-primary-foreground" : todo.source === "daily_recurring" ? "bg-blue-500/20" : "bg-muted hover:bg-primary/20")}
                 >
                   {todo.status === "completed" ? <CheckSquare className="h-4 w-4" /> : <Circle className="h-4 w-4" />}
                 </button>
@@ -259,15 +260,18 @@ export default function TodosPage() {
                         {todo.stage}
                       </span>
                     )}
-                    <span className={"text-[10px] " + (todo.source === "planning" ? "text-primary" : "text-muted-foreground")}>
-                      {todo.source === "planning" ? "规划同步" : "手动"}
+                    <span className={"text-[10px] " + (
+                      todo.source === "daily_recurring" ? "text-blue-500" : todo.source === "planning" ? "text-primary" : "text-muted-foreground"
+                    )}>
+                      {todo.source === "daily_recurring" ? "📋 每日" : todo.source === "planning" ? "规划同步" : "手动"}
                     </span>
                   </div>
                 </div>
                 <button
-                  onClick={() => handleDelete(todo.todo_id)}
-                  className="p-1.5 rounded-md opacity-0 group-hover:opacity-100 hover:bg-red-500/10 text-red-500 transition-all"
-                  title="删除"
+                  onClick={() => todo.source !== "daily_recurring" && handleDelete(todo.todo_id)}
+                  className={"p-1.5 rounded-md transition-all " + (todo.source === "daily_recurring" ? "opacity-0" : "opacity-0 group-hover:opacity-100 hover:bg-red-500/10 text-red-500")}
+                  title={todo.source === "daily_recurring" ? "" : "删除"}
+                  disabled={todo.source === "daily_recurring"}
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>

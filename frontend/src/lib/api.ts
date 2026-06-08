@@ -220,14 +220,15 @@ export const statsApi = {
 
 export interface TodoItem {
   todo_id: string
+  plan_task_id?: string
   title: string
   priority: "P0" | "P1" | "P2"
   stage: string | null
-  source: "planning" | "manual"
+  source: "planning" | "manual" | "daily_recurring"
   status: "pending" | "completed"
   due_date: string | null
-  created_at: string
-  completed_at: string | null
+  created_at?: string
+  completed_at?: string | null
 }
 
 export interface TodoListData {
@@ -237,6 +238,7 @@ export interface TodoListData {
     completed: number
     from_planning: number
     from_manual: number
+    from_daily_recurring?: number
   }
 }
 

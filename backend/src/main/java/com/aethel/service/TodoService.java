@@ -1,7 +1,14 @@
 package com.aethel.service;
 
 import com.aethel.dto.response.ApiResponse;
+import com.aethel.entity.Plan;
+import com.aethel.entity.PlanPhase;
+import com.aethel.entity.PlanTask;
 import com.aethel.entity.Todo;
+import com.aethel.mapper.PlanMapper;
+import com.aethel.mapper.PlanPhaseMapper;
+import com.aethel.mapper.PlanTaskMapper;
+import com.aethel.mapper.TaskCompletionMapper;
 import com.aethel.mapper.TodoMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -11,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * 待办事项业务逻辑
@@ -32,6 +40,10 @@ import java.util.*;
 public class TodoService {
 
     private final TodoMapper todoMapper;
+    private final PlanMapper planMapper;
+    private final PlanPhaseMapper planPhaseMapper;
+    private final PlanTaskMapper planTaskMapper;
+    private final TaskCompletionMapper taskCompletionMapper;
 
     /**
      * 创建待办事项。
@@ -79,20 +91,61 @@ public class TodoService {
         LocalDate filterDate = date != null && !date.isEmpty() ? LocalDate.parse(date) : null;
         List<Todo> todos = todoMapper.findByFilters(userId, status, source, filterDate);
 
+        // v2.2: 合入 daily_recurring 任务（查询时合成）
+        List<Map<String, Object>> mergedItems = new ArrayList<>(todos.stream().map(this::toMap).toList());
+
+        if (filterDate != null) {
+            // 查出活跃规划中的 daily_recurring 任务
+            List<Plan> activePlans = planMapper.findByUserIdAndStatus(userId, "active");
+            for (Plan plan : activePlans) {
+                List<PlanPhase> phases = planPhaseMapper.findActivePhasesByDate(plan.getPlanId(), filterDate);
+                for (PlanPhase phase : phases) {
+                    List<PlanTask> dailyTasks = planTaskMapper
+                            .findByPhaseIdAndCategory(phase.getPhaseId(), "daily_recurring");
+                    for (PlanTask task : dailyTasks) {
+                        // 检查是否已在列表中（避免重复）
+                        boolean alreadyExists = mergedItems.stream()
+                                .anyMatch(m -> task.getTitle().equals(m.get("title")));
+                        if (!alreadyExists) {
+                            // 检查该日是否已完成
+                            int done = taskCompletionMapper.countByUserAndTaskAndDate(
+                                    userId, task.getTaskId(), filterDate);
+                            Map<String, Object> item = new LinkedHashMap<>();
+                            item.put("todo_id", "daily_" + task.getTaskId());
+                            item.put("plan_task_id", task.getTaskId());
+                            item.put("title", task.getTitle());
+                            item.put("priority", task.getPriority() != null ? task.getPriority() : "P1");
+                            item.put("stage", phase.getName());
+                            item.put("source", "daily_recurring");
+                            item.put("status", done > 0 ? "completed" : "pending");
+                            item.put("due_date", filterDate.toString());
+                            mergedItems.add(item);
+                        }
+                    }
+                }
+            }
+        }
+
         // 汇总
-        long total = todos.size();
-        long completed = todos.stream().filter(t -> "completed".equals(t.getStatus())).count();
-        long fromPlanning = todos.stream().filter(t -> "planning".equals(t.getSource())).count();
-        long fromManual = todos.stream().filter(t -> "manual".equals(t.getSource())).count();
+        long total = mergedItems.size();
+        long completed = mergedItems.stream()
+                .filter(m -> "completed".equals(m.get("status"))).count();
+        long fromPlanning = mergedItems.stream()
+                .filter(m -> "planning".equals(m.get("source"))).count();
+        long fromManual = mergedItems.stream()
+                .filter(m -> "manual".equals(m.get("source"))).count();
+        long fromDaily = mergedItems.stream()
+                .filter(m -> "daily_recurring".equals(m.get("source"))).count();
 
         Map<String, Object> summary = new HashMap<>();
         summary.put("total", total);
         summary.put("completed", completed);
         summary.put("from_planning", fromPlanning);
         summary.put("from_manual", fromManual);
+        summary.put("from_daily_recurring", fromDaily);
 
         Map<String, Object> data = new HashMap<>();
-        data.put("todos", todos.stream().map(this::toMap).toList());
+        data.put("todos", mergedItems);
         data.put("summary", summary);
 
         return ApiResponse.success(data);

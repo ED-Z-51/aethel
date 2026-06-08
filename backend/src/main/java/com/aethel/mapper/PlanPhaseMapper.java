@@ -26,4 +26,16 @@ public interface PlanPhaseMapper extends BaseMapper<PlanPhase> {
      */
     @Select("SELECT * FROM plan_phases WHERE plan_id = #{planId} ORDER BY week_start ASC")
     List<PlanPhase> findByPlanId(String planId);
+
+    /**
+     * 查询指定日期处于激活状态的阶段（v2.2）。
+     *
+     * @param planId 规划 ID
+     * @param date   查询日期
+     * @return 激活阶段列表
+     */
+    @Select("SELECT * FROM plan_phases WHERE plan_id = #{planId} " +
+            "AND start_date <= #{date} AND end_date >= #{date} " +
+            "ORDER BY week_start ASC")
+    List<PlanPhase> findActivePhasesByDate(String planId, java.time.LocalDate date);
 }

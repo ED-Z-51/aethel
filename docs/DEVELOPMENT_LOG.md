@@ -320,7 +320,9 @@ fcc5698 fix: CRUD API请求体字段改为snake_case以匹配后端Jackson配置
   - [x] ~~MemoryService.assembleSystemPrompt() 合入 task_completions~~ ✅
   - [x] ~~前端我的规划重写（只展示 goals + milestones）~~ ✅
   - [x] ~~前端日历 daily_recurring + milestone 高亮~~ ✅
-  - [ ] 前端 Todo/番茄钟合入 daily_recurring
+  - [x] ~~单元测试修复：PlanningServiceTest/ReportsServiceTest 适配新依赖~~ ✅
+- [x] ~~pom.xml 加 surefire ByteBuddy Java 24 兼容配置~~ ✅
+- [ ] 前端 Todo/番茄钟合入 daily_recurring
   - [ ] CalendarService 里程碑高亮改造
   - [ ] 前端"我的规划"重写
   - [ ] 前端日历展示每日任务+里程碑高亮

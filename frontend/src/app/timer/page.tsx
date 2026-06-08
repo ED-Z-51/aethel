@@ -34,7 +34,13 @@ export default function TimerPage() {
           const data = res.data as any
           const tasks: { taskId: string; title: string; phaseName: string }[] = []
           for (const phase of data.phases || []) {
-            for (const task of phase.tasks || []) {
+            // v2.2: 从 daily_tasks + milestones 中读取任务
+            const allPhaseTasks = [
+              ...(phase.tasks || []),
+              ...(phase.daily_tasks || []),
+              ...(phase.milestones || []),
+            ]
+            for (const task of allPhaseTasks) {
               tasks.push({ taskId: task.taskId || "", title: task.title || "", phaseName: phase.name || "" })
             }
           }
