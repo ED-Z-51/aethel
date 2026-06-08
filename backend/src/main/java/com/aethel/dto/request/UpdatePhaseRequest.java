@@ -27,4 +27,7 @@ public class UpdatePhaseRequest {
     private LocalDate startDate;
 
     private LocalDate endDate;
+
+    /** 手动状态覆盖（completed / active / pending） */
+    private String status;
 }

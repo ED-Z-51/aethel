@@ -381,9 +381,11 @@ public class PlanningService {
                 }
             }
 
-            // v2.0: 自动判定阶段状态
+            // v2.0: 自动判定阶段状态（有手动状态时优先使用）
             String phaseStatus;
-            if (phase.getEndDate() != null && today.isAfter(phase.getEndDate())) {
+            if (phase.getStatus() != null) {
+                phaseStatus = phase.getStatus();
+            } else if (phase.getEndDate() != null && today.isAfter(phase.getEndDate())) {
                 phaseStatus = "completed";
             } else if (phase.getStartDate() != null && !today.isBefore(phase.getStartDate())) {
                 phaseStatus = "active";
@@ -789,6 +791,7 @@ public class PlanningService {
         if (request.getWeekEnd() != null) phase.setWeekEnd(request.getWeekEnd());
         if (request.getStartDate() != null) phase.setStartDate(request.getStartDate());
         if (request.getEndDate() != null) phase.setEndDate(request.getEndDate());
+        if (request.getStatus() != null) phase.setStatus(request.getStatus());
         planPhaseMapper.updateById(phase);
 
         recordManualChange(phase.getPlanId(), userId, "更新阶段: " + phase.getName());

@@ -47,4 +47,7 @@ public class PlanPhase {
 
     /** 进度（0-1.000） */
     private java.math.BigDecimal progress;
+
+    /** 手动状态覆盖（completed / active / pending，为空时由系统自动判定） */
+    private String status;
 }
