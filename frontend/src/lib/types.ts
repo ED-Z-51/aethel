@@ -20,6 +20,31 @@ export interface PlanStage {
   startDate: string
   endDate: string
   tasks: Task[]
+  /** v2.2: 阶段目标列表 */
+  goals?: Goal[]
+  /** v2.2: 重要节点列表 */
+  milestones?: Milestone[]
+  /** v2.2: 阶段状态 */
+  status?: string
+  /** v2.2: 阶段进度 */
+  progress?: number
+}
+
+export interface Goal {
+  taskId: string
+  title: string
+  type: string
+  taskCategory: string
+  completed: boolean
+}
+
+export interface Milestone {
+  taskId: string
+  title: string
+  type: string
+  taskCategory: string
+  milestoneDate: string
+  completed: boolean
 }
 
 export interface Task {
@@ -28,6 +53,9 @@ export interface Task {
   description: string
   completed: boolean
   priority: 'low' | 'medium' | 'high'
+  /** v2.2: 任务分类标记 */
+  taskCategory?: string
+  estimatedMinutes?: number
   estimatedTime: number
 }
 

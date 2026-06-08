@@ -2,8 +2,33 @@
 
 import { useState, useEffect, useCallback, useRef } from "react"
 import { AppLayout } from "@/components/app-layout"
-import { Kanban, Plus, Check, Clock, History, RotateCcw, Trash2, X } from "lucide-react"
+import { Kanban, Plus, Check, Clock, History, RotateCcw, Trash2, X, Target, Calendar } from "lucide-react"
 import { planningApi } from "@/lib/api"
+
+interface GoalItem {
+  taskId: string
+  title: string
+  type: string
+  taskCategory: string
+  completed: boolean
+}
+
+interface MilestoneItem {
+  taskId: string
+  title: string
+  type: string
+  taskCategory: string
+  milestoneDate: string
+  completed: boolean
+}
+
+interface TaskItem {
+  title: string
+  completed: boolean
+  taskId: string
+  estimatedMinutes?: number
+  taskCategory?: string
+}
 
 interface StageDisplay {
   phaseId: string
@@ -12,7 +37,9 @@ interface StageDisplay {
   endDate: string
   progress: number
   status: "completed" | "active" | "pending"
-  tasks: { title: string; completed: boolean; taskId: string; estimatedMinutes?: number }[]
+  goals: GoalItem[]
+  milestones: MilestoneItem[]
+  tasks: TaskItem[]
 }
 
 export default function PlanningPage() {
@@ -45,7 +72,7 @@ export default function PlanningPage() {
         setPlanVersion(data.version || "v1.0")
         setPlanUpdatedAt(data.updatedAt || "")
 
-        // 转换 phases → stages
+        // 转换 phases → stages（v2.2: 支持 goals + milestones + tasks 三类）
         const loadedStages: StageDisplay[] = (data.phases || []).map((phase: any) => ({
           phaseId: phase.phaseId || phase.phase_id || "",
           name: phase.name || "",
@@ -53,16 +80,37 @@ export default function PlanningPage() {
           endDate: phase.endDate || "",
           progress: phase.progress || 0,
           status: phase.status || "pending",
+          goals: (phase.goals || []).map((g: any) => ({
+            taskId: g.taskId || g.task_id || "",
+            title: g.title || "",
+            type: g.type || "",
+            taskCategory: g.taskCategory || g.task_category || "phase_goal",
+            completed: g.completed || false,
+          })),
+          milestones: (phase.milestones || []).map((m: any) => ({
+            taskId: m.taskId || m.task_id || "",
+            title: m.title || "",
+            type: m.type || "",
+            taskCategory: m.taskCategory || m.task_category || "milestone",
+            milestoneDate: m.milestoneDate || m.milestone_date || "",
+            completed: m.completed || false,
+          })),
           tasks: (phase.tasks || []).map((task: any) => ({
             title: task.title || "",
             completed: task.completed || false,
             taskId: task.taskId || "",
             estimatedMinutes: task.estimatedMinutes,
+            taskCategory: task.taskCategory || task.task_category || "",
           })),
         }))
-        // 检测新增项
+        // 检测新增项（包括 goals + milestones）
         const currentIds = new Set<string>()
-        loadedStages.forEach(s => { currentIds.add(s.phaseId); s.tasks.forEach(t => currentIds.add(t.taskId)) })
+        loadedStages.forEach(s => {
+          currentIds.add(s.phaseId)
+          s.goals.forEach(g => currentIds.add(g.taskId))
+          s.milestones.forEach(m => currentIds.add(m.taskId))
+          s.tasks.forEach(t => currentIds.add(t.taskId))
+        })
         const newFound: string[] = []
         currentIds.forEach(id => { if (!prevLoadedIdsRef.current.has(id) && id) newFound.push(id) })
         if (newFound.length > 0) setNewItemIds(prev => new Set([...prev, ...newFound]))
@@ -344,7 +392,7 @@ export default function PlanningPage() {
                 <div className="flex items-center gap-2 flex-shrink-0 ml-2">
                   {!editMode && getStatusBadge(stage.status)}
                   <span className="text-sm text-muted-foreground whitespace-nowrap">
-                    {stage.tasks.filter((t) => t.completed).length}/{stage.tasks.length}
+                    {stage.goals.filter((g) => g.completed).length}/{stage.goals.length} 目标
                   </span>
                   {editMode && (
                     <button onClick={() => handleDeleteStage(stage.phaseId)}
@@ -369,93 +417,103 @@ export default function PlanningPage() {
                 进度 {Math.round(stage.progress * 100)}%
               </p>
 
-              {/* 任务列表 */}
-              <div className="space-y-2">
-                {stage.tasks.map((task, taskIndex) => (
-                  <div key={taskIndex} className="flex items-center gap-2 p-3 rounded-md border border-border hover:bg-muted/50 transition-colors">
-                    {/* 完成勾选（任何模式均可点击） */}
-                    <button
-                      onClick={async () => {
-                        try {
-                          await planningApi.updateTask({ taskId: task.taskId, completed: !task.completed })
-                          const ns = [...stages]; const nt = [...ns[stageIndex].tasks]
-                          nt[taskIndex] = { ...nt[taskIndex], completed: !task.completed }
-                          ns[stageIndex] = { ...ns[stageIndex], tasks: nt }; setStages(ns)
-                        } catch { /* ignore */ }
-                      }}
-                      className={`p-1 rounded transition-colors flex-shrink-0 ${task.completed ? "bg-primary text-primary-foreground" : editMode ? "bg-muted hover:bg-primary/20" : "bg-muted hover:bg-primary/20"}`}>
-                      <Check className="h-3 w-3" />
-                    </button>
-
-                    {editMode ? (
-                      <input type="text" value={task.title}
-                        onChange={(e) => {
-                          const ns = [...stages]; const nt = [...ns[stageIndex].tasks]
-                          nt[taskIndex] = { ...nt[taskIndex], title: e.target.value }
-                          ns[stageIndex] = { ...ns[stageIndex], tasks: nt }; setStages(ns)
-                          try { planningApi.updateTask({ taskId: task.taskId, title: e.target.value }) } catch { /* ignore */ }
-                        }}
-                        className="flex-1 text-sm px-2 py-1 rounded border border-primary/30 bg-background focus:outline-none focus:ring-1 focus:ring-primary" />
-                    ) : (
-                      <span className={`text-sm flex-1 ${task.completed ? "text-muted-foreground line-through" : ""}`}>
-                        {task.title}
-                        {newItemIds.has(task.taskId) && (
-                          <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-blue-500/10 text-blue-600 animate-pulse">NEW</span>
+              {/* v2.2: 阶段目标（goals） */}
+              {stage.goals.length > 0 && (
+                <div className="mb-4">
+                  <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2 flex items-center gap-1">
+                    <Target className="h-3.5 w-3.5" /> 阶段目标
+                  </h3>
+                  <div className="space-y-1.5">
+                    {stage.goals.map((goal, gi) => (
+                      <div key={gi} className="flex items-center gap-2 px-2 py-1.5 rounded-md bg-muted/30">
+                        <span className="text-xs text-primary">🎯</span>
+                        <span className="text-sm">{goal.title}</span>
+                        {newItemIds.has(goal.taskId) && (
+                          <span className="ml-1 inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-blue-500/10 text-blue-600 animate-pulse">NEW</span>
                         )}
-                      </span>
-                    )}
-
-                    {/* 编辑模式：预计分钟输入 */}
-                    {editMode && (
-                      <input type="number" min={0} step={5} value={task.estimatedMinutes || ""}
-                        onChange={(e) => {
-                          const ns = [...stages]; const nt = [...ns[stageIndex].tasks]
-                          nt[taskIndex] = { ...nt[taskIndex], estimatedMinutes: parseInt(e.target.value) || 0 }
-                          ns[stageIndex] = { ...ns[stageIndex], tasks: nt }; setStages(ns)
-                        }}
-                        onBlur={(e) => planningApi.updateTask({ taskId: task.taskId, estimatedMinutes: parseInt(e.target.value) || 0 }).catch(() => {})}
-                        placeholder="分钟"
-                        className="w-16 text-xs px-1.5 py-1 rounded border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary text-center" />
-                    )}
-                    {!editMode && task.estimatedMinutes ? (
-                      <span className="flex items-center gap-1 text-xs text-muted-foreground flex-shrink-0">
-                        <Clock className="h-3 w-3" />{task.estimatedMinutes}分
-                      </span>
-                    ) : null}
-
-                    {/* 编辑模式：删除任务 */}
-                    {editMode && (
-                      <button onClick={() => handleDeleteTask(task.taskId)}
-                        className="p-1 rounded text-muted-foreground hover:text-red-500 hover:bg-red-500/10 transition-colors flex-shrink-0" title="删除任务">
-                        <X className="h-3.5 w-3.5" />
-                      </button>
-                    )}
+                      </div>
+                    ))}
                   </div>
-                ))}
-                {/* 编辑模式：新增任务按钮 + 表单 */}
-                {editMode && (
-                  <div className="pt-1">
-                    {showNewTaskFor === stageIndex ? (
-                      <div className="flex items-center gap-2 p-2 rounded-md border border-dashed border-border bg-muted/30">
-                        <input type="text" value={newTaskTitle} onChange={(e) => setNewTaskTitle(e.target.value)}
-                          placeholder="输入新任务名称" autoFocus
-                          className="flex-1 px-2 py-1 text-sm rounded border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary" />
-                        <button onClick={() => handleAddTask(stageIndex)} disabled={!newTaskTitle.trim()}
-                          className="px-2.5 py-1 rounded bg-primary text-primary-foreground text-xs hover:bg-primary/90 disabled:opacity-50 transition-colors">添加</button>
-                        <button onClick={() => { setShowNewTaskFor(null); setNewTaskTitle("") }}
-                          className="p-1 rounded text-muted-foreground hover:text-foreground transition-colors">
+                </div>
+              )}
+
+              {/* v2.2: 重要节点（milestones） */}
+              {stage.milestones.length > 0 && (
+                <div className="mb-4">
+                  <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2 flex items-center gap-1">
+                    <Calendar className="h-3.5 w-3.5" /> 重要节点
+                  </h3>
+                  <div className="space-y-1.5">
+                    {stage.milestones.map((ms, mi) => (
+                      <div key={mi} className="flex items-center justify-between px-2 py-1.5 rounded-md bg-red-500/5 border border-red-500/10">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs">📌</span>
+                          <span className="text-sm">{ms.title}</span>
+                          {newItemIds.has(ms.taskId) && (
+                            <span className="ml-1 inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-blue-500/10 text-blue-600 animate-pulse">NEW</span>
+                          )}
+                        </div>
+                        <span className="text-xs text-muted-foreground">{ms.milestoneDate ? ms.milestoneDate.substring(0, 10) : ""}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* 其他任务（daily_recurring 不展示，只保留在编辑模式下可见） */}
+              {editMode && stage.tasks.length > 0 && (
+                <div className="mb-2">
+                  <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">每日任务（编辑）</h3>
+                  <div className="space-y-1.5">
+                    {stage.tasks.map((task, taskIndex) => (
+                      <div key={taskIndex} className="flex items-center gap-2 p-2 rounded-md border border-border hover:bg-muted/50 transition-colors">
+                        <input type="text" value={task.title}
+                          onChange={(e) => {
+                            const ns = [...stages]; const nt = [...ns[stageIndex].tasks]
+                            nt[taskIndex] = { ...nt[taskIndex], title: e.target.value }
+                            ns[stageIndex] = { ...ns[stageIndex], tasks: nt }; setStages(ns)
+                            try { planningApi.updateTask({ taskId: task.taskId, title: e.target.value }) } catch { /* ignore */ }
+                          }}
+                          className="flex-1 text-sm px-2 py-1 rounded border border-primary/30 bg-background focus:outline-none focus:ring-1 focus:ring-primary" />
+                        <input type="number" min={0} step={5} value={task.estimatedMinutes || ""}
+                          onChange={(e) => {
+                            const ns = [...stages]; const nt = [...ns[stageIndex].tasks]
+                            nt[taskIndex] = { ...nt[taskIndex], estimatedMinutes: parseInt(e.target.value) || 0 }
+                            ns[stageIndex] = { ...ns[stageIndex], tasks: nt }; setStages(ns)
+                          }}
+                          onBlur={(e) => planningApi.updateTask({ taskId: task.taskId, estimatedMinutes: parseInt(e.target.value) || 0 }).catch(() => {})}
+                          placeholder="分钟" className="w-16 text-xs px-1.5 py-1 rounded border border-border bg-background text-center" />
+                        <button onClick={() => handleDeleteTask(task.taskId)}
+                          className="p-1 rounded text-muted-foreground hover:text-red-500 hover:bg-red-500/10 transition-colors" title="删除任务">
                           <X className="h-3.5 w-3.5" />
                         </button>
                       </div>
-                    ) : (
-                      <button onClick={() => { setShowNewTaskFor(stageIndex); setShowNewStage(false) }}
-                        className="flex items-center gap-1 px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground hover:bg-muted rounded-md transition-colors w-full border border-dashed border-border">
-                        <Plus className="h-3 w-3" />新增任务
-                      </button>
-                    )}
+                    ))}
                   </div>
-                )}
-              </div>
+                </div>
+              )}
+              {editMode && (
+                <div className="flex gap-2 mt-2">
+                  {showNewTaskFor === stageIndex ? (
+                    <div className="flex items-center gap-2 p-2 rounded-md border border-dashed border-border bg-muted/30 w-full">
+                      <input type="text" value={newTaskTitle} onChange={(e) => setNewTaskTitle(e.target.value)}
+                        placeholder="输入新每日任务名称" autoFocus
+                        className="flex-1 px-2 py-1 text-sm rounded border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary" />
+                      <button onClick={() => handleAddTask(stageIndex)} disabled={!newTaskTitle.trim()}
+                        className="px-2.5 py-1 rounded bg-primary text-primary-foreground text-xs hover:bg-primary/90 disabled:opacity-50 transition-colors">添加</button>
+                      <button onClick={() => { setShowNewTaskFor(null); setNewTaskTitle("") }}
+                        className="p-1 rounded text-muted-foreground hover:text-foreground transition-colors">
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ) : (
+                    <button onClick={() => { setShowNewTaskFor(stageIndex); setShowNewStage(false) }}
+                      className="flex items-center gap-1 px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground hover:bg-muted rounded-md transition-colors w-full border border-dashed border-border">
+                      <Plus className="h-3 w-3" />新增每日任务（将同步到日历和Todo）
+                    </button>
+                  )}
+                </div>
+              )}
             </div>
           ))}
         </div>
