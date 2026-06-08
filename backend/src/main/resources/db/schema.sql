@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS user_profiles (
     daily_capacity  DECIMAL(4,1),                  -- 每日可持续学习时长
     strategy_notes  TEXT,                          -- 各科核心策略
     risk_factors    TEXT,                          -- 当前风险点（JSON 数组）
+    summary         TEXT,                          -- 信息包摘要（AI 叙事文本，v2.1）
     change_log      TEXT,                          -- 最近 N 次变更记录（JSON）
 
     -- 元信息
@@ -79,6 +80,7 @@ CREATE TABLE IF NOT EXISTS plan_phases (
     start_date DATE,                         -- 实际开始日期
     end_date DATE,                           -- 实际结束日期
     progress NUMERIC(4,3) DEFAULT 0,         -- 进度（0-1.000）
+    status VARCHAR(20) DEFAULT NULL,         -- 手动状态覆盖(completed/active/pending)
     FOREIGN KEY (plan_id) REFERENCES plans(plan_id) ON DELETE CASCADE
 );
 
