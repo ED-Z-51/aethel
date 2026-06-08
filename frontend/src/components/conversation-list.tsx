@@ -32,11 +32,17 @@ export function ConversationList({ loading, onSelect, onNew }: ConversationListP
     <div className="relative h-full flex flex-col items-end justify-start pt-[10vh]">
       {/* 收起状态：右侧小标签 */}
       {!panelOpen && (
-        <button onClick={togglePanel}
-          className="flex items-center gap-1 px-2 py-2 rounded-l-lg border border-border bg-card shadow-sm text-muted-foreground hover:text-foreground transition-colors">
-          <MessageSquare className="h-4 w-4" />
-          <span className="text-xs whitespace-nowrap">对话</span>
-        </button>
+        <div className="flex items-center gap-0.5 px-2 py-1.5 rounded-full border border-border bg-card shadow-sm">
+          <button className="p-1.5 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors" title="搜索对话">
+            <Search className="h-4 w-4" />
+          </button>
+          <button onClick={togglePanel} className="p-1.5 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors" title="展开对话列表">
+            <MessageSquare className="h-4 w-4" />
+          </button>
+          <button onClick={onNew} className="p-1.5 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors" title="新建对话">
+            <Plus className="h-4 w-4" />
+          </button>
+        </div>
       )}
 
       {/* 展开状态：浮动面板 */}
