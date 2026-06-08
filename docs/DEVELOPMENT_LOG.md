@@ -214,3 +214,61 @@ be12cb4 feat(reports): 实现报告模块 Service + Controller
 - ✅ 后端全部 API 就绪（16+ 端点）
 - ✅ 前端全部页面就绪（12 页面）
 - ✅ 认证/仪表盘/报告/规划/番茄钟/Todo 均已对接真实 API
+
+---
+
+## 2026-06-08 Session 5 — 产品形态对齐 Phase 1 推进
+
+### 做了什么
+- **UI/UX 优化**
+  - 对话列表改为 absolute 浮动，不再挤占聊天区域（conversation-list.tsx + chat/page.tsx）
+  - 胶囊图标重排：Plus(左)→Search(中)→PanelRightOpen(右)，上移40px
+  - 顶栏副标题 9px→11px
+  - 左侧导航栏顺序：定制Agent移到private agent下，我的规划/个人中心置底
+
+- **我的规划页面重构**
+  - **去除 AI 建议功能**：删除 checkbox + adjust 对话框 + 建议卡片，“调整规划”按钮直接进入编辑模式
+  - **任务完成勾选始终可用**：移除 editMode 限制，任何模式点击即可切换完成状态
+  - **阶段状态下拉选择**：编辑模式可选择 进行中/待开始/已完成，持久化到后端（新增 plan_phases.status 字段）
+  - **任务时间自定义**：编辑模式输入分钟数，onBlur 自动保存
+  - **NEW 标记自动检测**：对比前后加载的 ID 集合，任何新增项自动显示蓝色 NEW 标签
+
+- **后端增强**
+  - PlanPhase 实体新增 status 字段（手动状态覆盖）
+  - UpdatePhaseRequest/updatePhase() 支持 status 写入
+  - getCurrentPlan() 优先使用手动状态，无则自动判定
+
+- **API 层修复**
+  - CRUD 请求体字段改为 snake_case 以匹配后端 Jackson SNAKE_CASE 配置
+  - updateTask 支持 estimatedMinutes 字段
+
+- **数据库同步**
+  - schema.sql 补充 user_profiles.summary、plan_phases.status 列
+  - 重建 user_api_keys 表（清库时丢失）
+
+### 决策记录
+- **AI 建议功能移除**：用户明确不需要规划页的 AI 调整建议流程，改为纯手动编辑模式
+- **改动同步机制**：利用已有的 recordManualChange() 机制，每次 CRUD 自动写入 adjustments 表（status=manual），日报/周报时 AI 读取感知变更，无需额外实现
+- **NEW 标记方案**：采用前后加载 ID 集合对比，而非时间戳方案，避免跨页面状态同步问题
+- **阶段状态存储**：新增 status 字段到 plan_phases 表，允许用户手动覆盖自动判定的阶段状态
+
+### 当前进度
+- Phase1 核心后端：5/8 ✅
+- Phase1 前端改造：6/6 ✅（全部完成）
+- Phase2+ 置信度/校正/Agent同步：待开始 ⏳
+
+### 已知问题 / TODO
+- [ ] Phase 2：置信度前端展示 + 用户校正
+- [ ] Phase 3：定制 Agent 简报同步管道
+- [ ] Phase 4：Agent 交接机制（信息包导出/导入）
+- [ ] 零封监测 + 跨周期对比
+
+### 本次 git log
+```
+201e051 fix: 左侧导航栏顺序调整
+0eed65d docs: schema同步user_profiles.summary和plan_phases.status字段
+fba0b99 feat: 阶段增加status字段支持手动设置状态
+6a07f79 feat: 去除AI建议功能, 任务勾选始终可用, 增加阶段状态选择和任务时间编辑
+fcc5698 fix: CRUD API请求体字段改为snake_case以匹配后端Jackson配置
+8a688cf fix: 对话列表absolute浮动+图标重排+上移40px, 顶栏副标题11px
+```

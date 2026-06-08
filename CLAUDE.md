@@ -106,16 +106,20 @@
 
 ```
 核心（后端）:
-  ├─ user_profiles 表 + 自动加载到 System Prompt
-  ├─ 阶段进度实时计算（从 Todo 完成率）
-  └─ CalendarService 返回每日 TODO 列表
+  ├─ user_profiles 表 + 自动加载到 System Prompt ✅
+  ├─ 阶段进度实时计算（从 Todo 完成率）✅
+  ├─ CalendarService 返回每日 TODO 列表
+  └─ 阶段增加status字段，支持手动设置状态 ✅
 
 前端:
-  ├─ Private Agent 冷启动气泡卡片 + 摘要卡片
-  ├─ 我的规划（阶段卡片+进度条+状态）
-  ├─ 个人中心合并（Agent认知 + 数据报告）
-  ├─ 日历增加 TODO 列表展示
-  └─ 设置降级为侧边栏齿轮面板
+  ├─ Private Agent 对话列表 absolute浮动 ✅
+  ├─ 我的规划（阶段卡片+进度条+状态+手动编辑CRUD）✅
+  ├─ 去除AI建议功能，直接编辑模式 ✅
+  ├─ 任务完成勾选始终可用 ✅
+  ├─ 阶段状态下拉选择 + 任务时间自定义 ✅
+  ├─ NEW标记自动检测新增项 ✅
+  ├─ 导航栏顺序调整 ✅
+  └─ 改动自动记录到adjustments表同步AI ✅
 ```
 
 ## Architecture
