@@ -83,9 +83,9 @@ public class CalendarService {
             }
         }
 
-        // v2.0 P2: 系统内置关键节点（根据用户目标自动检测）
-        List<Map<String, Object>> keyDates = generatePresetKeyDates(userId, activePlan);
-        milestones.addAll(keyDates);
+        // v2.0 P2: 系统内置关键节点 — 用户不需要自动预置，改为仅从规划任务获取
+        // List<Map<String, Object>> keyDates = generatePresetKeyDates(userId, activePlan);
+        // milestones.addAll(keyDates);
 
         LocalDate startDate = phases.stream()
                 .map(PlanPhase::getStartDate)
@@ -111,8 +111,16 @@ public class CalendarService {
         for (PlanPhase phase : phases) {
             if (phase.getStartDate() != null && phase.getEndDate() != null
                     && !todayCal.isAfter(phase.getEndDate())) { // 阶段已开始或即将开始
-                dailyRecurringTasks.addAll(
-                        planTaskMapper.findByPhaseIdAndCategory(phase.getPhaseId(), "daily_recurring"));
+                List<PlanTask> drTasks = planTaskMapper.findByPhaseIdAndCategory(
+                        phase.getPhaseId(), "daily_recurring");
+                // v2.2 降级: 如果无分类数据，fallback 到所有 type='daily' 的任务（旧数据兼容）
+                if (drTasks.isEmpty()) {
+                    List<PlanTask> all = planTaskMapper.findByPhaseId(phase.getPhaseId());
+                    drTasks = all.stream()
+                            .filter(t -> "daily".equals(t.getType()) || t.getTaskCategory() == null)
+                            .toList();
+                }
+                dailyRecurringTasks.addAll(drTasks);
             }
         }
         // 按阶段名分组，方便后续获取阶段名

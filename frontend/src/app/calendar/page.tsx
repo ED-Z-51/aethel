@@ -10,71 +10,72 @@ export default function CalendarPage() {
   const [viewMode, setViewMode] = useState<"default" | "phases">("default")
   const [data, setData] = useState<ApiCalendarData | null>(null)
   const [loading, setLoading] = useState(true)
-  const today = new Date().getDate()
+  const [currentMonth, setCurrentMonth] = useState(() => new Date())
+  const todayStr = new Date().toISOString().substring(0, 10)
 
-  useEffect(() => {
-    loadData()
-  }, [])
+  useEffect(() => { loadData() }, [])
 
   const loadData = async () => {
     setLoading(true)
     try {
       const res = await calendarApi.getPhases()
       if (res.data) setData(res.data)
-    } catch {
-      // keep null
-    } finally {
-      setLoading(false)
-    }
+    } catch { /* keep null */
+    } finally { setLoading(false) }
   }
 
   const phases = data?.phases ?? []
   const allMilestones = data?.milestones ?? []
   const dailyTasks = data?.daily_tasks ?? []
 
-  // v2.2: 里程碑高亮标记（使用 highlighted 字段）
+  // 高亮里程碑（按完整日期索引）
   const highlightedMilestones = allMilestones.filter(m => m.highlighted)
-  const highlightedDates = new Set(highlightedMilestones.map(m => new Date(m.date).getDate()))
-  // 保留旧分组（非高亮里程碑仍按 type 标记）
-  const examDates = new Set(allMilestones.filter(m => m.type === "exam").map(m => new Date(m.date).getDate()))
-  const transitionDates = new Set(allMilestones.filter(m => m.type === "transition").map(m => new Date(m.date).getDate()))
+  const highlightedDateSet = new Set(highlightedMilestones.map(m => m.date))
+  const examDateSet = new Set(allMilestones.filter(m => m.type === "exam").map(m => m.date))
+  const transitionDateSet = new Set(allMilestones.filter(m => m.type === "transition").map(m => m.date))
 
-  const getDayData = (day: number) => {
-    const todayStr = `2026-06-${String(day).padStart(2, "0")}`
-    return dailyTasks.find(t => t.date === todayStr)
-  }
+  const getDayData = (dateStr: string) => dailyTasks.find(t => t.date === dateStr)
 
-  const getTaskStatus = (day: number) => {
-    const found = getDayData(day)
+  const getTaskStatus = (dateStr: string) => {
+    const found = getDayData(dateStr)
     if (!found || found.total === 0) return "none"
     if (found.completed >= found.total) return "done"
     return "partial"
   }
 
-  const [selectedDay, setSelectedDay] = useState<number | null>(null)
+  const [selectedDay, setSelectedDay] = useState<string | null>(null)
   const [dayTodos, setDayTodos] = useState<ApiDailyTaskItem[]>([])
 
-  const handleDayClick = (day: number) => {
-    const found = getDayData(day)
+  const handleDayClick = (dateStr: string) => {
+    const found = getDayData(dateStr)
     if (found && found.items && found.items.length > 0) {
-      setSelectedDay(day === selectedDay ? null : day)
+      setSelectedDay(dateStr === selectedDay ? null : dateStr)
       setDayTodos(found.items)
     }
   }
 
+  // 当前活跃阶段（完整日期比较）
   const currentPhase = phases.find((p) => {
     if (!p.start_date || !p.end_date) return false
-    const start = new Date(p.start_date).getDate()
-    const end = new Date(p.end_date).getDate()
-    return today >= start && today <= end
+    return todayStr >= p.start_date && todayStr <= p.end_date
   })
 
-  const getPhaseForDay = (day: number) => phases.find((p) => {
-    if (!p.start_date || !p.end_date) return false
-    const start = new Date(p.start_date).getDate()
-    const end = new Date(p.end_date).getDate()
-    return day >= start && day <= end
-  })
+  // 月份导航
+  const year = currentMonth.getFullYear()
+  const month = currentMonth.getMonth() // 0-indexed
+  const monthLabel = `${year}年${month + 1}月`
+  const daysInMonth = new Date(year, month + 1, 0).getDate()
+  const firstDayOfWeek = new Date(year, month, 1).getDay()
+  const todayDate = new Date()
+
+  const prevMonth = () => setCurrentMonth(new Date(year, month - 1, 1))
+  const nextMonth = () => setCurrentMonth(new Date(year, month + 1, 1))
+
+  // 格式化日期为 YYYY-MM-DD
+  const fmtDate = (d: number) =>
+    `${year}-${String(month + 1).padStart(2, "0")}-${String(d).padStart(2, "0")}`
+
+  // isCurrentMonth 当前未使用，留作后续"回到今天"按钮
 
   return (
     <AppLayout>
@@ -101,13 +102,13 @@ export default function CalendarPage() {
           </div>
         </div>
 
-        {/* Month Header */}
+        {/* Month Header — 动态月份 */}
         <div className="flex items-center justify-between mb-4">
-          <button className="p-1.5 rounded-md hover:bg-muted transition-colors">
+          <button onClick={prevMonth} className="p-1.5 rounded-md hover:bg-muted transition-colors">
             <ChevronLeft className="h-4 w-4" />
           </button>
-          <h2 className="font-semibold">2026年6月</h2>
-          <button className="p-1.5 rounded-md hover:bg-muted transition-colors">
+          <h2 className="font-semibold">{monthLabel}</h2>
+          <button onClick={nextMonth} className="p-1.5 rounded-md hover:bg-muted transition-colors">
             <ChevronRight className="h-4 w-4" />
           </button>
         </div>
@@ -146,21 +147,21 @@ export default function CalendarPage() {
               ))}
             </div>
             <div className="grid grid-cols-7 gap-1">
-              {[...Array(3)].map((_, i) => (
+              {Array.from({ length: firstDayOfWeek }).map((_, i) => (
                 <div key={"empty-" + i} className="aspect-square" />
               ))}
-              {Array.from({ length: 30 }, (_, i) => i + 1).map((day) => {
-                const isToday = day === today
-                const phase = getPhaseForDay(day)
-                const taskStatus = getTaskStatus(day)
-                const isExamDay = examDates.has(day)
-                const isTransitionDay = transitionDates.has(day)
-                const isHighlighted = highlightedDates.has(day)
-                const dayMilestone = highlightedMilestones.find(m => new Date(m.date).getDate() === day)
+              {Array.from({ length: daysInMonth }, (_, i) => i + 1).map((day) => {
+                const dateStr = fmtDate(day)
+                const isToday = dateStr === todayStr
+                const taskStatus = getTaskStatus(dateStr)
+                const isHighlighted = highlightedDateSet.has(dateStr)
+                const isExamDay = examDateSet.has(dateStr)
+                const isTransitionDay = transitionDateSet.has(dateStr)
+                const dayMilestone = highlightedMilestones.find(m => m.date === dateStr)
 
-                const isSelected = selectedDay === day
+                const isSelected = selectedDay === dateStr
 
-                // v2.2: 颜色优先级 — 高亮里程碑(红) > 考试日(橙) > 阶段过渡(蓝) > 默认
+                // 颜色优先级 — 高亮里程碑(红) > 考试日(橙) > 阶段过渡(蓝) > 默认
                 const dayStyle = isToday ? "bg-primary text-primary-foreground font-semibold" :
                   isHighlighted ? "bg-red-50 dark:bg-red-950/20 text-red-700 dark:text-red-300 ring-1 ring-red-300 dark:ring-red-700" :
                   isExamDay ? "bg-orange-500/10 text-orange-600 border border-orange-500/20" :
@@ -170,18 +171,16 @@ export default function CalendarPage() {
 
                 return (
                   <div
-                    key={day}
-                    onClick={() => handleDayClick(day)}
+                    key={dateStr}
+                    onClick={() => handleDayClick(dateStr)}
                     className={"aspect-square rounded-lg flex flex-col items-center justify-start pt-1 text-sm transition-colors relative cursor-pointer overflow-hidden " + dayStyle}
                   >
                     <span>{day}</span>
-                    {/* v2.2: 高亮里程碑显示标题 */}
                     {isHighlighted && dayMilestone && (
                       <span className="text-[9px] leading-tight text-red-600 dark:text-red-300 font-medium truncate max-w-full px-0.5 mt-0.5">
                         📌{dayMilestone.title.substring(0, 6)}
                       </span>
                     )}
-                    {/* 完成状态标记 */}
                     {taskStatus === "done" && !isHighlighted && <span className="absolute top-0.5 right-0.5"><CheckCircle className="h-2.5 w-2.5 text-green-500" /></span>}
                     {taskStatus === "partial" && <span className="absolute top-0.5 right-0.5"><Circle className="h-2.5 w-2.5 text-muted-foreground" /></span>}
                     {isExamDay && !isHighlighted && <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-orange-500" />}
@@ -198,7 +197,7 @@ export default function CalendarPage() {
           <div className="mt-4 p-4 rounded-lg border border-border bg-card">
             <div className="flex items-center gap-2 mb-3">
               <CheckCircle className="h-4 w-4 text-primary" />
-              <h3 className="font-medium text-sm">6月{selectedDay}日 待办</h3>
+              <h3 className="font-medium text-sm">{selectedDay} 待办</h3>
               <span className="text-xs text-muted-foreground ml-auto">
                 {dayTodos.filter(t => t.completed).length}/{dayTodos.length} 完成
               </span>
