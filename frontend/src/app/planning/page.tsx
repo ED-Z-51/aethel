@@ -1,13 +1,12 @@
 "use client"
 
-import { useState, useEffect, useCallback } from "react"
+import { useState, useEffect, useCallback, useRef } from "react"
 import { AppLayout } from "@/components/app-layout"
-import { Kanban, Plus, Check, Clock, History, RotateCcw, AlertCircle } from "lucide-react"
-import { AdjustConfirmCard } from "@/components/planning/adjust-confirm-card"
-import { agentApi, planningApi } from "@/lib/api"
-import type { ColdStartInput, PlanAdjustment, IntentionSuggestion } from "@/lib/types"
+import { Kanban, Plus, Check, Clock, History, RotateCcw, Trash2, X } from "lucide-react"
+import { planningApi } from "@/lib/api"
 
 interface StageDisplay {
+  phaseId: string
   name: string
   startDate: string
   endDate: string
@@ -22,20 +21,18 @@ export default function PlanningPage() {
   const [planVersion, setPlanVersion] = useState("v1.0")
   const [planUpdatedAt, setPlanUpdatedAt] = useState("")
   const [stages, setStages] = useState<StageDisplay[]>([])
-  const [pendingAdjustments, setPendingAdjustments] = useState<PlanAdjustment[]>([])
-  const [acceptedAdjustments, setAcceptedAdjustments] = useState<PlanAdjustment[]>([])
   const [showHistory, setShowHistory] = useState(false)
   const [versionHistory, setVersionHistory] = useState<{ version: string; updated_at: string; description: string }[]>([])
   const [loading, setLoading] = useState(true)
-  const [showAdjustInput, setShowAdjustInput] = useState(false)
-  const [needAiAdvice, setNeedAiAdvice] = useState(false)
-  const [adjustReason, setAdjustReason] = useState("")
-  const [adjusting, setAdjusting] = useState(false)
   const [editMode, setEditMode] = useState(false)
-  const [editingPhaseIndex, setEditingPhaseIndex] = useState<number | null>(null)
-  const [editPhaseName, setEditPhaseName] = useState("")
-  const [editPhaseStart, setEditPhaseStart] = useState("")
-  const [editPhaseEnd, setEditPhaseEnd] = useState("")
+  const [showNewStage, setShowNewStage] = useState(false)
+  const [newStageName, setNewStageName] = useState("")
+  const [newStageStart, setNewStageStart] = useState("")
+  const [newStageEnd, setNewStageEnd] = useState("")
+  const [showNewTaskFor, setShowNewTaskFor] = useState<number | null>(null)
+  const [newTaskTitle, setNewTaskTitle] = useState("")
+  const [newItemIds, setNewItemIds] = useState<Set<string>>(new Set())
+  const prevLoadedIdsRef = useRef<Set<string>>(new Set())
 
   // 加载当前规划
   const loadPlan = useCallback(async () => {
@@ -48,10 +45,11 @@ export default function PlanningPage() {
         setPlanVersion(data.version || "v1.0")
         setPlanUpdatedAt(data.updatedAt || "")
 
-        // 转换 phases → stages，包含状态和实时进度
+        // 转换 phases → stages
         const loadedStages: StageDisplay[] = (data.phases || []).map((phase: any) => ({
+          phaseId: phase.phaseId || phase.phase_id || "",
           name: phase.name || "",
-          startDate: phase.startDate || "",
+          startDate: phase.startDate || phase.start_date || "",
           endDate: phase.endDate || "",
           progress: phase.progress || 0,
           status: phase.status || "pending",
@@ -62,44 +60,20 @@ export default function PlanningPage() {
             estimatedMinutes: task.estimatedMinutes,
           })),
         }))
+        // 检测新增项
+        const currentIds = new Set<string>()
+        loadedStages.forEach(s => { currentIds.add(s.phaseId); s.tasks.forEach(t => currentIds.add(t.taskId)) })
+        const newFound: string[] = []
+        currentIds.forEach(id => { if (!prevLoadedIdsRef.current.has(id) && id) newFound.push(id) })
+        if (newFound.length > 0) setNewItemIds(prev => new Set([...prev, ...newFound]))
+        prevLoadedIdsRef.current = currentIds
+
         setStages(loadedStages)
 
         if (data.versionHistory) {
           setVersionHistory(data.versionHistory)
         } else {
           setVersionHistory([{ version: data.version || "v1.0", updated_at: data.updatedAt || "", description: "当前版本" }])
-        }
-
-        if (data.recentAdjustments) {
-          const pending: PlanAdjustment[] = data.recentAdjustments
-            .filter((a: any) => a.status === "pending")
-            .map((a: any) => ({
-              id: a.adjustmentId || a.id,
-              planId: a.planId || data.planId,
-              reason: a.reason || "",
-              suggestedChanges: a.suggestedChanges || [],
-              aiReasoning: a.aiReasoning || "",
-              intentionTag: a.intentionTag,
-              intentionConfirmed: a.intentionConfirmed,
-              status: a.status || "pending",
-              createdAt: a.createdAt || "",
-            }))
-          setPendingAdjustments(pending)
-
-          const accepted: PlanAdjustment[] = data.recentAdjustments
-            .filter((a: any) => a.status === "accepted")
-            .map((a: any) => ({
-              id: a.adjustmentId || a.id,
-              planId: a.planId || data.planId,
-              reason: a.reason || "",
-              suggestedChanges: a.suggestedChanges || [],
-              aiReasoning: a.aiReasoning || "",
-              intentionTag: a.intentionTag,
-              intentionConfirmed: a.intentionConfirmed,
-              status: a.status || "accepted",
-              createdAt: a.createdAt || "",
-            }))
-          setAcceptedAdjustments(accepted)
         }
       } else {
         setHasPlan(false)
@@ -111,118 +85,66 @@ export default function PlanningPage() {
     }
   }, [])
 
-  useEffect(() => {
-    loadPlan()
-  }, [loadPlan])
+  useEffect(() => { loadPlan() }, [loadPlan])
 
-  // 冷启动 → 生成规划（从私人助理页面跳转过来时）
-  const handleGeneratePlan = async (input: ColdStartInput) => {
-    // 这个场景较少，保留但简化（用户通常在 chat 完成冷启动）
-    try {
-      await agentApi.generatePlan({
-        goal: input.goal,
-        duration_weeks: input.durationWeeks,
-        daily_hours: input.dailyHours,
-        current_level: input.currentLevel || undefined,
-      })
-      await loadPlan()
-    } catch {
-      alert("生成规划失败")
-    }
-  }
+  // ===== 手动编辑 CRUD =====
 
-  // 请求调整规划
-  const handleAdjustRequest = async () => {
-    if (!adjustReason.trim() && needAiAdvice) return
-    setAdjusting(true)
-    try {
-      const res = await loadCurrentPlanId()
-      if (!res) return
-
-      if (needAiAdvice) {
-        // 流程一：需要 AI 建议
-        const adjRes = await planningApi.adjust(res.planId, adjustReason)
-        if (adjRes.code === 200 && adjRes.data) {
-          const data = adjRes.data as any
-          const newAdjustment: PlanAdjustment = {
-            id: data.adjustmentId || data.id,
-            planId: data.planId || "",
-            reason: adjustReason,
-            suggestedChanges: data.suggestedChanges || [],
-            aiReasoning: data.reasoning || "",
-            intentionTag: data.intention?.tag,
-            intentionConfirmed: undefined,
-            status: "pending",
-            createdAt: data.createdAt || new Date().toISOString(),
-          }
-          setPendingAdjustments((prev) => [...prev, newAdjustment])
-        } else {
-          alert(adjRes.message || "生成调整建议失败")
-        }
-      }
-      // 流程二：不需要 AI 建议 → 直接进入编辑模式（v2.0 后续迭代实现手动编辑）
-
-      setAdjustReason("")
-      setShowAdjustInput(false)
-      setNeedAiAdvice(false)
-    } catch {
-      alert("网络错误")
-    } finally {
-      setAdjusting(false)
-    }
-  }
-
-  const loadCurrentPlanId = async (): Promise<{ planId: string } | null> => {
+  const getPlanId = async (): Promise<string | null> => {
     const res = await planningApi.getCurrent()
-    if (res.code === 200 && res.data) {
-      return { planId: (res.data as any).planId || (res.data as any).id }
-    }
+    if (res.code === 200 && res.data) return (res.data as any).planId || (res.data as any).id || null
     return null
   }
 
-  const handleAcceptAdjustment = async (id: string) => {
+  const handleAddStage = async () => {
+    if (!newStageName.trim()) return
+    const planId = await getPlanId()
+    if (!planId) { alert("无法获取规划ID"); return }
     try {
-      const res = await planningApi.acceptAdjustment(id)
-      if (res.code === 200) {
-        const adj = pendingAdjustments.find((a) => a.id === id)
-        if (adj) {
-          setPendingAdjustments((prev) => prev.filter((a) => a.id !== id))
-          setAcceptedAdjustments((prev) => [...prev, { ...adj, status: "accepted" }])
-        }
-        await loadPlan()
-      } else {
-        alert(res.message || "采纳失败")
-      }
-    } catch {
-      alert("网络错误")
-    }
-  }
-
-  const handleRejectAdjustment = async (id: string) => {
-    try {
-      await planningApi.rejectAdjustment(id)
-      setPendingAdjustments((prev) => prev.filter((a) => a.id !== id))
-    } catch {
-      // 静默失败
-    }
-  }
-
-  const handleIntentionConfirm = async (id: string, correct: boolean) => {
-    const adj = pendingAdjustments.find((a) => a.id === id)
-    if (!adj) return
-    try {
-      await planningApi.feedbackIntention({
-        adjustment_id: id,
-        intention_tag: adj.intentionTag || "其他",
-        confirmed: correct,
+      const res = await planningApi.createPhase({
+        planId, name: newStageName.trim(), weekStart: 1, weekEnd: 1,
+        startDate: newStageStart || undefined, endDate: newStageEnd || undefined,
       })
-    } catch {
-      // 静默失败
-    }
+      if (res.code !== 200) { alert(res.message || "新增阶段失败"); return }
+      if (res.data) { const pid = (res.data as any).phase_id; if (pid) setNewItemIds(prev => new Set([...prev, pid])) }
+      setShowNewStage(false); setNewStageName(""); setNewStageStart(""); setNewStageEnd("")
+      await loadPlan()
+    } catch { alert("新增阶段失败") }
   }
 
-  const handleModifyAdjustment = () => {
-    alert("修改功能将在下次迭代中完善，目前你可以先忽略后重新提交调整请求")
+  const handleDeleteStage = async (phaseId: string) => {
+    if (!confirm("确定删除此阶段？所有关联任务将被删除。")) return
+    try {
+      const res = await planningApi.deletePhase(phaseId)
+      if (res.code !== 200) { alert(res.message || "删除阶段失败"); return }
+      await loadPlan()
+    } catch { alert("删除阶段失败") }
+  }
+
+  const handleAddTask = async (stageIndex: number) => {
+    if (!newTaskTitle.trim()) return
+    const stage = stages[stageIndex]
+    if (!stage?.phaseId) { alert("无法获取阶段ID，请刷新后重试"); return }
+    const planId = await getPlanId()
+    if (!planId) { alert("无法获取规划ID"); return }
+    try {
+      const res = await planningApi.createTask({ phaseId: stage.phaseId, planId, title: newTaskTitle.trim() })
+      if (res.code !== 200) { alert(res.message || "新增任务失败"); return }
+      if (res.data) { const tid = (res.data as any).task_id; if (tid) setNewItemIds(prev => new Set([...prev, tid])) }
+      setShowNewTaskFor(null); setNewTaskTitle("")
+      await loadPlan()
+    } catch { alert("新增任务失败") }
+  }
+
+  const handleDeleteTask = async (taskId: string) => {
+    if (!confirm("确定删除此任务？")) return
+    try { const res = await planningApi.deleteTask(taskId); if (res.code !== 200) { alert(res.message || "删除任务失败"); return }; await loadPlan() } catch { alert("删除任务失败") }
+  }
+
+  const handleSavePhaseEdit = async (phaseId: string, name: string, startDate: string, endDate: string, status?: string) => {
+    try {
+      const res = await planningApi.updatePhase({ phaseId, name: name || undefined, startDate: startDate || undefined, endDate: endDate || undefined, status })
+      if (res.code !== 200) throw new Error(res.message)
+    } catch { /* 静默 */ }
   }
 
   const formatDate = (dateStr: string) => {
@@ -296,73 +218,13 @@ export default function PlanningPage() {
                 <History className="h-4 w-4" />
                 <span>历史版本</span>
               </button>
-              <button onClick={() => setShowAdjustInput(!showAdjustInput)} className="flex items-center gap-2 px-4 py-2 rounded-md border border-border hover:bg-muted transition-colors">
-                <Plus className="h-4 w-4" />
-                <span>调整规划</span>
+              <button onClick={() => setEditMode(!editMode)} className="flex items-center gap-2 px-4 py-2 rounded-md border border-border hover:bg-muted transition-colors">
+                {editMode ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+                <span>{editMode ? "退出编辑" : "编辑规划"}</span>
               </button>
             </div>
           </div>
         </div>
-
-        {/* 调整规划对话框（v2.0: checkbox + 原因） */}
-        {showAdjustInput && (
-          <div className="mb-6 p-4 rounded-lg border border-border bg-card">
-            <h3 className="text-sm font-medium mb-3">调整规划</h3>
-
-            {/* Checkbox：是否勾选 */}
-            <label className="flex items-center gap-2 mb-3 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={needAiAdvice}
-                onChange={(e) => setNeedAiAdvice(e.target.checked)}
-                className="rounded border-border"
-              />
-              <span className="text-sm">需要 AI 调整建议</span>
-            </label>
-
-            {/* 勾选后显示原因输入框 */}
-            {needAiAdvice && (
-              <>
-                <textarea
-                  value={adjustReason}
-                  onChange={(e) => setAdjustReason(e.target.value)}
-                  placeholder="描述调整原因，例如：最近学校有考试，每天只能投入2小时..."
-                  className="w-full p-3 rounded-md border border-border bg-background text-sm resize-none h-20 focus:outline-none focus:ring-2 focus:ring-primary mb-3"
-                />
-                <div className="flex justify-end gap-2">
-                  <button onClick={() => { setShowAdjustInput(false); setNeedAiAdvice(false); setAdjustReason("") }} className="px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors">
-                    取消
-                  </button>
-                  <button
-                    onClick={handleAdjustRequest}
-                    disabled={!adjustReason.trim() || adjusting}
-                    className="flex items-center gap-2 px-4 py-1.5 rounded-md bg-primary text-primary-foreground text-sm hover:bg-primary/90 disabled:opacity-50 transition-colors"
-                  >
-                    {adjusting ? "生成中..." : "提交 AI 分析"}
-                  </button>
-                </div>
-              </>
-            )}
-
-            {/* 不勾选时显示编辑入口 */}
-            {!needAiAdvice && (
-              <div className="space-y-3">
-                <p className="text-sm text-muted-foreground">不勾选时可直接进入编辑模式，手动修改阶段和任务。</p>
-                <div className="flex justify-end gap-2">
-                  <button onClick={() => { setShowAdjustInput(false); setNeedAiAdvice(false) }} className="px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors">
-                    取消
-                  </button>
-                  <button
-                    onClick={() => { setShowAdjustInput(false); setEditMode(true) }}
-                    className="flex items-center gap-2 px-4 py-1.5 rounded-md bg-primary text-primary-foreground text-sm hover:bg-primary/90 transition-colors"
-                  >
-                    进入编辑模式
-                  </button>
-                </div>
-              </div>
-            )}
-          </div>
-        )}
 
         {/* 历史版本切换 */}
         {showHistory && versionHistory.length > 0 && (
@@ -390,50 +252,41 @@ export default function PlanningPage() {
           版本: {planVersion} {planUpdatedAt ? `· 最后更新 ${planUpdatedAt.substring(0, 10)}` : ""}
         </div>
 
-        {/* 待确认调整卡片 */}
-        {pendingAdjustments.map((adj) => {
-          const intention: IntentionSuggestion | undefined = adj.intentionTag
-            ? {
-                tag: adj.intentionTag,
-                question: `看起来你近期${adj.intentionTag === "时间压力" ? "时间压力增大" : adj.intentionTag === "进度超前" ? "进度超前" : "有所调整"}，对吗？`,
-                details: adj.aiReasoning || "",
-              }
-            : undefined
-
-          return (
-            <AdjustConfirmCard
-              key={adj.id}
-              adjustment={adj}
-              intention={intention}
-              onAccept={handleAcceptAdjustment}
-              onReject={handleRejectAdjustment}
-              onModify={() => handleModifyAdjustment()}
-              onIntentionConfirm={(correct) => handleIntentionConfirm(adj.id, correct)}
-            />
-          )
-        })}
-
-        {/* 已采纳提示 */}
-        {acceptedAdjustments.length > 0 && (
-          <div className="mb-6 p-4 rounded-lg border border-green-200 dark:border-green-900 bg-green-500/5">
-            <div className="flex items-center gap-2 mb-1">
-              <Check className="h-4 w-4 text-green-600" />
-              <p className="text-sm font-medium text-green-600">调整已生效</p>
-            </div>
-            <p className="text-xs text-muted-foreground">已采纳 {acceptedAdjustments.length} 条调整建议</p>
-          </div>
-        )}
-
         {/* 编辑模式工具栏 */}
         {editMode && (
-          <div className="mb-4 p-3 rounded-lg border border-primary/20 bg-primary/5 flex items-center justify-between">
-            <span className="text-sm font-medium text-primary">✏️ 编辑模式</span>
-            <div className="flex items-center gap-2">
-              <span className="text-xs text-muted-foreground">点击标题或任务直接修改</span>
-              <button onClick={() => setEditMode(false)} className="px-3 py-1 rounded-md bg-primary text-primary-foreground text-xs hover:bg-primary/90 transition-colors">
-                完成编辑
-              </button>
+          <div className="mb-4 p-3 rounded-lg border border-primary/20 bg-primary/5 space-y-3">
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-medium text-primary">✏️ 编辑模式</span>
+              <div className="flex items-center gap-2">
+                <button onClick={() => { setShowNewStage(true); setShowNewTaskFor(null) }} className="flex items-center gap-1 px-3 py-1 rounded-md bg-primary/10 text-primary text-xs hover:bg-primary/20 transition-colors">
+                  <Plus className="h-3 w-3" />新增阶段
+                </button>
+                <button onClick={() => { setEditMode(false); setShowNewStage(false); setShowNewTaskFor(null) }} className="px-3 py-1 rounded-md bg-primary text-primary-foreground text-xs hover:bg-primary/90 transition-colors">
+                  完成编辑
+                </button>
+              </div>
             </div>
+            {/* 新增阶段表单 */}
+            {showNewStage && (
+              <div className="p-3 rounded-md border border-border bg-background space-y-2">
+                <p className="text-xs font-medium">新增阶段</p>
+                <input type="text" value={newStageName} onChange={(e) => setNewStageName(e.target.value)}
+                  placeholder="阶段名称" className="w-full px-2 py-1.5 text-sm rounded border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary" />
+                <div className="flex gap-2">
+                  <input type="date" value={newStageStart} onChange={(e) => setNewStageStart(e.target.value)}
+                    className="flex-1 px-2 py-1.5 text-xs rounded border border-border bg-background focus:outline-none" />
+                  <span className="text-xs self-center">~</span>
+                  <input type="date" value={newStageEnd} onChange={(e) => setNewStageEnd(e.target.value)}
+                    className="flex-1 px-2 py-1.5 text-xs rounded border border-border bg-background focus:outline-none" />
+                </div>
+                <div className="flex justify-end gap-2">
+                  <button onClick={() => { setShowNewStage(false); setNewStageName(""); setNewStageStart(""); setNewStageEnd("") }}
+                    className="px-2 py-1 text-xs text-muted-foreground hover:text-foreground transition-colors">取消</button>
+                  <button onClick={handleAddStage} disabled={!newStageName.trim()}
+                    className="px-3 py-1 rounded bg-primary text-primary-foreground text-xs hover:bg-primary/90 disabled:opacity-50 transition-colors">添加</button>
+                </div>
+              </div>
+            )}
           </div>
         )}
 
@@ -441,60 +294,64 @@ export default function PlanningPage() {
         <div className="space-y-6">
           {stages.map((stage, stageIndex) => (
             <div key={stageIndex} className="p-5 rounded-lg border border-border bg-card">
-              <div className="flex items-center justify-between mb-4">
-                <div>
+              <div className="flex items-start justify-between mb-4">
+                <div className="flex-1 min-w-0">
                   {editMode ? (
                     <div className="space-y-1">
-                      <input
-                        type="text"
-                        value={stage.name}
-                        onChange={(e) => {
-                          const newStages = [...stages]
-                          newStages[stageIndex] = { ...newStages[stageIndex], name: e.target.value }
-                          setStages(newStages)
-                        }}
-                        className="font-semibold text-sm w-full px-2 py-1 rounded border border-primary/30 bg-background focus:outline-none focus:ring-1 focus:ring-primary"
-                      />
+                      <div className="flex items-center gap-2">
+                        <input type="text" value={stage.name}
+                          onChange={(e) => { const ns = [...stages]; ns[stageIndex] = { ...ns[stageIndex], name: e.target.value }; setStages(ns) }}
+                          onBlur={() => handleSavePhaseEdit(stage.phaseId, stage.name, stage.startDate, stage.endDate, stage.status)}
+                          className="font-semibold text-sm flex-1 px-2 py-1 rounded border border-primary/30 bg-background focus:outline-none focus:ring-1 focus:ring-primary" />
+                        {/* 状态下拉 */}
+                        <select value={stage.status}
+                          onChange={(e) => {
+                            const ns = [...stages]; ns[stageIndex] = { ...ns[stageIndex], status: e.target.value as any }; setStages(ns)
+                            handleSavePhaseEdit(stage.phaseId, stage.name, stage.startDate, stage.endDate, e.target.value)
+                          }}
+                          className="text-xs px-1.5 py-1 rounded border border-border bg-background focus:outline-none">
+                          <option value="active">进行中</option>
+                          <option value="pending">待开始</option>
+                          <option value="completed">已完成</option>
+                        </select>
+                      </div>
                       <div className="flex gap-2">
-                        <input
-                          type="date"
-                          value={stage.startDate || ""}
-                          onChange={(e) => {
-                            const newStages = [...stages]
-                            newStages[stageIndex] = { ...newStages[stageIndex], startDate: e.target.value }
-                            setStages(newStages)
-                          }}
-                          className="text-xs w-full px-1.5 py-0.5 rounded border border-border bg-background focus:outline-none"
-                        />
+                        <input type="date" value={stage.startDate || ""}
+                          onChange={(e) => { const ns = [...stages]; ns[stageIndex] = { ...ns[stageIndex], startDate: e.target.value }; setStages(ns) }}
+                          onBlur={() => handleSavePhaseEdit(stage.phaseId, stage.name, stage.startDate, stage.endDate, stage.status)}
+                          className="text-xs flex-1 px-1.5 py-0.5 rounded border border-border bg-background focus:outline-none" />
                         <span className="text-xs text-muted-foreground self-center">~</span>
-                        <input
-                          type="date"
-                          value={stage.endDate || ""}
-                          onChange={(e) => {
-                            const newStages = [...stages]
-                            newStages[stageIndex] = { ...newStages[stageIndex], endDate: e.target.value }
-                            setStages(newStages)
-                          }}
-                          className="text-xs w-full px-1.5 py-0.5 rounded border border-border bg-background focus:outline-none"
-                        />
+                        <input type="date" value={stage.endDate || ""}
+                          onChange={(e) => { const ns = [...stages]; ns[stageIndex] = { ...ns[stageIndex], endDate: e.target.value }; setStages(ns) }}
+                          onBlur={() => handleSavePhaseEdit(stage.phaseId, stage.name, stage.startDate, stage.endDate, stage.status)}
+                          className="text-xs flex-1 px-1.5 py-0.5 rounded border border-border bg-background focus:outline-none" />
                       </div>
                     </div>
                   ) : (
                     <>
-                      <h2 className="font-semibold mb-1">{stage.name}</h2>
+                      <h2 className="font-semibold mb-1">
+                        {stage.name}
+                        {newItemIds.has(stage.phaseId) && (
+                          <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-blue-500/10 text-blue-600 animate-pulse">NEW</span>
+                        )}
+                      </h2>
                       <p className="text-xs text-muted-foreground">
-                        {stage.startDate && stage.endDate
-                          ? `${formatDate(stage.startDate)} - ${formatDate(stage.endDate)}`
-                          : ""}
+                        {stage.startDate && stage.endDate ? `${formatDate(stage.startDate)} - ${formatDate(stage.endDate)}` : ""}
                       </p>
                     </>
                   )}
                 </div>
-                <div className="flex items-center gap-2">
-                  {getStatusBadge(stage.status)}
-                  <span className="text-sm text-muted-foreground">
-                    {stage.tasks.filter((t) => t.completed).length}/{stage.tasks.length} 完成
+                <div className="flex items-center gap-2 flex-shrink-0 ml-2">
+                  {!editMode && getStatusBadge(stage.status)}
+                  <span className="text-sm text-muted-foreground whitespace-nowrap">
+                    {stage.tasks.filter((t) => t.completed).length}/{stage.tasks.length}
                   </span>
+                  {editMode && (
+                    <button onClick={() => handleDeleteStage(stage.phaseId)}
+                      className="p-1 rounded text-muted-foreground hover:text-red-500 hover:bg-red-500/10 transition-colors" title="删除阶段">
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  )}
                 </div>
               </div>
 
@@ -515,53 +372,89 @@ export default function PlanningPage() {
               {/* 任务列表 */}
               <div className="space-y-2">
                 {stage.tasks.map((task, taskIndex) => (
-                  <div key={taskIndex} className="flex items-center gap-3 p-3 rounded-md border border-border hover:bg-muted/50 transition-colors">
-                    {/* 编辑模式下点击切换完成状态 */}
+                  <div key={taskIndex} className="flex items-center gap-2 p-3 rounded-md border border-border hover:bg-muted/50 transition-colors">
+                    {/* 完成勾选（任何模式均可点击） */}
                     <button
                       onClick={async () => {
-                        if (!editMode) return
                         try {
                           await planningApi.updateTask({ taskId: task.taskId, completed: !task.completed })
-                          const newStages = [...stages]
-                          const newTasks = [...newStages[stageIndex].tasks]
-                          newTasks[taskIndex] = { ...newTasks[taskIndex], completed: !task.completed }
-                          newStages[stageIndex] = { ...newStages[stageIndex], tasks: newTasks }
-                          setStages(newStages)
+                          const ns = [...stages]; const nt = [...ns[stageIndex].tasks]
+                          nt[taskIndex] = { ...nt[taskIndex], completed: !task.completed }
+                          ns[stageIndex] = { ...ns[stageIndex], tasks: nt }; setStages(ns)
                         } catch { /* ignore */ }
                       }}
-                      className={`p-1 rounded transition-colors ${task.completed ? "bg-primary text-primary-foreground" : editMode ? "bg-muted hover:bg-primary/20" : "bg-muted"}`}
-                    >
+                      className={`p-1 rounded transition-colors flex-shrink-0 ${task.completed ? "bg-primary text-primary-foreground" : editMode ? "bg-muted hover:bg-primary/20" : "bg-muted hover:bg-primary/20"}`}>
                       <Check className="h-3 w-3" />
                     </button>
 
                     {editMode ? (
-                      <input
-                        type="text"
-                        value={task.title}
-                        onChange={async (e) => {
-                          const newTitle = e.target.value
-                          // 本地更新
-                          const newStages = [...stages]
-                          const newTasks = [...newStages[stageIndex].tasks]
-                          newTasks[taskIndex] = { ...newTasks[taskIndex], title: newTitle }
-                          newStages[stageIndex] = { ...newStages[stageIndex], tasks: newTasks }
-                          setStages(newStages)
-                          // 自动保存到后端
-                          try { await planningApi.updateTask({ taskId: task.taskId, title: newTitle }) } catch { /* ignore */ }
+                      <input type="text" value={task.title}
+                        onChange={(e) => {
+                          const ns = [...stages]; const nt = [...ns[stageIndex].tasks]
+                          nt[taskIndex] = { ...nt[taskIndex], title: e.target.value }
+                          ns[stageIndex] = { ...ns[stageIndex], tasks: nt }; setStages(ns)
+                          try { planningApi.updateTask({ taskId: task.taskId, title: e.target.value }) } catch { /* ignore */ }
                         }}
-                        className="flex-1 text-sm px-2 py-1 rounded border border-primary/30 bg-background focus:outline-none focus:ring-1 focus:ring-primary"
-                      />
+                        className="flex-1 text-sm px-2 py-1 rounded border border-primary/30 bg-background focus:outline-none focus:ring-1 focus:ring-primary" />
                     ) : (
-                      <span className={`text-sm flex-1 ${task.completed ? "text-muted-foreground line-through" : ""}`}>{task.title}</span>
+                      <span className={`text-sm flex-1 ${task.completed ? "text-muted-foreground line-through" : ""}`}>
+                        {task.title}
+                        {newItemIds.has(task.taskId) && (
+                          <span className="ml-2 inline-flex items-center px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-blue-500/10 text-blue-600 animate-pulse">NEW</span>
+                        )}
+                      </span>
                     )}
 
-                    {!task.completed && task.estimatedMinutes && !editMode && (
-                      <span className="ml-auto flex items-center gap-1 text-xs text-muted-foreground">
-                        <Clock className="h-3 w-3" />预计 {task.estimatedMinutes} 分钟
+                    {/* 编辑模式：预计分钟输入 */}
+                    {editMode && (
+                      <input type="number" min={0} step={5} value={task.estimatedMinutes || ""}
+                        onChange={(e) => {
+                          const ns = [...stages]; const nt = [...ns[stageIndex].tasks]
+                          nt[taskIndex] = { ...nt[taskIndex], estimatedMinutes: parseInt(e.target.value) || 0 }
+                          ns[stageIndex] = { ...ns[stageIndex], tasks: nt }; setStages(ns)
+                        }}
+                        onBlur={(e) => planningApi.updateTask({ taskId: task.taskId, estimatedMinutes: parseInt(e.target.value) || 0 }).catch(() => {})}
+                        placeholder="分钟"
+                        className="w-16 text-xs px-1.5 py-1 rounded border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary text-center" />
+                    )}
+                    {!editMode && task.estimatedMinutes ? (
+                      <span className="flex items-center gap-1 text-xs text-muted-foreground flex-shrink-0">
+                        <Clock className="h-3 w-3" />{task.estimatedMinutes}分
                       </span>
+                    ) : null}
+
+                    {/* 编辑模式：删除任务 */}
+                    {editMode && (
+                      <button onClick={() => handleDeleteTask(task.taskId)}
+                        className="p-1 rounded text-muted-foreground hover:text-red-500 hover:bg-red-500/10 transition-colors flex-shrink-0" title="删除任务">
+                        <X className="h-3.5 w-3.5" />
+                      </button>
                     )}
                   </div>
                 ))}
+                {/* 编辑模式：新增任务按钮 + 表单 */}
+                {editMode && (
+                  <div className="pt-1">
+                    {showNewTaskFor === stageIndex ? (
+                      <div className="flex items-center gap-2 p-2 rounded-md border border-dashed border-border bg-muted/30">
+                        <input type="text" value={newTaskTitle} onChange={(e) => setNewTaskTitle(e.target.value)}
+                          placeholder="输入新任务名称" autoFocus
+                          className="flex-1 px-2 py-1 text-sm rounded border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary" />
+                        <button onClick={() => handleAddTask(stageIndex)} disabled={!newTaskTitle.trim()}
+                          className="px-2.5 py-1 rounded bg-primary text-primary-foreground text-xs hover:bg-primary/90 disabled:opacity-50 transition-colors">添加</button>
+                        <button onClick={() => { setShowNewTaskFor(null); setNewTaskTitle("") }}
+                          className="p-1 rounded text-muted-foreground hover:text-foreground transition-colors">
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    ) : (
+                      <button onClick={() => { setShowNewTaskFor(stageIndex); setShowNewStage(false) }}
+                        className="flex items-center gap-1 px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground hover:bg-muted rounded-md transition-colors w-full border border-dashed border-border">
+                        <Plus className="h-3 w-3" />新增任务
+                      </button>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           ))}

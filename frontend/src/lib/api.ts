@@ -377,12 +377,13 @@ export const planningApi = {
       estimated_minutes: data.estimatedMinutes,
     })
   },
-  updateTask(data: { taskId: string; title?: string; completed?: boolean; priority?: string }) {
+  updateTask(data: { taskId: string; title?: string; completed?: boolean; priority?: string; estimatedMinutes?: number }) {
     return put<{ task_id: string; updated: boolean }>("/plans/tasks", {
       task_id: data.taskId,
       title: data.title,
       completed: data.completed,
       priority: data.priority,
+      estimated_minutes: data.estimatedMinutes,
     })
   },
   deleteTask(taskId: string) {
