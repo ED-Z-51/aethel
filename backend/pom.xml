@@ -143,6 +143,15 @@
                     </annotationProcessorPaths>
                 </configuration>
             </plugin>
+            <!-- 解决 Java 24 下 ByteBuddy/Mockito 兼容性 -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <version>3.1.2</version>
+                <configuration>
+                    <argLine>-Dnet.bytebuddy.experimental=true</argLine>
+                </configuration>
+            </plugin>
         </plugins>
     </build>
 </project>

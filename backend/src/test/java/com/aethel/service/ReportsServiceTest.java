@@ -2,6 +2,7 @@ package com.aethel.service;
 
 import com.aethel.mapper.AdjustmentMapper;
 import com.aethel.mapper.PomodoroRecordMapper;
+import com.aethel.mapper.TaskCompletionMapper;
 import com.aethel.mapper.TodoMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -29,6 +30,7 @@ class ReportsServiceTest {
     @Mock private TodoMapper todoMapper;
     @Mock private PomodoroRecordMapper pomodoroRecordMapper;
     @Mock private AdjustmentMapper adjustmentMapper;
+    @Mock private TaskCompletionMapper taskCompletionMapper;
     @Mock private LLMService llmService;
 
     private ReportsService reportsService;
@@ -36,7 +38,7 @@ class ReportsServiceTest {
     @BeforeEach
     void setUp() {
         reportsService = new ReportsService(todoMapper, pomodoroRecordMapper,
-                adjustmentMapper, llmService);
+                adjustmentMapper, taskCompletionMapper, llmService);
 
         Authentication auth = mock(Authentication.class);
         when(auth.getName()).thenReturn("user-001");
