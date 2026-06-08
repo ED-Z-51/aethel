@@ -8,6 +8,7 @@ import com.aethel.entity.UserProfile;
 import com.aethel.mapper.ChatMessageMapper;
 import com.aethel.mapper.PlanMapper;
 import com.aethel.mapper.PlanPhaseMapper;
+import com.aethel.mapper.TaskCompletionMapper;
 import com.aethel.mapper.TodoMapper;
 import com.aethel.mapper.UserProfileMapper;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -40,6 +41,7 @@ public class MemoryService {
     private final PlanMapper planMapper;
     private final PlanPhaseMapper planPhaseMapper;
     private final TodoMapper todoMapper;
+    private final TaskCompletionMapper taskCompletionMapper;
     private final LLMService llmService;
 
     /**
@@ -238,20 +240,39 @@ public class MemoryService {
             sb.append("\n");
         }
 
-        // ── Part 5: 执行数据（v2.1） ──
+        // ── Part 5: 执行数据（v2.2 合入 task_completions） ──
         LocalDate today = LocalDate.now();
         List<Todo> todayTodos = todoMapper.findByUserIdAndDueDateBetween(userId, today, today);
-        if (!todayTodos.isEmpty()) {
-            long completed = todayTodos.stream().filter(t -> "completed".equals(t.getStatus())).count();
-            sb.append("【今日执行数据】\n");
-            sb.append("- 待办事项：").append(completed).append("/").append(todayTodos.size()).append(" 已完成\n");
-            if (completed < todayTodos.size()) {
-                sb.append("- 未完成：\n");
-                todayTodos.stream().filter(t -> !"completed".equals(t.getStatus())).forEach(t ->
-                        sb.append("  · ").append(nullToEmpty(t.getTitle())).append("\n"));
-            }
-            sb.append("\n");
+        long todoCompleted = todayTodos.stream().filter(t -> "completed".equals(t.getStatus())).count();
+
+        // v2.2: 合入 task_completions（daily_recurring 的按天完成）
+        var todayCompletions = taskCompletionMapper.findByUserIdAndDate(userId, today);
+        long completionDone = todayCompletions.stream()
+                .filter(c -> Boolean.TRUE.equals(c.getCompleted()))
+                .count();
+
+        long totalItems = todayTodos.size() + todayCompletions.size();
+        long totalCompleted = todoCompleted + completionDone;
+
+        sb.append("【今日执行数据】\n");
+        sb.append("- 待办事项：").append(totalCompleted).append("/").append(totalItems).append(" 已完成");
+        if (todayCompletions.size() > 0) {
+            sb.append("（含每日任务 ").append(completionDone).append("/").append(todayCompletions.size()).append("）");
         }
+        sb.append("\n");
+
+        if (todayCompletions.size() > 0) {
+            sb.append("- 每日任务完成详情：\n");
+            todayCompletions.stream().filter(c -> Boolean.TRUE.equals(c.getCompleted())).forEach(c ->
+                    sb.append("  ✅ 已完成\n"));
+        }
+
+        if (totalCompleted < totalItems) {
+            sb.append("- 未完成：\n");
+            todayTodos.stream().filter(t -> !"completed".equals(t.getStatus())).forEach(t ->
+                    sb.append("  · ").append(nullToEmpty(t.getTitle())).append("\n"));
+        }
+        sb.append("\n");
 
         // ── Part 6: 策略与风险 ──
         if (profile.getStrategyNotes() != null) {

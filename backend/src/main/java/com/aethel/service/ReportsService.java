@@ -3,6 +3,7 @@ package com.aethel.service;
 import com.aethel.entity.Adjustment;
 import com.aethel.mapper.AdjustmentMapper;
 import com.aethel.mapper.PomodoroRecordMapper;
+import com.aethel.mapper.TaskCompletionMapper;
 import com.aethel.mapper.TodoMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -21,6 +22,7 @@ public class ReportsService {
     private final TodoMapper todoMapper;
     private final PomodoroRecordMapper pomodoroRecordMapper;
     private final AdjustmentMapper adjustmentMapper;
+    private final TaskCompletionMapper taskCompletionMapper;
     private final LLMService llmService;
 
     public Map<String, Object> getDailyReport(String dateStr) {
@@ -108,9 +110,17 @@ public class ReportsService {
         long total = todos.size();
         long completed = todos.stream()
                 .filter(t -> "completed".equals(t.getStatus())).count();
+
+        // v2.2: 合入 task_completions（daily_recurring 的按天完成记录）
+        var completions = taskCompletionMapper.findByUserIdAndDate(userId, date);
+        long completionTotal = completions.size();
+        long completionDone = completions.stream()
+                .filter(c -> Boolean.TRUE.equals(c.getCompleted()))
+                .count();
+
         Map<String, Object> result = new LinkedHashMap<>();
-        result.put("total", total);
-        result.put("completed", completed);
+        result.put("total", total + completionTotal);
+        result.put("completed", completed + completionDone);
         return result;
     }
 
@@ -334,6 +344,15 @@ public class ReportsService {
         var todos = todoMapper.findAllByDateRange(userId, start, end);
         long total = todos.size();
         long completed = todos.stream().filter(t -> "completed".equals(t.getStatus())).count();
+
+        // v2.2: 合入 task_completions
+        var completions = taskCompletionMapper.findByUserIdAndDateRange(userId, start, end);
+        long completionDone = completions.stream()
+                .filter(c -> Boolean.TRUE.equals(c.getCompleted()))
+                .count();
+        total += completions.size();
+        completed += completionDone;
+
         double completionRate = total > 0 ? (double) completed / total : 0.0;
 
         long focusMinutes = 0;
