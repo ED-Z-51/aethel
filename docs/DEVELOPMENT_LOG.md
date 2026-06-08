@@ -318,10 +318,9 @@ fcc5698 fix: CRUD API请求体字段改为snake_case以匹配后端Jackson配置
   - [x] ~~CalendarService 里程碑高亮 + daily_recurring 合入~~ ✅
   - [x] ~~ReportsService 合入 task_completions~~ ✅
   - [x] ~~MemoryService.assembleSystemPrompt() 合入 task_completions~~ ✅
-  - [ ] 前端我的规划重写（只展示 goals + milestones）
-  - [ ] 前端日历 daily_recurring + milestone 高亮
+  - [x] ~~前端我的规划重写（只展示 goals + milestones）~~ ✅
+  - [x] ~~前端日历 daily_recurring + milestone 高亮~~ ✅
   - [ ] 前端 Todo/番茄钟合入 daily_recurring
-  - [ ] 前端处理手动编辑的分类选择器弹窗
   - [ ] CalendarService 里程碑高亮改造
   - [ ] 前端"我的规划"重写
   - [ ] 前端日历展示每日任务+里程碑高亮
