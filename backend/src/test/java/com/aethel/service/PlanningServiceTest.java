@@ -68,11 +68,16 @@ class PlanningServiceTest {
         request.setDurationWeeks(12);
         request.setDailyHours(3);
 
-        // 模拟 LLM 返回 JSON
-        String llmJson = """
+        // v2.2: 两次 LLM 调用 - 第一次生成规划，第二次分类（按返回顺序区分）
+        String planJson = """
                 {"phases":[{"name":"基础阶段","description":"打基础","week_start":1,"week_end":4,"tasks":[{"title":"背单词","type":"daily","priority":"P0","estimated_minutes":30}]}]}
                 """;
-        when(llmService.chatWithSystem(anyString(), anyString())).thenReturn(llmJson);
+        String classifyJson = """
+                {"phases":[{"name":"基础阶段","goals":[{"title":"掌握词汇","target":"2000词"}],"daily_tasks":[{"title":"背单词","estimated_minutes":30}],"milestones":[{"date":"2026-07-01","title":"阶段测试"}]}]}
+                """;
+        when(llmService.chatWithSystem(anyString(), anyString()))
+                .thenReturn(planJson, classifyJson)
+                .thenAnswer(inv -> planJson); // fallback for any extra calls
 
         // 模拟 Mapper 插入
         when(planMapper.findByUserIdAndStatus(userId, "active")).thenReturn(List.of());
@@ -92,12 +97,9 @@ class PlanningServiceTest {
             return 1;
         });
 
-        // v2.2: 模拟 classifyAndFillPlan 的依赖
-        when(llmService.chatWithSystem(contains("分类"), anyString()))
-                .thenReturn("{\"phases\":[{\"name\":\"基础阶段\",\"goals\":[{\"title\":\"掌握词汇\",\"target\":\"2000词\"}],\"daily_tasks\":[{\"title\":\"背单词\",\"estimated_minutes\":30}],\"milestones\":[{\"date\":\"2026-07-01\",\"title\":\"阶段测试\"}]}]}");
-        when(planTaskMapper.findByPhaseId(anyString())).thenReturn(List.of());
-        when(planTaskMapper.findByPlanId(anyString())).thenReturn(List.of());
+        // v2.2: classifyAndFillPlan 需要的 Mapper 依赖
         when(planPhaseMapper.findByPlanId(anyString())).thenReturn(List.of());
+        when(planTaskMapper.findByPlanId(anyString())).thenReturn(List.of());
         Plan mockPlan = new Plan();
         mockPlan.setPlanId("plan-001");
         mockPlan.setGoal("考研英语");
@@ -257,7 +259,6 @@ class PlanningServiceTest {
 
         when(adjustmentMapper.selectById("adj-001")).thenReturn(adjustment);
         when(planMapper.selectById("plan-001")).thenReturn(plan);
-        when(planPhaseMapper.findByPlanId("plan-001")).thenReturn(List.of());
 
         AcceptAdjustmentRequest request = new AcceptAdjustmentRequest();
         request.setAdjustmentId("adj-001");
