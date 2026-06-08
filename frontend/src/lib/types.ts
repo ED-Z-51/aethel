@@ -232,9 +232,14 @@ export interface ApiDailyReport {
 }
 
 export interface ApiDailyTaskItem {
-  todo_id: string
+  todo_id?: string
+  plan_task_id?: string
   title: string
   completed: boolean
+  /** v2.2: 任务来源（daily_recurring / manual / planning） */
+  source?: string
+  /** v2.2: 来源阶段名称 */
+  phase_name?: string
 }
 
 export interface ApiCalendarMilestone {
@@ -242,12 +247,29 @@ export interface ApiCalendarMilestone {
   title: string
   description: string
   type?: "exam" | "transition" | "plan"
+  /** v2.2: 是否高亮显示 */
+  highlighted?: boolean
+  /** v2.2: 高亮颜色 */
+  color?: string
+  /** v2.2: 所属阶段名 */
+  phase_name?: string
+}
+
+export interface ApiDailyTaskDay {
+  date: string
+  completed: number
+  total: number
+  items: ApiDailyTaskItem[]
+  /** v2.2: 该日是否有里程碑 */
+  milestone_highlight?: boolean
+  /** v2.2: 里程碑标题 */
+  milestone_title?: string
 }
 
 export interface ApiCalendarData {
   phases: { phase_id: string; name: string; start_date: string; end_date: string; progress: number; task_completion: { total: number; completed: number } }[]
   milestones: ApiCalendarMilestone[]
-  daily_tasks: { date: string; completed: number; total: number; items: ApiDailyTaskItem[] }[]
+  daily_tasks: ApiDailyTaskDay[]
 }
 
 /** 用户画像（来自 GET /api/memory/profile） */

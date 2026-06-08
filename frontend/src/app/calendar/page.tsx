@@ -4,7 +4,7 @@ import { useEffect, useState } from "react"
 import { AppLayout } from "@/components/app-layout"
 import { Calendar, ChevronLeft, ChevronRight, Layers, CheckCircle, Circle, LoaderCircle } from "lucide-react"
 import { calendarApi } from "@/lib/api"
-import type { ApiCalendarData } from "@/lib/types"
+import type { ApiCalendarData, ApiDailyTaskItem } from "@/lib/types"
 
 export default function CalendarPage() {
   const [viewMode, setViewMode] = useState<"default" | "phases">("default")
@@ -32,8 +32,10 @@ export default function CalendarPage() {
   const allMilestones = data?.milestones ?? []
   const dailyTasks = data?.daily_tasks ?? []
 
-  // 按类型分组的关键节点
-  const milestoneDates = new Set(allMilestones.map(m => new Date(m.date).getDate()))
+  // v2.2: 里程碑高亮标记（使用 highlighted 字段）
+  const highlightedMilestones = allMilestones.filter(m => m.highlighted)
+  const highlightedDates = new Set(highlightedMilestones.map(m => new Date(m.date).getDate()))
+  // 保留旧分组（非高亮里程碑仍按 type 标记）
   const examDates = new Set(allMilestones.filter(m => m.type === "exam").map(m => new Date(m.date).getDate()))
   const transitionDates = new Set(allMilestones.filter(m => m.type === "transition").map(m => new Date(m.date).getDate()))
 
@@ -50,7 +52,7 @@ export default function CalendarPage() {
   }
 
   const [selectedDay, setSelectedDay] = useState<number | null>(null)
-  const [dayTodos, setDayTodos] = useState<{ todo_id: string; title: string; completed: boolean }[]>([])
+  const [dayTodos, setDayTodos] = useState<ApiDailyTaskItem[]>([])
 
   const handleDayClick = (day: number) => {
     const found = getDayData(day)
@@ -153,15 +155,16 @@ export default function CalendarPage() {
                 const taskStatus = getTaskStatus(day)
                 const isExamDay = examDates.has(day)
                 const isTransitionDay = transitionDates.has(day)
-                const hasMilestone = milestoneDates.has(day)
+                const isHighlighted = highlightedDates.has(day)
+                const dayMilestone = highlightedMilestones.find(m => new Date(m.date).getDate() === day)
 
                 const isSelected = selectedDay === day
 
-                // 颜色优先级：考试日(红) > 阶段过渡(蓝) > 里程碑(黄)
+                // v2.2: 颜色优先级 — 高亮里程碑(红) > 考试日(橙) > 阶段过渡(蓝) > 默认
                 const dayStyle = isToday ? "bg-primary text-primary-foreground font-semibold" :
-                  isExamDay ? "bg-red-500/10 text-red-600 border border-red-500/20" :
+                  isHighlighted ? "bg-red-50 dark:bg-red-950/20 text-red-700 dark:text-red-300 ring-1 ring-red-300 dark:ring-red-700" :
+                  isExamDay ? "bg-orange-500/10 text-orange-600 border border-orange-500/20" :
                   isTransitionDay ? "bg-blue-500/10 text-blue-600 border border-blue-500/20" :
-                  hasMilestone ? "bg-yellow-500/10 text-yellow-600 border border-yellow-500/20" :
                   isSelected ? "ring-2 ring-primary bg-muted" :
                   "hover:bg-muted"
 
@@ -169,13 +172,20 @@ export default function CalendarPage() {
                   <div
                     key={day}
                     onClick={() => handleDayClick(day)}
-                    className={"aspect-square rounded-lg flex flex-col items-center justify-center text-sm transition-colors relative cursor-pointer " + dayStyle}
+                    className={"aspect-square rounded-lg flex flex-col items-center justify-start pt-1 text-sm transition-colors relative cursor-pointer overflow-hidden " + dayStyle}
                   >
                     <span>{day}</span>
-                    {taskStatus === "done" && <span className="absolute -top-0.5 -right-0.5"><CheckCircle className="h-3 w-3 text-green-500" /></span>}
-                    {taskStatus === "partial" && <span className="absolute -top-0.5 -right-0.5"><Circle className="h-3 w-3 text-muted-foreground" /></span>}
-                    {isExamDay && <span className="absolute -bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-red-500" />}
-                    {isTransitionDay && <span className="absolute -bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-blue-500" />}
+                    {/* v2.2: 高亮里程碑显示标题 */}
+                    {isHighlighted && dayMilestone && (
+                      <span className="text-[9px] leading-tight text-red-600 dark:text-red-300 font-medium truncate max-w-full px-0.5 mt-0.5">
+                        📌{dayMilestone.title.substring(0, 6)}
+                      </span>
+                    )}
+                    {/* 完成状态标记 */}
+                    {taskStatus === "done" && !isHighlighted && <span className="absolute top-0.5 right-0.5"><CheckCircle className="h-2.5 w-2.5 text-green-500" /></span>}
+                    {taskStatus === "partial" && <span className="absolute top-0.5 right-0.5"><Circle className="h-2.5 w-2.5 text-muted-foreground" /></span>}
+                    {isExamDay && !isHighlighted && <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-orange-500" />}
+                    {isTransitionDay && !isHighlighted && <span className="absolute bottom-0.5 left-1/2 -translate-x-1/2 w-1 h-1 rounded-full bg-blue-500" />}
                   </div>
                 )
               })}
@@ -183,7 +193,7 @@ export default function CalendarPage() {
           </div>
         )}
 
-        {/* Daily TODO List */}
+        {/* Daily TODO List（v2.2: 显示来源标记） */}
         {selectedDay && dayTodos.length > 0 && (
           <div className="mt-4 p-4 rounded-lg border border-border bg-card">
             <div className="flex items-center gap-2 mb-3">
@@ -194,15 +204,27 @@ export default function CalendarPage() {
               </span>
             </div>
             <div className="space-y-1.5">
-              {dayTodos.map((todo) => (
-                <div key={todo.todo_id} className="flex items-center gap-2.5 px-3 py-2 rounded-md hover:bg-muted/50 transition-colors">
+              {dayTodos.map((todo, ti) => (
+                <div key={todo.todo_id || todo.plan_task_id || ti} className="flex items-center gap-2.5 px-3 py-2 rounded-md hover:bg-muted/50 transition-colors">
                   {todo.completed
                     ? <CheckCircle className="h-3.5 w-3.5 text-green-500 flex-shrink-0" />
                     : <Circle className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
                   }
-                  <span className={`text-sm ${todo.completed ? "text-muted-foreground line-through" : ""}`}>
+                  <span className={`text-sm flex-1 ${todo.completed ? "text-muted-foreground line-through" : ""}`}>
                     {todo.title}
                   </span>
+                  {/* v2.2: 来源标签 */}
+                  {(todo as any).source === "daily_recurring" && (
+                    <span className="text-[10px] text-blue-500 bg-blue-500/10 px-1.5 py-0.5 rounded-full flex-shrink-0">每日</span>
+                  )}
+                  {(todo as any).source === "planning" && (
+                    <span className="text-[10px] text-green-500 bg-green-500/10 px-1.5 py-0.5 rounded-full flex-shrink-0">规划</span>
+                  )}
+                  {(todo as any).phase_name && (
+                    <span className="text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded-full flex-shrink-0 max-w-[80px] truncate">
+                      {(todo as any).phase_name}
+                    </span>
+                  )}
                 </div>
               ))}
             </div>
@@ -232,7 +254,7 @@ export default function CalendarPage() {
           </div>
         )}
 
-        {/* 关键节点列表 */}
+        {/* 关键节点列表（v2.2: 支持 highlighted 高亮标记） */}
         {data?.milestones && data.milestones.length > 0 && (
           <div className="mt-4 p-4 rounded-lg border border-border bg-card">
             <div className="flex items-center gap-2 mb-3">
@@ -243,23 +265,24 @@ export default function CalendarPage() {
             <div className="space-y-1.5 max-h-48 overflow-y-auto">
               {data.milestones.map((m, i) => {
                 const type = (m as any).type || "plan"
+                const isHighlighted = (m as any).highlighted
                 const colorMap: Record<string, string> = {
-                  exam: "bg-red-500/10 text-red-600 border-red-500/20",
+                  exam: "bg-orange-500/10 text-orange-600 border-orange-500/20",
                   transition: "bg-blue-500/10 text-blue-600 border-blue-500/20",
                   plan: "bg-yellow-500/10 text-yellow-600 border-yellow-500/20",
                 }
-                const dotMap: Record<string, string> = {
-                  exam: "bg-red-500",
-                  transition: "bg-blue-500",
-                  plan: "bg-yellow-500",
-                }
                 return (
-                  <div key={i} className={`flex items-start gap-2.5 px-3 py-2 rounded-md ${colorMap[type] || colorMap.plan} border`}>
-                    <div className={`mt-1.5 w-2 h-2 rounded-full flex-shrink-0 ${dotMap[type] || dotMap.plan}`} />
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium truncate">{m.title}</p>
+                  <div key={i} className={`flex items-start gap-2.5 px-3 py-2 rounded-md border ${
+                    isHighlighted
+                      ? "bg-red-50 dark:bg-red-950/20 text-red-700 dark:text-red-300 border-red-300 dark:border-red-700 ring-1 ring-red-300"
+                      : colorMap[type] || colorMap.plan
+                  }`}>
+                    <span className="mt-0.5 text-sm">{isHighlighted ? "📌" : type === "exam" ? "📋" : type === "transition" ? "🔄" : "📍"}</span>
+                    <div className="min-w-0 flex-1">
+                      <p className={`text-sm font-medium truncate ${isHighlighted ? "text-red-700 dark:text-red-300" : ""}`}>{m.title}</p>
                       <p className="text-xs opacity-70">{m.date} — {m.description}</p>
                     </div>
+                    {isHighlighted && <span className="text-[10px] text-red-500 bg-red-500/10 px-1.5 py-0.5 rounded-full flex-shrink-0">重要</span>}
                   </div>
                 )
               })}
@@ -272,10 +295,10 @@ export default function CalendarPage() {
           <h3 className="text-sm font-medium mb-3">图例</h3>
           <div className="grid grid-cols-2 gap-2">
             <div className="flex items-center gap-2"><div className="w-4 h-4 rounded bg-primary" /><span className="text-sm text-muted-foreground">今天</span></div>
-            <div className="flex items-center gap-2"><div className="w-2 h-2 rounded-full bg-red-500" /><span className="text-sm text-muted-foreground">考试节点</span></div>
+            <div className="flex items-center gap-2"><div className="w-3 h-3 rounded bg-red-100 dark:bg-red-950/30 ring-1 ring-red-300" /><span className="text-sm text-muted-foreground">重要节点（高亮）</span></div>
+            <div className="flex items-center gap-2"><div className="w-2 h-2 rounded-full bg-orange-500" /><span className="text-sm text-muted-foreground">考试节点</span></div>
             <div className="flex items-center gap-2"><div className="w-2 h-2 rounded-full bg-blue-500" /><span className="text-sm text-muted-foreground">阶段过渡</span></div>
             <div className="flex items-center gap-2"><CheckCircle className="h-4 w-4 text-green-500" /><span className="text-sm text-muted-foreground">任务完成</span></div>
-            <div className="flex items-center gap-2"><div className="w-2 h-2 rounded-full bg-yellow-500" /><span className="text-sm text-muted-foreground">规划里程碑</span></div>
             <div className="flex items-center gap-2"><Circle className="h-4 w-4 text-muted-foreground" /><span className="text-sm text-muted-foreground">有待办任务</span></div>
           </div>
         </div>
