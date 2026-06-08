@@ -15,12 +15,12 @@ interface NavItem {
 const navItems: NavItem[] = [
   { label: "首页", icon: Home, href: "/" },
   { label: "private agent", icon: MessageSquare, href: "/chat" },
-  { label: "我的规划", icon: Kanban, href: "/planning" },
-  { label: "个人中心", icon: User, href: "/profile" },
+  { label: "定制Agent", icon: Users, href: "/agents" },
   { label: "番茄钟", icon: Clock, href: "/timer" },
   { label: "待办清单", icon: CheckSquare, href: "/todos" },
   { label: "日历", icon: Calendar, href: "/calendar" },
-  { label: "定制Agent", icon: Users, href: "/agents" },
+  { label: "我的规划", icon: Kanban, href: "/planning" },
+  { label: "个人中心", icon: User, href: "/profile" },
 ]
 
 export function Sidebar() {
