@@ -1,9 +1,9 @@
 ﻿"use client"
 
-import { useState, useEffect } from "react"
+import { useState, useEffect, useCallback } from "react"
 import { AppLayout } from "@/components/app-layout"
-import { CheckSquare, Plus, Circle, Kanban, Filter, X, LoaderCircle } from "lucide-react"
-import { todoApi, type TodoItem, type TodoListData } from "@/lib/api"
+import { CheckSquare, Plus, Circle, Kanban, Filter, X, LoaderCircle, Clock } from "lucide-react"
+import { todoApi, timerApi, planningApi, type TodoItem, type TodoListData } from "@/lib/api"
 import { useAuthStore } from "@/lib/store"
 
 export default function TodosPage() {
@@ -15,19 +15,59 @@ export default function TodosPage() {
   const [showFilter, setShowFilter] = useState(false)
   const [loading, setLoading] = useState(true)
 
+  // 番茄钟进度：taskId → 实际专注分钟数
+  const [pomodoroMinutes, setPomodoroMinutes] = useState<Record<string, number>>({})
+
   // 新增弹窗
   const [showNew, setShowNew] = useState(false)
   const [newTitle, setNewTitle] = useState("")
   const [newPriority, setNewPriority] = useState("P1")
   const [newStage, setNewStage] = useState("")
+  // 可选阶段列表
+  const [stageOptions, setStageOptions] = useState<string[]>([])
 
   useEffect(() => {
     restoreSession()
   }, [restoreSession])
 
+  // 获取规划阶段列表（供新增任务的阶段下拉使用）
+  const fetchStages = useCallback(async () => {
+    try {
+      const res = await planningApi.getCurrent()
+      if (res.code === 200 && res.data) {
+        const data = res.data as any
+        const stages: string[] = (data.phases || []).map((p: any) => p.name || "")
+        stages.push("其他")
+        setStageOptions(stages)
+      }
+    } catch { /* 无规划 */ }
+  }, [])
+
   useEffect(() => {
-    if (isLoggedIn) fetchTodos()
-  }, [isLoggedIn, filter])
+    if (isLoggedIn) {
+      fetchTodos()
+      fetchStages()
+      fetchPomodoroProgress()
+    }
+  }, [isLoggedIn, filter, fetchStages])
+
+  /** 获取番茄钟专注时长（按任务ID汇总） */
+  const fetchPomodoroProgress = async () => {
+    try {
+      const todayRes = await timerApi.getToday()
+      if (todayRes.code === 200 && todayRes.data) {
+        const minutes: Record<string, number> = {}
+        for (const session of (todayRes.data as any).sessions || []) {
+          if (session.task_id) {
+            const taskId = session.task_id
+            const durationMin = Math.round((session.duration_seconds || 0) / 60)
+            minutes[taskId] = (minutes[taskId] || 0) + durationMin
+          }
+        }
+        setPomodoroMinutes(minutes)
+      }
+    } catch { /* 静默 */ }
+  }
 
   const fetchTodos = async () => {
     setLoading(true)
@@ -199,13 +239,16 @@ export default function TodosPage() {
                   </button>
                 ))}
               </div>
-              <input
-                type="text"
-                placeholder="所属阶段（选填）"
+              <select
                 value={newStage}
                 onChange={(e) => setNewStage(e.target.value)}
                 className="w-full px-4 py-2.5 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring mb-4"
-              />
+              >
+                <option value="">所属阶段（选填）</option>
+                {stageOptions.map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
               <div className="flex gap-2">
                 <button onClick={handleCreate} className="flex-1 px-4 py-2.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors text-sm font-medium">
                   创建
@@ -272,6 +315,23 @@ export default function TodosPage() {
                       {todo.source === "daily_recurring" ? "📋 每日" : todo.source === "planning" ? "规划同步" : "手动"}
                     </span>
                   </div>
+                  {/* 进度条：番茄钟实际时间 / 计划时间 */}
+                  {(todo as any).estimated_minutes && (
+                    <div className="flex items-center gap-2 mt-1">
+                      <div className="flex-1 h-1.5 rounded-full bg-muted overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-primary transition-all"
+                          style={{
+                            width: Math.min(100, ((pomodoroMinutes[(todo as any).plan_task_id || ""] || 0) / (todo as any).estimated_minutes) * 100) + "%"
+                          }}
+                        />
+                      </div>
+                      <span className="text-[10px] text-muted-foreground/60 flex-shrink-0">
+                        <Clock className="h-2.5 w-2.5 inline mr-0.5" />
+                        {pomodoroMinutes[(todo as any).plan_task_id || ""] || 0}/{((todo as any).estimated_minutes)}min
+                      </span>
+                    </div>
+                  )}
                 </div>
                 <button
                   onClick={() => todo.source !== "daily_recurring" && handleDelete(todo.todo_id)}

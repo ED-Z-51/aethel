@@ -118,8 +118,10 @@ export default function TimerPage() {
 
   const handleStart = async () => {
     actionRef.current = true
+    // 无任务名称时自动填充默认名称，确保控件能正常工作
+    const finalTaskName = taskName.trim() || (taskId ? planTasks.find(t => t.taskId === taskId)?.title : "专注学习")
     const res = await timerApi.start({
-      task_name: taskName || undefined,
+      task_name: finalTaskName,
       task_id: taskId || undefined,
       duration_minutes: duration,
     })

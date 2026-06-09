@@ -28,8 +28,17 @@ export default function CalendarPage() {
   const allMilestones = data?.milestones ?? []
   const dailyTasks = data?.daily_tasks ?? []
 
-  // 高亮里程碑（按完整日期索引）
-  const highlightedMilestones = allMilestones.filter(m => m.highlighted)
+  // 里程碑：只显示当前阶段的（按 selectedDay 所在阶段过滤，或默认当前阶段）
+  const currentMilestones = allMilestones.filter(m => {
+    // 如果有选中日期，看该日期所在阶段
+    if (selectedDay) {
+      const phase = phases.find(p => selectedDay >= p.start_date && selectedDay <= p.end_date)
+      return phase ? m.phase_name === phase.name : true
+    }
+    // 否则只显示当前活跃阶段的里程碑
+    return currentPhase ? m.phase_name === currentPhase.name : true
+  })
+  const highlightedMilestones = currentMilestones.filter(m => m.highlighted)
   const highlightedDateSet = new Set(highlightedMilestones.map(m => m.date))
   const examDateSet = new Set(allMilestones.filter(m => m.type === "exam").map(m => m.date))
   const transitionDateSet = new Set(allMilestones.filter(m => m.type === "transition").map(m => m.date))
@@ -45,6 +54,19 @@ export default function CalendarPage() {
 
   const [selectedDay, setSelectedDay] = useState<string | null>(null)
   const [dayTodos, setDayTodos] = useState<ApiDailyTaskItem[]>([])
+  const [togglingIds, setTogglingIds] = useState<Set<string>>(new Set())
+
+  /** 勾选/取消 daily_recurring 任务 */
+  const handleToggleCompletion = async (planTaskId: string, currentCompleted: boolean) => {
+    setTogglingIds(prev => new Set([...prev, planTaskId]))
+    try {
+      await calendarApi.toggleCompletion(planTaskId, !currentCompleted, selectedDay || undefined)
+      // 重新加载数据刷新状态
+      const res = await calendarApi.getPhases()
+      if (res.data) setData(res.data)
+    } catch { /* 静默 */ }
+    setTogglingIds(prev => { const next = new Set(prev); next.delete(planTaskId); return next })
+  }
 
   const handleDayClick = (dateStr: string) => {
     const found = getDayData(dateStr)
@@ -205,10 +227,20 @@ export default function CalendarPage() {
             <div className="space-y-1.5">
               {dayTodos.map((todo, ti) => (
                 <div key={todo.todo_id || todo.plan_task_id || ti} className="flex items-center gap-2.5 px-3 py-2 rounded-md hover:bg-muted/50 transition-colors">
-                  {todo.completed
-                    ? <CheckCircle className="h-3.5 w-3.5 text-green-500 flex-shrink-0" />
-                    : <Circle className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
-                  }
+                  <button
+                    onClick={() => (todo as any).source === "daily_recurring" && (todo as any).plan_task_id && handleToggleCompletion((todo as any).plan_task_id, todo.completed)}
+                    disabled={togglingIds.has((todo as any).plan_task_id || "")}
+                    className={"p-1 rounded flex-shrink-0 transition-colors " + (todo.completed ? "bg-primary text-primary-foreground" : (todo as any).source === "daily_recurring" ? "hover:bg-blue-500/20" : "text-muted-foreground")}
+                  >
+                    {togglingIds.has((todo as any).plan_task_id || "")
+                      ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
+                      : todo.completed
+                        ? <CheckCircle className="h-3.5 w-3.5 text-green-500 flex-shrink-0" />
+                        : (todo as any).source === "daily_recurring"
+                          ? <Circle className="h-3.5 w-3.5 text-blue-400 flex-shrink-0 cursor-pointer" />
+                          : <Circle className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
+                    }
+                  </button>
                   <span className={`text-sm flex-1 ${todo.completed ? "text-muted-foreground line-through" : ""}`}>
                     {todo.title}
                   </span>
