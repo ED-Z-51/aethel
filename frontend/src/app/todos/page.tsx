@@ -32,7 +32,8 @@ export default function TodosPage() {
   const fetchTodos = async () => {
     setLoading(true)
     const source = filter === "all" ? "all" : filter
-    const res = await todoApi.list({ source })
+    const today = new Date().toISOString().substring(0, 10)
+    const res = await todoApi.list({ source, date: today })
     if (res.code === 200 && res.data) {
       setTodos(res.data.todos)
       setSummary(res.data.summary)
