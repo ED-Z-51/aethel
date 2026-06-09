@@ -212,6 +212,12 @@ export default function CalendarPage() {
                   <span className={`text-sm flex-1 ${todo.completed ? "text-muted-foreground line-through" : ""}`}>
                     {todo.title}
                   </span>
+                  {/* 预计时长 */}
+                  {(todo as any).estimated_minutes && (
+                    <span className="text-[10px] text-muted-foreground/60 flex-shrink-0 w-12 text-right">
+                      {(todo as any).estimated_minutes}min
+                    </span>
+                  )}
                   {/* v2.2: 来源标签 */}
                   {(todo as any).source === "daily_recurring" && (
                     <span className="text-[10px] text-blue-500 bg-blue-500/10 px-1.5 py-0.5 rounded-full flex-shrink-0">每日</span>
