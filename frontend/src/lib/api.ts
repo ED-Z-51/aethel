@@ -422,6 +422,13 @@ export const calendarApi = {
   getPhases() {
     return get<ApiCalendarData>("/calendar/phases")
   },
+  /** v2.2: 勾选/取消 daily_recurring 任务的完成状态 */
+  toggleCompletion(planTaskId: string, completed: boolean, completionDate?: string) {
+    return post<{ plan_task_id: string; completion_date: string; completed: boolean }>(
+      "/calendar/completions",
+      { plan_task_id: planTaskId, completed, completion_date: completionDate }
+    )
+  },
 }
 
 // ========== 定制 Agent API ==========

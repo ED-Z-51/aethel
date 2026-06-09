@@ -12,6 +12,7 @@ type ChatMessage = { id: number; role: "user" | "assistant"; content: string; dr
 /** 规划摘要卡片（AI生成规划草案后展示，含确认/再调整按钮） */
 function PlanSummaryCard({ draft, onConfirm, onAdjust, saving }: { draft: any; onConfirm: () => void; onAdjust: () => void; saving: boolean }) {
   const phases = draft?.phases || []
+  const dailyHours = draft.daily_hours || draft.dailyHours
   return (
     <div className="border border-border rounded-lg p-4 bg-card mt-2 space-y-3">
       <div className="flex items-center gap-2 mb-1">
@@ -20,15 +21,30 @@ function PlanSummaryCard({ draft, onConfirm, onAdjust, saving }: { draft: any; o
         <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-primary/10 text-primary">{draft.duration_weeks || "?"}周</span>
       </div>
       {draft.goal && <p className="text-xs text-muted-foreground">目标：{draft.goal}</p>}
-      {draft.daily_hours && <p className="text-xs text-muted-foreground">每日可用：{draft.daily_hours}h</p>}
+      {dailyHours && <p className="text-xs text-muted-foreground">每日可用：{dailyHours}h</p>}
       <div className="space-y-2 max-h-48 overflow-y-auto">
-        {phases.map((ph: any, i: number) => (
+        {phases.map((ph: any, i: number) => {
+          const goals = ph.goals || []
+          const dailyTasks = ph.daily_tasks || []
+          const milestones = ph.milestones || []
+          const hasNewFormat = goals.length > 0 || dailyTasks.length > 0 || milestones.length > 0
+          return (
           <div key={i} className="p-2 rounded-md border border-border bg-background/50">
             <p className="text-xs font-medium">{ph.name}</p>
             {ph.description && <p className="text-[10px] text-muted-foreground mt-0.5">{ph.description}</p>}
-            <p className="text-[10px] text-muted-foreground mt-0.5">第{ph.week_start}-{ph.week_end}周 · {ph.tasks?.length || 0}项任务</p>
+            <p className="text-[10px] text-muted-foreground mt-0.5">第{ph.week_start}-{ph.week_end}周</p>
+            {hasNewFormat ? (
+              <div className="mt-1 space-y-0.5">
+                {goals.length > 0 && <p className="text-[10px] text-blue-600">📌 目标：{goals.map((g: any) => g.title + (g.target ? '→' + g.target : '')).join('、')}</p>}
+                {dailyTasks.length > 0 && <p className="text-[10px] text-green-600">📋 每日：{dailyTasks.map((d: any) => d.title).join('、')}</p>}
+                {milestones.length > 0 && <p className="text-[10px] text-red-600">📅 节点：{milestones.map((m: any) => (m.date || '') + ' ' + m.title).join('、')}</p>}
+              </div>
+            ) : (
+              <p className="text-[10px] text-muted-foreground mt-0.5">{ph.tasks?.length || 0}项任务</p>
+            )}
           </div>
-        ))}
+          )
+        })}
       </div>
       <div className="flex gap-2 pt-1">
         <button onClick={onConfirm} disabled={saving}

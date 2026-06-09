@@ -13,6 +13,7 @@ import com.aethel.mapper.AdjustmentMapper;
 import com.aethel.mapper.PlanMapper;
 import com.aethel.mapper.PlanPhaseMapper;
 import com.aethel.mapper.PlanTaskMapper;
+import com.aethel.mapper.TaskCompletionMapper;
 import com.aethel.mapper.TodoMapper;
 import com.aethel.mapper.UserProfileMapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -46,6 +47,7 @@ class PlanningServiceTest {
     @Mock private TodoMapper todoMapper;
     @Mock private MemoryService memoryService;
     @Mock private UserProfileMapper userProfileMapper;
+    @Mock private TaskCompletionMapper taskCompletionMapper;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private PlanningService planningService;
@@ -54,7 +56,7 @@ class PlanningServiceTest {
     void setUp() {
         planningService = new PlanningService(llmService, planMapper, planPhaseMapper,
                 planTaskMapper, adjustmentMapper, objectMapper, todoMapper,
-                memoryService, userProfileMapper);
+                memoryService, userProfileMapper, taskCompletionMapper);
     }
 
     // ==================== 生成规划 ====================
