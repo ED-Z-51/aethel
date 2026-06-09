@@ -28,14 +28,22 @@ export default function CalendarPage() {
   const allMilestones = data?.milestones ?? []
   const dailyTasks = data?.daily_tasks ?? []
 
+  const [selectedDay, setSelectedDay] = useState<string | null>(null)
+  const [dayTodos, setDayTodos] = useState<ApiDailyTaskItem[]>([])
+  const [togglingIds, setTogglingIds] = useState<Set<string>>(new Set())
+
+  // 当前活跃阶段（完整日期比较）
+  const currentPhase = phases.find((p) => {
+    if (!p.start_date || !p.end_date) return false
+    return todayStr >= p.start_date && todayStr <= p.end_date
+  })
+
   // 里程碑：只显示当前阶段的（按 selectedDay 所在阶段过滤，或默认当前阶段）
   const currentMilestones = allMilestones.filter(m => {
-    // 如果有选中日期，看该日期所在阶段
     if (selectedDay) {
       const phase = phases.find(p => selectedDay >= p.start_date && selectedDay <= p.end_date)
       return phase ? m.phase_name === phase.name : true
     }
-    // 否则只显示当前活跃阶段的里程碑
     return currentPhase ? m.phase_name === currentPhase.name : true
   })
   const highlightedMilestones = currentMilestones.filter(m => m.highlighted)
@@ -52,16 +60,11 @@ export default function CalendarPage() {
     return "partial"
   }
 
-  const [selectedDay, setSelectedDay] = useState<string | null>(null)
-  const [dayTodos, setDayTodos] = useState<ApiDailyTaskItem[]>([])
-  const [togglingIds, setTogglingIds] = useState<Set<string>>(new Set())
-
   /** 勾选/取消 daily_recurring 任务 */
   const handleToggleCompletion = async (planTaskId: string, currentCompleted: boolean) => {
     setTogglingIds(prev => new Set([...prev, planTaskId]))
     try {
       await calendarApi.toggleCompletion(planTaskId, !currentCompleted, selectedDay || undefined)
-      // 重新加载数据刷新状态
       const res = await calendarApi.getPhases()
       if (res.data) setData(res.data)
     } catch { /* 静默 */ }
@@ -75,12 +78,6 @@ export default function CalendarPage() {
       setDayTodos(found.items)
     }
   }
-
-  // 当前活跃阶段（完整日期比较）
-  const currentPhase = phases.find((p) => {
-    if (!p.start_date || !p.end_date) return false
-    return todayStr >= p.start_date && todayStr <= p.end_date
-  })
 
   // 月份导航
   const year = currentMonth.getFullYear()
