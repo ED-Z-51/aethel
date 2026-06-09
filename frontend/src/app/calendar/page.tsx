@@ -38,13 +38,14 @@ export default function CalendarPage() {
     return todayStr >= p.start_date && todayStr <= p.end_date
   })
 
-  // 里程碑：只显示当前阶段的（按 selectedDay 所在阶段过滤，或默认当前阶段）
+  // 里程碑：只显示当前阶段日期范围内的（按日期判断归属阶段）
   const currentMilestones = allMilestones.filter(m => {
-    if (selectedDay) {
-      const phase = phases.find(p => selectedDay >= p.start_date && selectedDay <= p.end_date)
-      return phase ? m.phase_name === phase.name : true
-    }
-    return currentPhase ? m.phase_name === currentPhase.name : true
+    if (!m.date) return false
+    const targetPhase = selectedDay
+      ? phases.find(p => selectedDay >= p.start_date && selectedDay <= p.end_date)
+      : currentPhase
+    if (!targetPhase) return true // 无匹配阶段则显示（如选中日期不在任何阶段内）
+    return m.date >= targetPhase.start_date && m.date <= targetPhase.end_date
   })
   const highlightedMilestones = currentMilestones.filter(m => m.highlighted)
   const highlightedDateSet = new Set(highlightedMilestones.map(m => m.date))
@@ -65,8 +66,15 @@ export default function CalendarPage() {
     setTogglingIds(prev => new Set([...prev, planTaskId]))
     try {
       await calendarApi.toggleCompletion(planTaskId, !currentCompleted, selectedDay || undefined)
+      // 重新加载数据，并刷新当前选中日的任务列表
       const res = await calendarApi.getPhases()
-      if (res.data) setData(res.data)
+      if (res.data) {
+        setData(res.data)
+        if (selectedDay) {
+          const refreshedDay = (res.data.daily_tasks || []).find(t => t.date === selectedDay)
+          if (refreshedDay) setDayTodos(refreshedDay.items || [])
+        }
+      }
     } catch { /* 静默 */ }
     setTogglingIds(prev => { const next = new Set(prev); next.delete(planTaskId); return next })
   }
