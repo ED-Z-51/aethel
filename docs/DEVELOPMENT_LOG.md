@@ -332,3 +332,65 @@ fcc5698 fix: CRUD API请求体字段改为snake_case以匹配后端Jackson配置
 - [ ] Phase 3：定制 Agent 简报同步管道
 - [ ] Phase 4：Agent 交接机制（信息包导出/导入）
 - [ ] 零封监测 + 跨周期对比
+
+---
+
+## 2026-06-09 Session 7 — 三段结构修复 + 日历同步链路打通
+
+### 做了什么
+- **问题分析**：检查 test5、test1、test2 用户的实际数据库数据，确认对话确认路径存在 4 个 Bug
+  - Bug 1: `savePlanFromConversation()` 只解析旧格式 `tasks[]`，忽略 `goals/daily_tasks/milestones`
+  - Bug 2: `assembleSystemPrompt()` 教 AI 输出旧格式
+  - Bug 3: `classifyAndFillPlan()` LLM 调用不稳定，第二次运行可能分不出 goal 和 milestone
+  - Bug 4: System Prompt 没告诉 AI "每次调整都要输出 [SAVE_PLAN]"
+
+- **Fix 1 — savePlanFromConversation() 重写**：
+  - 解析三段结构（goals → phase_goal / daily_tasks → daily_recurring / milestones → milestone）
+  - 原地更新而非"暂停+新建"，保持规划连续性
+  - 旧格式 `tasks[]` 作为兼容 fallback
+  - 注入 `TaskCompletionMapper`
+
+- **Fix 2 — System Prompt 修正**：
+  - `assembleSystemPrompt()` 的 [SAVE_PLAN] 示例改为三段格式
+  - 冷启动 prompt 同步更新
+  - 新增指令："每次用户确认都必须输出 [SAVE_PLAN]"
+
+- **Fix 3 — generatePlanDraft()**：prompt 和解析逻辑都改为三段格式
+
+- **Fix 4 — task_completions 写入 API**：
+  - `CalendarController` 新增 `POST /api/calendar/completions`
+  - 勾选/取消 daily_recurring 任务完成状态
+
+- **Fix 5 — 日历里程碑"混入"问题**：
+  - 移除 `generatePresetKeyDates()` 调用，只读用户自己的 plan_tasks
+  - 不再对所有考研用户自动添加预设节点
+
+- **Fix 6 — 前端优化**：
+  - PlanSummaryCard 展示三段内容（含 goals/daily_tasks/milestones）
+  - 日历每日任务展示 estimated_minutes
+  - api.ts 新增 `toggleCompletion()` 调用
+
+### 决策记录
+- **原地更新策略**：调整时不新建计划，避免多个 active 规划导致 getCurrentPlan() 取到空数据
+- **三段结构直接入库**：不再依赖不稳定的 classifyAndFillPlan() LLM 兜底
+- **移除系统预设里程碑**：generatePresetKeyDates() 给所有考研用户生成相同日期，用户误以为数据混入
+
+### 当前进度
+- Phase 1 核心后端：8/8 ✅
+- Phase 1 前端改造：6/6 ✅
+- Phase 2-4：⏳ 待开始
+
+### 本次 git log
+```
+8c1cbeb fix(planning): 对话确认规划路径改为三段结构+原地更新+task_completions写入API
+78eb76b fix(backend): System Prompt引导AI每次调整都输出[SAVE_PLAN]
+b4d7d4d fix(frontend): 日历每日任务展示预计时长(estimated_minutes)
+917ad50 fix(calendar): 移除generatePresetKeyDates系统预设节点，只读用户自己的里程碑
+```
+
+### 已知问题 / TODO
+- [ ] Phase 2：置信度前端展示 + 用户校正
+- [ ] Phase 3：定制 Agent 简报同步管道
+- [ ] Phase 4：Agent 交接机制（信息包导出/导入）
+- [ ] DashboardServiceTest 3 个预先存在的测试用例失败（非本次改动）
+- [ ] `CalendarService.generatePresetKeyDates` 方法保留但不再调用（可后续清理）
