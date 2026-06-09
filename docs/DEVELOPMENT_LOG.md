@@ -382,15 +382,24 @@ fcc5698 fix: CRUD API请求体字段改为snake_case以匹配后端Jackson配置
 
 ### 本次 git log
 ```
-8c1cbeb fix(planning): 对话确认规划路径改为三段结构+原地更新+task_completions写入API
-78eb76b fix(backend): System Prompt引导AI每次调整都输出[SAVE_PLAN]
-b4d7d4d fix(frontend): 日历每日任务展示预计时长(estimated_minutes)
-917ad50 fix(calendar): 移除generatePresetKeyDates系统预设节点，只读用户自己的里程碑
+b622b07 fix: Todo显示时长+AI分类补充用户确认流程
+cf4b099 docs: 追加Session 7开发日志
+8c1cbeb fix(planning): 对话确认规划三段结构+原地更新
+78eb76b fix(backend): System Prompt引导每次调整输出[SAVE_PLAN]
+b4d7d4d fix(frontend): 日历展示预计时长
+917ad50 fix(calendar): 移除系统预设节点
 ```
+
+### Session 7 后续追加
+- **Todo显示时长**：TodoService 合入 daily_recurring 时带上 `estimated_minutes`，前端显示 "120min" 标签
+- **AI分类补充+用户确认流程**：
+  - 新增 `POST /api/agent/check-draft` 端点，提交规划草案后先分类检查
+  - 三类齐全 → 直接保存
+  - 有缺失维度 → AI 补齐 → 前端展示补充内容（黄色警告卡片）→ 用户点击"确认补充内容并保存"或"再调整"
+  - 实现了文档中描述的"用户确认补充内容"闭环
 
 ### 已知问题 / TODO
 - [ ] Phase 2：置信度前端展示 + 用户校正
 - [ ] Phase 3：定制 Agent 简报同步管道
 - [ ] Phase 4：Agent 交接机制（信息包导出/导入）
 - [ ] DashboardServiceTest 3 个预先存在的测试用例失败（非本次改动）
-- [ ] `CalendarService.generatePresetKeyDates` 方法保留但不再调用（可后续清理）
