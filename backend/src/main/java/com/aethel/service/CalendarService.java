@@ -83,9 +83,8 @@ public class CalendarService {
             }
         }
 
-        // v2.0 P2: 系统内置关键节点（考研报名、考试日等）
-        List<Map<String, Object>> keyDates = generatePresetKeyDates(userId, activePlan);
-        milestones.addAll(keyDates);
+        // v2.0 P2: 系统内置关键节点（用户自己的 milestone 已在上面从 plan_tasks 读取）
+        // 注意：不再调用 generatePresetKeyDates()，避免所有考研用户看到相同的预设日期
 
         // v2.1: 自动为每个阶段起止日期生成 transition 类型里程碑
         for (PlanPhase phase : phases) {
@@ -198,6 +197,7 @@ public class CalendarService {
                         item.put("completed", false);
                         item.put("source", "daily_recurring");
                         item.put("phase_name", phaseNameMap.getOrDefault(dr.getPhaseId(), ""));
+                        item.put("estimated_minutes", dr.getEstimatedMinutes());
                         items.add(item);
                     }
                 }
