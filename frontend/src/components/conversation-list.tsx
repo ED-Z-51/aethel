@@ -1,6 +1,6 @@
 ﻿"use client"
 
-import { Plus, X, Search, LoaderCircle, PanelRightOpen } from "lucide-react"
+import { Plus, Search, LoaderCircle, PanelRightOpen } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useConversationStore, type ConversationItem } from "@/lib/store"
 
@@ -29,7 +29,7 @@ export function ConversationList({ loading, onSelect, onNew }: ConversationListP
   const { conversations, currentId, panelOpen, togglePanel } = useConversationStore()
 
   return (
-    <div className="absolute right-6 top-0 h-full flex flex-col items-end justify-start pt-[calc(10vh-40px)] z-50 pointer-events-none">
+    <div className="absolute right-6 top-0 h-full flex flex-col items-end justify-start pt-[calc(10vh-50px)] z-50 pointer-events-none">
       {/* 收起状态：右侧浮动胶囊 */}
       {!panelOpen && (
         <div className="flex items-center gap-0.5 px-2 py-1.5 rounded-full border border-border bg-card shadow-sm pointer-events-auto">
@@ -47,14 +47,14 @@ export function ConversationList({ loading, onSelect, onNew }: ConversationListP
 
       {/* 展开状态：浮动面板 — absolute 浮在对话页上方，不挤占布局 */}
       {panelOpen && (
-        <div className="absolute right-0 top-0 pt-[calc(10vh-40px)] pr-4 pointer-events-auto">
+        <div className="absolute right-0 top-0 pt-[calc(10vh-50px)] pr-4 pointer-events-auto">
           <div className="rounded-xl border border-border bg-card shadow-md flex flex-col overflow-hidden"
             style={{ height: "80vh", width: "17rem" }}>
             {/* 头部 */}
             <div className="flex items-center justify-between px-4 py-3 border-b border-border flex-shrink-0">
               <span className="text-sm font-medium">对话历史</span>
-              <button onClick={togglePanel} className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
-                <X className="h-4 w-4" />
+              <button onClick={togglePanel} className="p-1 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted transition-colors" title="收起列表">
+                <PanelRightOpen className="h-4 w-4" />
               </button>
             </div>
 

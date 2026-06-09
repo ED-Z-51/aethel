@@ -83,20 +83,44 @@ public class CalendarService {
             }
         }
 
-        // v2.0 P2: 系统内置关键节点 — 用户不需要自动预置，改为仅从规划任务获取
-        // List<Map<String, Object>> keyDates = generatePresetKeyDates(userId, activePlan);
-        // milestones.addAll(keyDates);
+        // v2.0 P2: 系统内置关键节点（考研报名、考试日等）
+        List<Map<String, Object>> keyDates = generatePresetKeyDates(userId, activePlan);
+        milestones.addAll(keyDates);
 
+        // v2.1: 自动为每个阶段起止日期生成 transition 类型里程碑
+        for (PlanPhase phase : phases) {
+            if (phase.getStartDate() != null) {
+                boolean exists = milestones.stream().anyMatch(m -> phase.getStartDate().toString().equals(m.get("date")));
+                if (!exists) {
+                    milestones.add(createKeyDate(phase.getStartDate(),
+                            "▶ " + phase.getName() + " 开始", "阶段开始: " + phase.getName(), "transition"));
+                }
+            }
+            if (phase.getEndDate() != null) {
+                boolean exists = milestones.stream().anyMatch(m -> phase.getEndDate().toString().equals(m.get("date")));
+                if (!exists) {
+                    milestones.add(createKeyDate(phase.getEndDate(),
+                            "■ " + phase.getName() + " 结束", "阶段结束: " + phase.getName(), "transition"));
+                }
+            }
+        }
+
+        // 日期范围覆盖当前月份
+        LocalDate calNow = LocalDate.now();
+        LocalDate firstOfMonth = calNow.withDayOfMonth(1);
+        LocalDate lastOfMonth = calNow.withDayOfMonth(calNow.lengthOfMonth());
         LocalDate startDate = phases.stream()
                 .map(PlanPhase::getStartDate)
                 .filter(Objects::nonNull)
                 .min(LocalDate::compareTo)
-                .orElse(LocalDate.now().minusDays(7));
+                .orElse(firstOfMonth);
         LocalDate endDate = phases.stream()
                 .map(PlanPhase::getEndDate)
                 .filter(Objects::nonNull)
                 .max(LocalDate::compareTo)
-                .orElse(LocalDate.now().plusDays(30));
+                .orElse(lastOfMonth);
+        if (startDate.isAfter(firstOfMonth)) startDate = firstOfMonth;
+        if (endDate.isBefore(lastOfMonth)) endDate = lastOfMonth;
 
         // v2.0: 查询日期范围内所有 Todo 明细并逐日分组
         List<Todo> allTodos = todoMapper.findByUserIdAndDueDateBetween(userId, startDate, endDate);
@@ -315,6 +339,7 @@ public class CalendarService {
         item.put("title", title);
         item.put("description", description);
         item.put("type", type);
+        item.put("highlighted", "exam".equals(type) || "transition".equals(type));
         return item;
     }
 
