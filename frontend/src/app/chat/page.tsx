@@ -71,6 +71,7 @@ export default function ChatPage() {
   const [hasProfile, setHasProfile] = useState<boolean | null>(null)
   const [savingDraft, setSavingDraft] = useState(false)
   const [pendingDraft, setPendingDraft] = useState<any>(null)
+  const [pendingSupplement, setPendingSupplement] = useState<{ draft: any; supplements: any[] } | null>(null)
   const [lastUpdated, setLastUpdated] = useState<string | null>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const nextId = useRef(1)
@@ -171,21 +172,60 @@ export default function ChatPage() {
     if (!pendingDraft) return
     setSavingDraft(true)
     try {
-      const res = await agentApi.generatePlan({
-        goal: pendingDraft.goal || "学习规划",
-        duration_weeks: pendingDraft.duration_weeks || 12,
-        daily_hours: pendingDraft.daily_hours || 3,
-        phases: pendingDraft.phases,
-      })
-      if (res.code === 200) {
-        setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "✅ 规划已确认保存！可以在「我的规划」页面查看详情。\n\n个人档案已生成，可在个人中心查看和校正。" }])
-        setHasProfile(true); setPendingDraft(null); loadConversationList()
-      } else {
-        setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "保存规划失败，请稍后再试。" }])
+      // 第一步：检查规划是否覆盖三类，如果不齐则补齐
+      const checkRes = await agentApi.checkDraft({ phases: pendingDraft.phases })
+      if (checkRes.data && !checkRes.data.complete) {
+        // 有不完整的维度，补齐了 → 展示补充内容让用户确认
+        setPendingSupplement({
+          draft: { ...pendingDraft, phases: checkRes.data.phases },
+          supplements: checkRes.data.phase_checks,
+        })
+        setPendingDraft(null)
+        setSavingDraft(false)
+        return
       }
+
+      // 第二步：三类齐全，直接保存
+      await savePlan(pendingDraft)
     } catch {
       setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "网络错误，请稍后再试。" }])
     } finally { setSavingDraft(false) }
+  }
+
+  /** 确认补齐后的规划 */
+  const handleConfirmSupplement = async () => {
+    if (!pendingSupplement) return
+    setSavingDraft(true)
+    try {
+      await savePlan(pendingSupplement.draft)
+      setPendingSupplement(null)
+    } catch {
+      setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "保存失败，请稍后再试。" }])
+    } finally { setSavingDraft(false) }
+  }
+
+  /** 拒绝补齐，回到调整 */
+  const handleRejectSupplement = () => {
+    if (!pendingSupplement) return
+    setPendingDraft(pendingSupplement.draft)
+    setPendingSupplement(null)
+    setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "好的，你觉得哪里不合适？比如时间太多、阶段划分不合理，或者目标需要调整？" }])
+  }
+
+  /** 实际保存规划到后端 */
+  const savePlan = async (draft: any) => {
+    const res = await agentApi.generatePlan({
+      goal: draft.goal || "学习规划",
+      duration_weeks: draft.duration_weeks || 12,
+      daily_hours: draft.daily_hours || 3,
+      phases: draft.phases,
+    })
+    if (res.code === 200) {
+      setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "✅ 规划已确认保存！可以在「我的规划」页面查看详情。\n\n个人档案已生成，可在个人中心查看和校正。" }])
+      setHasProfile(true); setPendingDraft(null); loadConversationList()
+    } else {
+      setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "保存规划失败，请稍后再试。" }])
+    }
   }
 
   const handleAdjustPlan = () => {
@@ -222,6 +262,45 @@ export default function ChatPage() {
                 ))
               )}
               <div ref={messagesEndRef} />
+
+              {/* 补充确认卡片：AI补齐了缺失维度，需要用户确认 */}
+              {pendingSupplement && (
+                <div className="max-w-3xl mx-auto">
+                  <div className="border border-amber-200 dark:border-amber-800 rounded-lg p-4 bg-amber-50 dark:bg-amber-950/20 mt-4 space-y-3">
+                    <div className="flex items-center gap-2">
+                      <Sparkles className="h-4 w-4 text-amber-600" />
+                      <span className="text-sm font-medium text-amber-800 dark:text-amber-200">AI 补充了以下内容</span>
+                    </div>
+                    <p className="text-xs text-amber-700 dark:text-amber-300">
+                      你的规划缺少部分维度的内容，AI 已自动补充。请在确认前查看：
+                    </p>
+                    <div className="space-y-2 max-h-48 overflow-y-auto">
+                      {pendingSupplement.supplements.map((check: any, i: number) => (
+                        <div key={i} className="p-2 rounded-md border border-amber-200 dark:border-amber-700 bg-white dark:bg-amber-950/40">
+                          <p className="text-xs font-medium">{check.name}</p>
+                          <div className="mt-1 space-y-0.5">
+                            {!check.has_goals && <p className="text-[10px] text-amber-600">🆕 补充了阶段目标</p>}
+                            {!check.has_daily_tasks && <p className="text-[10px] text-amber-600">🆕 补充了每日任务</p>}
+                            {!check.has_milestones && <p className="text-[10px] text-amber-600">🆕 补充了重要节点</p>}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <div className="flex gap-2 pt-1">
+                      <button onClick={handleConfirmSupplement} disabled={savingDraft}
+                        className="flex items-center gap-1 px-3 py-1.5 rounded-md bg-amber-600 text-white text-xs hover:bg-amber-700 disabled:opacity-50 transition-colors">
+                        {savingDraft ? <LoaderCircle className="h-3 w-3 animate-spin" /> : <ThumbsUp className="h-3 w-3" />}
+                        确认补充内容并保存
+                      </button>
+                      <button onClick={handleRejectSupplement} disabled={savingDraft}
+                        className="flex items-center gap-1 px-3 py-1.5 rounded-md border border-border text-xs text-muted-foreground hover:bg-muted transition-colors">
+                        <Edit3 className="h-3 w-3" />
+                        再调整
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
           </div>
           <div className="p-4 border-t border-border flex-shrink-0">

@@ -316,6 +316,10 @@ export const agentApi = {
   generatePlanDraft(params: { goal: string; duration_weeks: number; daily_hours: number; current_level?: string }) {
     return post<ApiGeneratePlanResponse>("/agent/plan-draft", params)
   },
+  /** v2.2: 检查规划草案分类（不保存），补齐缺失维度供用户确认 */
+  checkDraft(params: { phases: any[] }) {
+    return post<{ complete: boolean; message: string; phases: any[]; phase_checks: any[] }>("/agent/check-draft", params)
+  },
 }
 
 // ========== 规划管理 API ==========

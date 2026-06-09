@@ -252,6 +252,11 @@ export default function TodosPage() {
                     {todo.title}
                   </p>
                   <div className="flex items-center gap-2 mt-1">
+                    {(todo as any).estimated_minutes && (
+                      <span className="text-[10px] text-muted-foreground/60">
+                        {(todo as any).estimated_minutes}min
+                      </span>
+                    )}
                     <span className={"text-[10px] px-1.5 py-0.5 rounded-full " + priorityColors[todo.priority]}>
                       {todo.priority}
                     </span>

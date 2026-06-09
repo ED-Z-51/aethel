@@ -115,6 +115,7 @@ public class TodoService {
                             item.put("todo_id", "daily_" + task.getTaskId());
                             item.put("plan_task_id", task.getTaskId());
                             item.put("title", task.getTitle());
+                            item.put("estimated_minutes", task.getEstimatedMinutes());
                             item.put("priority", task.getPriority() != null ? task.getPriority() : "P1");
                             item.put("stage", phase.getName());
                             item.put("source", "daily_recurring");
