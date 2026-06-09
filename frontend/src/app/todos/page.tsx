@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from "react"
 import { AppLayout } from "@/components/app-layout"
 import { CheckSquare, Plus, Circle, Kanban, Filter, X, LoaderCircle, Clock } from "lucide-react"
-import { todoApi, timerApi, planningApi, type TodoItem, type TodoListData } from "@/lib/api"
+import { todoApi, timerApi, planningApi, calendarApi, type TodoItem, type TodoListData } from "@/lib/api"
 import { useAuthStore } from "@/lib/store"
 
 export default function TodosPage() {
@@ -83,6 +83,12 @@ export default function TodosPage() {
 
   const handleToggle = async (todo: TodoItem) => {
     if (todo.status === "completed") return
+    if (todo.source === "daily_recurring" && (todo as any).plan_task_id) {
+      // daily_recurring 通过 task_completions API 勾选
+      const res = await calendarApi.toggleCompletion((todo as any).plan_task_id, true, (todo as any).due_date || undefined)
+      if (res.code === 200) fetchTodos()
+      return
+    }
     const res = await todoApi.complete(todo.todo_id)
     if (res.code === 200) {
       fetchTodos()
@@ -285,8 +291,8 @@ export default function TodosPage() {
                 className="flex items-center gap-3 p-4 rounded-lg border border-border bg-card hover:bg-muted/50 transition-colors group"
               >
                 <button
-                  onClick={() => todo.source !== "daily_recurring" && handleToggle(todo)}
-                  className={"p-1 rounded flex-shrink-0 transition-colors " + (todo.status === "completed" ? "bg-primary text-primary-foreground" : todo.source === "daily_recurring" ? "bg-blue-500/20" : "bg-muted hover:bg-primary/20")}
+                  onClick={() => handleToggle(todo)}
+                  className={"p-1 rounded flex-shrink-0 transition-colors " + (todo.status === "completed" ? "bg-primary text-primary-foreground" : todo.source === "daily_recurring" ? "bg-blue-500/20 hover:bg-blue-500/30" : "bg-muted hover:bg-primary/20")}
                 >
                   {todo.status === "completed" ? <CheckSquare className="h-4 w-4" /> : <Circle className="h-4 w-4" />}
                 </button>
@@ -334,10 +340,9 @@ export default function TodosPage() {
                   )}
                 </div>
                 <button
-                  onClick={() => todo.source !== "daily_recurring" && handleDelete(todo.todo_id)}
-                  className={"p-1.5 rounded-md transition-all " + (todo.source === "daily_recurring" ? "opacity-0" : "opacity-0 group-hover:opacity-100 hover:bg-red-500/10 text-red-500")}
-                  title={todo.source === "daily_recurring" ? "" : "删除"}
-                  disabled={todo.source === "daily_recurring"}
+                  onClick={() => handleDelete(todo.todo_id)}
+                  className="p-1.5 rounded-md opacity-0 group-hover:opacity-100 hover:bg-red-500/10 text-red-500 transition-all"
+                  title="删除"
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>
