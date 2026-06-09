@@ -36,4 +36,9 @@ public interface TaskCompletionMapper extends BaseMapper<TaskCompletion> {
     int countByUserAndTaskAndDate(@Param("userId") String userId,
                                    @Param("planTaskId") String planTaskId,
                                    @Param("date") LocalDate date);
+
+    @Select("DELETE FROM task_completions WHERE user_id = #{userId} AND plan_task_id = #{planTaskId} AND completion_date = #{date}")
+    void deleteByUserAndTaskAndDate(@Param("userId") String userId,
+                                     @Param("planTaskId") String planTaskId,
+                                     @Param("date") LocalDate date);
 }

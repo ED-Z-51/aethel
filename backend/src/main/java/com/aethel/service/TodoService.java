@@ -4,6 +4,7 @@ import com.aethel.dto.response.ApiResponse;
 import com.aethel.entity.Plan;
 import com.aethel.entity.PlanPhase;
 import com.aethel.entity.PlanTask;
+import com.aethel.entity.TaskCompletion;
 import com.aethel.entity.Todo;
 import com.aethel.mapper.PlanMapper;
 import com.aethel.mapper.PlanPhaseMapper;
@@ -159,16 +160,38 @@ public class TodoService {
      */
     @Transactional
     public ApiResponse<?> completeTodo(String todoId) {
+        // v2.2: 支持合成 daily_recurring 任务的完成标记/取消
+        if (todoId != null && todoId.startsWith("daily_")) {
+            String planTaskId = todoId.substring("daily_".length());
+            String userId = getCurrentUserId();
+            LocalDate today = LocalDate.now();
+            int count = taskCompletionMapper.countByUserAndTaskAndDate(userId, planTaskId, today);
+            if (count > 0) {
+                taskCompletionMapper.deleteByUserAndTaskAndDate(userId, planTaskId, today);
+                return ApiResponse.success(Map.of("undo", true));
+            } else {
+                TaskCompletion tc = new TaskCompletion();
+                tc.setUserId(userId);
+                tc.setPlanTaskId(planTaskId);
+                tc.setCompletionDate(today);
+                tc.setCompletedAt(LocalDateTime.now());
+                taskCompletionMapper.insert(tc);
+                return ApiResponse.success(Map.of("completed", true));
+            }
+        }
+
         Todo todo = getOwnedTodo(todoId);
         if (todo == null) {
             return ApiResponse.error("待办事项不存在");
         }
+        // 切换完成状态
         if ("completed".equals(todo.getStatus())) {
-            return ApiResponse.error(409, "待办事项已完成");
+            todo.setStatus("pending");
+            todo.setCompletedAt(null);
+        } else {
+            todo.setStatus("completed");
+            todo.setCompletedAt(LocalDateTime.now());
         }
-
-        todo.setStatus("completed");
-        todo.setCompletedAt(LocalDateTime.now());
         todoMapper.updateById(todo);
 
         return ApiResponse.success(toMap(todo));

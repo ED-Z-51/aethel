@@ -3,7 +3,7 @@
 import { AppLayout } from "@/components/app-layout"
 import { Clock, Play, Pause, RotateCcw, CheckCircle, ListTodo, BarChart3, Zap, LoaderCircle, Kanban } from "lucide-react"
 import { useState, useEffect, useRef, useCallback } from "react"
-import { timerApi, planningApi, type ActiveTimer, type TodayData } from "@/lib/api"
+import { timerApi, todoApi, type ActiveTimer, type TodayData } from "@/lib/api"
 import { useAuthStore } from "@/lib/store"
 
 export default function TimerPage() {
@@ -29,19 +29,12 @@ export default function TimerPage() {
     if (!isLoggedIn || !showForm) return
     const loadPlanTasks = async () => {
       try {
-        const res = await planningApi.getCurrent()
+        const today = new Date().toISOString().substring(0, 10)
+        const res = await todoApi.list({ source: "daily_recurring", date: today })
         if (res.code === 200 && res.data) {
-          const data = res.data as any
           const tasks: { taskId: string; title: string; phaseName: string }[] = []
-          for (const phase of data.phases || []) {
-            const allPhaseTasks = [
-              ...(phase.tasks || []),
-              ...(phase.daily_tasks || []),
-            ]
-            for (const task of allPhaseTasks) {
-              if (task.type === "milestone" || task.taskCategory === "milestone") continue
-              tasks.push({ taskId: task.taskId || "", title: task.title || "", phaseName: phase.name || "" })
-            }
+          for (const todo of (res.data as any).todos || []) {
+            tasks.push({ taskId: todo.plan_task_id || todo.todo_id || "", title: todo.title || "", phaseName: todo.stage || "" })
           }
           setPlanTasks(tasks)
         }
