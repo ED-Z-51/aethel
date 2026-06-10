@@ -378,14 +378,15 @@ export const planningApi = {
   deletePhase(phaseId: string) {
     return del<{ deleted: boolean }>(`/plans/phases/${phaseId}`)
   },
-  createTask(data: { phaseId: string; planId: string; title: string; type?: string; priority?: string; estimatedMinutes?: number }) {
+  createTask(data: { phaseId: string; planId: string; title: string; type?: string; priority?: string; estimatedMinutes?: number; taskCategory?: string }) {
     return post<{ task_id: string; title: string }>("/plans/tasks", {
       phase_id: data.phaseId,
       plan_id: data.planId,
       title: data.title,
-      type: data.type,
+      type: data.type || data.taskCategory || "daily",
       priority: data.priority,
       estimated_minutes: data.estimatedMinutes,
+      task_category: data.taskCategory,
     })
   },
   updateTask(data: { taskId: string; title?: string; completed?: boolean; priority?: string; estimatedMinutes?: number }) {

@@ -58,6 +58,7 @@ export default function PlanningPage() {
   const [newStageEnd, setNewStageEnd] = useState("")
   const [showNewTaskFor, setShowNewTaskFor] = useState<number | null>(null)
   const [newTaskTitle, setNewTaskTitle] = useState("")
+  const [newTaskCategory, setNewTaskCategory] = useState<string>("daily_recurring")
   const [newItemIds, setNewItemIds] = useState<Set<string>>(new Set())
   const prevLoadedIdsRef = useRef<Set<string>>(new Set())
 
@@ -175,10 +176,13 @@ export default function PlanningPage() {
     const planId = await getPlanId()
     if (!planId) { alert("无法获取规划ID"); return }
     try {
-      const res = await planningApi.createTask({ phaseId: stage.phaseId, planId, title: newTaskTitle.trim() })
+      const res = await planningApi.createTask({
+        phaseId: stage.phaseId, planId, title: newTaskTitle.trim(),
+        taskCategory: newTaskCategory,
+      })
       if (res.code !== 200) { alert(res.message || "新增任务失败"); return }
       if (res.data) { const tid = (res.data as any).task_id; if (tid) setNewItemIds(prev => new Set([...prev, tid])) }
-      setShowNewTaskFor(null); setNewTaskTitle("")
+      setShowNewTaskFor(null); setNewTaskTitle(""); setNewTaskCategory("daily_recurring")
       await loadPlan()
     } catch { alert("新增任务失败") }
   }
@@ -495,21 +499,43 @@ export default function PlanningPage() {
               {editMode && (
                 <div className="flex gap-2 mt-2">
                   {showNewTaskFor === stageIndex ? (
-                    <div className="flex items-center gap-2 p-2 rounded-md border border-dashed border-border bg-muted/30 w-full">
-                      <input type="text" value={newTaskTitle} onChange={(e) => setNewTaskTitle(e.target.value)}
-                        placeholder="输入新每日任务名称" autoFocus
-                        className="flex-1 px-2 py-1 text-sm rounded border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary" />
-                      <button onClick={() => handleAddTask(stageIndex)} disabled={!newTaskTitle.trim()}
-                        className="px-2.5 py-1 rounded bg-primary text-primary-foreground text-xs hover:bg-primary/90 disabled:opacity-50 transition-colors">添加</button>
-                      <button onClick={() => { setShowNewTaskFor(null); setNewTaskTitle("") }}
-                        className="p-1 rounded text-muted-foreground hover:text-foreground transition-colors">
-                        <X className="h-3.5 w-3.5" />
-                      </button>
+                    <div className="flex flex-col gap-2 p-2 rounded-md border border-dashed border-border bg-muted/30 w-full">
+                      <div className="flex items-center gap-2">
+                        <input type="text" value={newTaskTitle} onChange={(e) => setNewTaskTitle(e.target.value)}
+                          placeholder="输入任务名称" autoFocus
+                          className="flex-1 px-2 py-1 text-sm rounded border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary" />
+                        <button onClick={() => handleAddTask(stageIndex)} disabled={!newTaskTitle.trim()}
+                          className="px-2.5 py-1 rounded bg-primary text-primary-foreground text-xs hover:bg-primary/90 disabled:opacity-50 transition-colors">添加</button>
+                        <button onClick={() => { setShowNewTaskFor(null); setNewTaskTitle(""); setNewTaskCategory("daily_recurring") }}
+                          className="p-1 rounded text-muted-foreground hover:text-foreground transition-colors">
+                          <X className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                      {/* Fix 9f: 分类选择器 */}
+                      <div className="flex gap-1.5">
+                        {([
+                          { value: "phase_goal", label: "🎯 阶段目标" },
+                          { value: "daily_recurring", label: "📋 每日任务" },
+                          { value: "milestone", label: "📅 重要节点" },
+                        ] as const).map((opt) => (
+                          <button
+                            key={opt.value}
+                            onClick={() => setNewTaskCategory(opt.value)}
+                            className={`px-2 py-0.5 rounded text-[10px] border transition-colors ${
+                              newTaskCategory === opt.value
+                                ? "bg-primary text-primary-foreground border-primary"
+                                : "border-border text-muted-foreground hover:bg-muted"
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        ))}
+                      </div>
                     </div>
                   ) : (
                     <button onClick={() => { setShowNewTaskFor(stageIndex); setShowNewStage(false) }}
                       className="flex items-center gap-1 px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground hover:bg-muted rounded-md transition-colors w-full border border-dashed border-border">
-                      <Plus className="h-3 w-3" />新增每日任务（将同步到日历和Todo）
+                      <Plus className="h-3 w-3" />新增任务
                     </button>
                   )}
                 </div>

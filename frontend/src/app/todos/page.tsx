@@ -23,6 +23,8 @@ export default function TodosPage() {
   const [newTitle, setNewTitle] = useState("")
   const [newPriority, setNewPriority] = useState("P1")
   const [newStage, setNewStage] = useState("")
+  // Fix 1: 日期选择
+  const [newDueDate, setNewDueDate] = useState(new Date().toISOString().substring(0, 10))
   // 可选阶段列表
   const [stageOptions, setStageOptions] = useState<string[]>([])
 
@@ -109,11 +111,13 @@ export default function TodosPage() {
       priority: newPriority,
       stage: newStage || undefined,
       source: "manual",
+      due_date: newDueDate,
     })
     if (res.code === 200) {
       setNewTitle("")
       setNewPriority("P1")
       setNewStage("")
+      setNewDueDate(new Date().toISOString().substring(0, 10))
       setShowNew(false)
       fetchTodos()
     } else {
@@ -248,13 +252,21 @@ export default function TodosPage() {
               <select
                 value={newStage}
                 onChange={(e) => setNewStage(e.target.value)}
-                className="w-full px-4 py-2.5 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring mb-4"
+                className="w-full px-4 py-2.5 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring mb-3"
               >
                 <option value="">所属阶段（选填）</option>
                 {stageOptions.map((s) => (
                   <option key={s} value={s}>{s}</option>
                 ))}
               </select>
+              {/* Fix 1: 日期选择器 */}
+              <label className="text-xs text-muted-foreground block mb-1">截止日期</label>
+              <input
+                type="date"
+                value={newDueDate}
+                onChange={(e) => setNewDueDate(e.target.value)}
+                className="w-full px-4 py-2.5 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring mb-4"
+              />
               <div className="flex gap-2">
                 <button onClick={handleCreate} className="flex-1 px-4 py-2.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors text-sm font-medium">
                   创建
@@ -340,9 +352,15 @@ export default function TodosPage() {
                   )}
                 </div>
                 <button
-                  onClick={() => handleDelete(todo.todo_id)}
+                  onClick={() => {
+                    if (todo.source === "daily_recurring") {
+                      if (confirm('确定忽略今天的该任务？再次点击可恢复。')) handleDelete(todo.todo_id)
+                    } else {
+                      if (confirm('确定删除此任务？')) handleDelete(todo.todo_id)
+                    }
+                  }}
                   className="p-1.5 rounded-md opacity-0 group-hover:opacity-100 hover:bg-red-500/10 text-red-500 transition-all"
-                  title="删除"
+                  title={todo.source === "daily_recurring" ? "忽略当天" : "删除"}
                 >
                   <X className="h-3.5 w-3.5" />
                 </button>

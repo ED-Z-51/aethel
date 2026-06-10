@@ -30,7 +30,7 @@ export default function TimerPage() {
     const loadPlanTasks = async () => {
       try {
         const today = new Date().toISOString().substring(0, 10)
-        const res = await todoApi.list({ source: "daily_recurring", date: today })
+        const res = await todoApi.list({ source: "all", date: today })
         if (res.code === 200 && res.data) {
           const tasks: { taskId: string; title: string; phaseName: string }[] = []
           for (const todo of (res.data as any).todos || []) {

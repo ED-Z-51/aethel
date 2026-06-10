@@ -403,3 +403,117 @@ b4d7d4d fix(frontend): 日历展示预计时长
 - [ ] Phase 3：定制 Agent 简报同步管道
 - [ ] Phase 4：Agent 交接机制（信息包导出/导入）
 - [ ] DashboardServiceTest 3 个预先存在的测试用例失败（非本次改动）
+
+---
+
+## 2026-06-10 Session 8 — 同步链路全面排查 + 文档同步
+
+### 做了什么
+- **全面排查同步链路断点**：逐条跟踪 Todo→日历→番茄钟→AI 的数据流，发现 6 条未打通链路
+- **链路断裂定位**：
+  - **Todo→日历断链**：`todos/page.tsx` `handleCreate()` 不传 `due_date`，日历 `findByUserIdAndDueDateBetween` 查不到
+  - **Todo→番茄钟断链**：`timer/page.tsx` 只 `todoApi.list({source:"daily_recurring"})`，手动 Todo (source=manual) 被过滤
+  - **daily_recurring 不可删除**：`todo_id="daily_xxx"` 为合成 ID，`TodoService.deleteTodo()` 调 `selectById` 返回 null
+  - **日历不能增删改**：日历页只有展示+勾选，无创建/编辑/删除当天任务的能力
+  - **AI 不知晓手动调整**：`MemoryService.assembleSystemPrompt()` 不读 `adjustments` 表，AI 看不到用户的手动增删改
+  - **日历响应结构不一致**：todo 项与 daily_recurring 项字段集不同（缺少 `plan_task_id`/`phase_name`/`estimated_minutes`）
+- **文档同步**：
+  - `docs/版本2.0优化方案.md` — 新增"同步链路断裂检查清单" + §6.7 修复步骤 + §6.9 关键交互细节扩展 + §6.10 优先级速查重写 + 更新记录
+  - `CLAUDE.md` — 更新 Phase 1 完成状态和当前重点方向
+  - `docs/DEVELOPMENT_LOG.md` — 追加本 Session 记录
+
+### 决策记录
+- **自笔记触发策略**：每 5 条对话消息 + 距离上次触发 ≥ 2 小时调 LLM 更新画像，避免频繁调用
+- **daily_recurring 删除策略**：不真删除 plan_task，写入 `task_completions.ignored` 标记当天隐藏
+- **日历 CRUD 策略**：复用 TodoService 创建/更新/删除逻辑，CalendarController 只做路由转发
+
+### 当前进度
+- Phase 1 核心后端：8/8 ✅
+- Phase 1 前端改造：6/6 ✅（已全部完成）
+- **同步链路修复**：0/12 🟡（方案已完成，待执行）
+  - 第一批（链路打通）：Fix 1-6 ⏳
+  - 第二批（AI 增强）：Fix 7-10 ⏳
+  - 第三批（功能补全）：Fix 11-12 ⏳
+
+### 已知问题 / TODO
+- [ ] **Fix 1**: Todo 新建传 due_date（前端: todos/page.tsx 日期选择器）
+- [ ] **Fix 2**: 番茄钟加载全部来源 Todo（前端: timer/page.tsx）
+- [ ] **Fix 3**: daily_recurring 支持忽略（后端: deleteTodo）
+- [ ] **Fix 4**: 日历支持增删改当天任务（后端+前端）
+- [ ] **Fix 5**: 日历响应结构统一（后端: CalendarService）
+- [ ] **Fix 6**: 手动变更注入 System Prompt（后端: assembleSystemPrompt）
+- [ ] **Fix 7**: 本周执行数据注入 Prompt（后端）
+- [ ] **Fix 8**: 自笔记机制（后端）
+- [ ] **Fix 9**: 手动编辑新增 taskCategory（后端+前端）
+- [ ] **Fix 10**: weekly 任务接入日历（后端）
+- [ ] **Fix 11**: 对话标题自动生成（前端）
+- [ ] **Fix 12**: Agent 报告管道联通（后端）
+- [ ] DashboardServiceTest 3 个预先存在的测试用例失败（非本次改动）
+
+### 本次 git log
+```
+（文档更新，尚无代码改动）
+```
+
+### 下次开始前要了解的事
+1. 当前分支 `feature/agent-integration`，工作区干净
+2. 链路修复共有 12 项，分三批执行。第一批 Fix 1-6 是打通工具联动的关键
+3. Fix 1 和 Fix 2 可以并行做（都是前端，改不同文件）
+4. Fix 1+2+4 做完后才能验证"手动 Todo → 日历 → 番茄钟"链路是否真正打通
+
+---
+
+## 2026-06-10 Session 9 — Agent C 同步链路修复（Fix 1、2、3、9f、11）
+
+### 做了什么
+- **Fix 1: Todo 新建传 due_date**（前端 `todos/page.tsx`）
+  - 新增 `newDueDate` 状态，默认今天
+  - 新建弹窗增加 `<input type="date">` 日期选择器
+  - `handleCreate()` 传 `due_date` 到 `todoApi.create()`
+  - 重置时清空日期
+
+- **Fix 2: 番茄钟加载全部来源 Todo**（前端 `timer/page.tsx`）
+  - `loadPlanTasks()` 中 `source:"daily_recurring"` → `source:"all"`
+  - 手动 Todo 现在可见于番茄钟任务列表
+
+- **Fix 3: daily_recurring 支持忽略**（后端 `TodoService.java` + `TaskCompletionMapper.java` + 前端 `todos/page.tsx`）
+  - 后端 `TaskCompletionMapper.java`：新增 `countCompletedByUserAndTaskAndDate()` / `countIgnoredByUserAndTaskAndDate()` / `deleteIgnoredByUserAndTaskAndDate()`
+  - 后端 `TodoService.java`：`deleteTodo()` 识别 `daily_` 前缀 → 写入 `completed=false` 忽略标记；支持切换忽略/取消忽略
+  - 后端 `TodoService.java`：`listTodos()` 合入时跳过已忽略的任务
+  - 后端 `TodoService.java`：`completeTodo()` 改用 `countCompletedByUserAndTaskAndDate()`（忽略不计入完成）
+  - 前端 `todos/page.tsx`：`daily_recurring` 项删除按钮改为"忽略当天"+确认弹窗
+
+- **Fix 11: 对话标题自动生成**（前端 `chat/page.tsx`）— **已实现，确认无需改动**
+  - `loadConversationList()` 已从首条消息截取 20 字作为标题
+  - 发送消息后自动刷新列表更新标题
+
+- **Fix 9f: 手动编辑分类选择器**（前端 `planning/page.tsx` + `api.ts`）
+  - 新增 `newTaskCategory` 状态（默认 `daily_recurring`）
+  - 新增任务时显示三段式分类选择器（🎯 阶段目标 / 📋 每日任务 / 📅 重要节点）
+  - `api.ts` `createTask()` 支持 `taskCategory` 参数，同时传 `type` + `task_category` 给后端
+
+### 决策记录
+- **忽略 vs 删除**：`daily_recurring` 用 `task_completions.completed=false` 标记忽略而非真删除，保持可逆
+- **分类选择器默认值**：默认 `daily_recurring` 因该类任务最常见（同步日历/Todo）
+
+### 当前进度
+- Fix 1: ✅
+- Fix 2: ✅
+- Fix 3: ✅
+- Fix 5: (由 Agent A 完成)
+- Fix 4: (由 Agent A 完成)
+- Fix 6: (由 Agent B 完成)
+- Fix 9f: ✅
+- Fix 11: ✅（已实现）
+- Fix 7/8/10/12: (待其他 Agent)
+
+### 编译状态
+- ✅ TypeScript `tsc --noEmit` 通过
+- ✅ Maven `compile` 通过
+
+### 下次开始前要了解的事
+1. Agent C 的 5 项 Fix 已全部完成（Fix 1/2/3/9f/11）
+2. Fix 11 已在前端实现（首条消息截取20字做标题），无需额外改动
+3. Fix 3 后端改动已就绪，但需要在已有 `task_completions` 记录的日期上验证忽略/取消忽略切换逻辑
+4. Fix 1+2 做完后，手动 Todo 可在日历和番茄钟中可见，等待 Fix 4（日历 CRUD）合入后即可完整验证
+5. 待 Agent A 完成 Fix 5+4、Agent B 完成 Fix 6+7+8+12 后，可进入联调验证

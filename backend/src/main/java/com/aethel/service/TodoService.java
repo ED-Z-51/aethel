@@ -109,8 +109,15 @@ public class TodoService {
                                 .anyMatch(m -> task.getTitle().equals(m.get("title")));
                         if (!alreadyExists) {
                             // 检查该日是否已完成
-                            int done = taskCompletionMapper.countByUserAndTaskAndDate(
+                            int done = taskCompletionMapper.countCompletedByUserAndTaskAndDate(
                                     userId, task.getTaskId(), filterDate);
+                            // Fix 3: 检查是否被忽略（有记录但 completed=false 也是忽略）
+                            int ignored = taskCompletionMapper.countAnyByUserAndTaskAndDate(
+                                    userId, task.getTaskId(), filterDate);
+                            if (ignored > 0 && done == 0) {
+                                // 被忽略且未完成 → 跳过
+                                continue;
+                            }
                             Map<String, Object> item = new LinkedHashMap<>();
                             item.put("todo_id", "daily_" + task.getTaskId());
                             item.put("plan_task_id", task.getTaskId());
@@ -166,7 +173,7 @@ public class TodoService {
             String planTaskId = todoId.substring("daily_".length());
             String userId = getCurrentUserId();
             LocalDate today = LocalDate.now();
-            int count = taskCompletionMapper.countByUserAndTaskAndDate(userId, planTaskId, today);
+            int count = taskCompletionMapper.countCompletedByUserAndTaskAndDate(userId, planTaskId, today);
             if (count > 0) {
                 taskCompletionMapper.deleteByUserAndTaskAndDate(userId, planTaskId, today);
                 return ApiResponse.success(Map.of("undo", true));
@@ -230,6 +237,31 @@ public class TodoService {
      */
     @Transactional
     public ApiResponse<?> deleteTodo(String todoId) {
+        // Fix 3: daily_recurring 合成 ID "daily_{planTaskId}" → 写入忽略标记
+        if (todoId != null && todoId.startsWith("daily_")) {
+            String planTaskId = todoId.substring("daily_".length());
+            String userId = getCurrentUserId();
+            LocalDate today = LocalDate.now();
+            // 切换忽略状态：无忽略记录 → 写入；已有忽略记录 → 删除（取消忽略）
+            int ignoredCount = taskCompletionMapper.countIgnoredByUserAndTaskAndDate(userId, planTaskId, today);
+            if (ignoredCount > 0) {
+                // 取消忽略：删除所有 completed=false 记录
+                taskCompletionMapper.deleteIgnoredByUserAndTaskAndDate(userId, planTaskId, today);
+                return ApiResponse.success("已取消忽略", null);
+            } else {
+                // 写入忽略标记（completed=false 表示忽略）
+                // 同时删除旧的 completed=true 记录（选做：保留完成记录但忽略）
+                TaskCompletion ignore = new TaskCompletion();
+                ignore.setUserId(userId);
+                ignore.setPlanTaskId(planTaskId);
+                ignore.setCompletionDate(today);
+                ignore.setCompleted(false);
+                ignore.setCompletedAt(LocalDateTime.now());
+                taskCompletionMapper.insert(ignore);
+                return ApiResponse.success("已忽略", null);
+            }
+        }
+
         Todo todo = getOwnedTodo(todoId);
         if (todo == null) {
             return ApiResponse.error("待办事项不存在");

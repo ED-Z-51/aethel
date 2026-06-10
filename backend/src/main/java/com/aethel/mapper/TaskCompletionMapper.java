@@ -32,10 +32,30 @@ public interface TaskCompletionMapper extends BaseMapper<TaskCompletion> {
                                                    @Param("endDate") LocalDate endDate);
 
     @Select("SELECT COUNT(*) FROM task_completions " +
+            "WHERE user_id = #{userId} AND plan_task_id = #{planTaskId} AND completion_date = #{date} AND completed = TRUE")
+    int countCompletedByUserAndTaskAndDate(@Param("userId") String userId,
+                                            @Param("planTaskId") String planTaskId,
+                                            @Param("date") LocalDate date);
+
+    /** Fix 3: 检查是否有忽略记录（无需区分 completed 状态） */
+    @Select("SELECT COUNT(*) FROM task_completions " +
             "WHERE user_id = #{userId} AND plan_task_id = #{planTaskId} AND completion_date = #{date}")
-    int countByUserAndTaskAndDate(@Param("userId") String userId,
-                                   @Param("planTaskId") String planTaskId,
-                                   @Param("date") LocalDate date);
+    int countAnyByUserAndTaskAndDate(@Param("userId") String userId,
+                                      @Param("planTaskId") String planTaskId,
+                                      @Param("date") LocalDate date);
+
+    /** Fix 3: 统计 ignored（completed=false）记录数 */
+    @Select("SELECT COUNT(*) FROM task_completions " +
+            "WHERE user_id = #{userId} AND plan_task_id = #{planTaskId} AND completion_date = #{date} AND completed = FALSE")
+    int countIgnoredByUserAndTaskAndDate(@Param("userId") String userId,
+                                          @Param("planTaskId") String planTaskId,
+                                          @Param("date") LocalDate date);
+
+    /** Fix 3: 删除 ignored（completed=false）记录 */
+    @Select("DELETE FROM task_completions WHERE user_id = #{userId} AND plan_task_id = #{planTaskId} AND completion_date = #{date} AND completed = FALSE")
+    void deleteIgnoredByUserAndTaskAndDate(@Param("userId") String userId,
+                                            @Param("planTaskId") String planTaskId,
+                                            @Param("date") LocalDate date);
 
     @Select("DELETE FROM task_completions WHERE user_id = #{userId} AND plan_task_id = #{planTaskId} AND completion_date = #{date}")
     void deleteByUserAndTaskAndDate(@Param("userId") String userId,
