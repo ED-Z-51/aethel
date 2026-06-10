@@ -8,6 +8,7 @@ import com.aethel.entity.UserProfile;
 import com.aethel.mapper.PlanMapper;
 import com.aethel.mapper.PlanPhaseMapper;
 import com.aethel.mapper.PlanTaskMapper;
+import com.aethel.mapper.TaskCompletionMapper;
 import com.aethel.mapper.TodoMapper;
 import com.aethel.mapper.UserProfileMapper;
 import lombok.RequiredArgsConstructor;
@@ -29,6 +30,7 @@ public class CalendarService {
     private final PlanTaskMapper planTaskMapper;
     private final TodoMapper todoMapper;
     private final UserProfileMapper userProfileMapper;
+    private final TaskCompletionMapper taskCompletionMapper;
 
     public Map<String, Object> getCalendarPhases() {
         String userId = getCurrentUserId();
@@ -209,12 +211,15 @@ public class CalendarService {
                     boolean alreadyExists = items.stream()
                             .anyMatch(i -> dr.getTitle().equals(i.get("title")));
                     if (!alreadyExists) {
+                        // Bug 3: 查询 task_completions 获取该日实际完成状态
+                        int doneCount = taskCompletionMapper.countCompletedByUserAndTaskAndDate(
+                                userId, dr.getTaskId(), date);
                         Map<String, Object> item = new LinkedHashMap<>();
                         // Fix 5: 统一字段 — daily_recurring 项补齐 id
                         item.put("id", dr.getTaskId());
                         item.put("plan_task_id", dr.getTaskId());
                         item.put("title", dr.getTitle());
-                        item.put("completed", false);
+                        item.put("completed", doneCount > 0);  // Bug 3: 查task_completions
                         item.put("source", "daily_recurring");
                         item.put("phase_name", phaseNameMap.getOrDefault(dr.getPhaseId(), ""));
                         item.put("estimated_minutes", dr.getEstimatedMinutes());

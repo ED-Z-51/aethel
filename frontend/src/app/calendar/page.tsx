@@ -54,7 +54,8 @@ export default function CalendarPage() {
     const targetPhase = selectedDay
       ? phases.find(p => md >= String(p.start_date).substring(0, 10) && md <= String(p.end_date).substring(0, 10))
       : currentPhase
-    if (!targetPhase) return true
+    // Bug 2: 找不到归属阶段时不显示
+    if (!targetPhase) return false
     const sd = String(targetPhase.start_date).substring(0, 10)
     const ed = String(targetPhase.end_date).substring(0, 10)
     return md >= sd && md <= ed
@@ -386,16 +387,16 @@ export default function CalendarPage() {
           </div>
         )}
 
-        {/* 关键节点列表 */}
-        {data?.milestones && data.milestones.length > 0 && (
+        {/* 关键节点列表（Bug 2: 只显示当前阶段） */}
+        {currentMilestones.length > 0 && (
           <div className="mt-4 p-4 rounded-lg border border-border bg-card">
             <div className="flex items-center gap-2 mb-3">
               <Calendar className="h-4 w-4 text-primary" />
               <h3 className="font-medium text-sm">关键节点</h3>
-              <span className="text-xs text-muted-foreground ml-auto">{data.milestones.length} 个节点</span>
+              <span className="text-xs text-muted-foreground ml-auto">{currentMilestones.length} 个节点</span>
             </div>
             <div className="space-y-1.5 max-h-48 overflow-y-auto">
-              {data.milestones.map((m, i) => {
+              {currentMilestones.map((m, i) => {
                 const type = (m as any).type || "plan"
                 const isHighlighted = (m as any).highlighted
                 const colorMap: Record<string, string> = {

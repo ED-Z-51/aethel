@@ -193,14 +193,27 @@ public class TodoService {
             return ApiResponse.error("待办事项不存在");
         }
         // 切换完成状态
+        boolean nowCompleted;
         if ("completed".equals(todo.getStatus())) {
             todo.setStatus("pending");
             todo.setCompletedAt(null);
+            nowCompleted = false;
         } else {
             todo.setStatus("completed");
             todo.setCompletedAt(LocalDateTime.now());
+            nowCompleted = true;
         }
         todoMapper.updateById(todo);
+
+        // Bug 4: 同步到关联的 plan_task（里程碑/阶段目标勾选联动）
+        if (todo.getPlanTaskId() != null) {
+            PlanTask planTask = planTaskMapper.selectById(todo.getPlanTaskId());
+            if (planTask != null && ("milestone".equals(planTask.getTaskCategory())
+                    || "phase_goal".equals(planTask.getTaskCategory()))) {
+                planTask.setCompleted(nowCompleted);
+                planTaskMapper.updateById(planTask);
+            }
+        }
 
         return ApiResponse.success(toMap(todo));
     }

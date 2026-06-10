@@ -621,19 +621,27 @@ public class PlanningService {
         List<Map<String, Object>> phaseList = new ArrayList<>();
 
         for (PlanPhase phase : phases) {
-            // v2.0: 从 Todo 完成率实时计算阶段进度
+            // v2.0: 从 phase_goal + milestone 的完成率计算阶段进度
+            // Bug 4: 进度关联阶段目标和重要节点（非 todo 勾选数）
             BigDecimal realProgress = BigDecimal.ZERO;
-            if (phase.getStartDate() != null && phase.getEndDate() != null) {
-                List<Todo> todos = todoMapper.findByUserIdAndDueDateBetween(
-                        userId, phase.getStartDate(), phase.getEndDate());
-                long total = todos.size();
-                long completed = todos.stream()
-                        .filter(t -> "completed".equals(t.getStatus()))
-                        .count();
-                if (total > 0) {
-                    realProgress = BigDecimal.valueOf((double) completed / total)
-                            .setScale(3, java.math.RoundingMode.HALF_UP);
+            List<PlanTask> tasks = planTaskMapper.findByPhaseId(phase.getPhaseId());
+            long goalTotal = 0, goalDone = 0;
+            long msTotal = 0, msDone = 0;
+            for (PlanTask t : tasks) {
+                String cat = t.getTaskCategory();
+                if ("phase_goal".equals(cat)) {
+                    goalTotal++;
+                    if (Boolean.TRUE.equals(t.getCompleted())) goalDone++;
+                } else if ("milestone".equals(cat)) {
+                    msTotal++;
+                    if (Boolean.TRUE.equals(t.getCompleted())) msDone++;
                 }
+            }
+            long total = goalTotal + msTotal;
+            long completed = goalDone + msDone;
+            if (total > 0) {
+                realProgress = BigDecimal.valueOf((double) completed / total)
+                        .setScale(3, java.math.RoundingMode.HALF_UP);
             }
 
             // v2.0: 自动判定阶段状态（有手动状态时优先使用）
@@ -648,8 +656,7 @@ public class PlanningService {
                 phaseStatus = "pending";
             }
 
-            // v2.2: 获取阶段内任务列表，按 task_category 分组
-            List<PlanTask> tasks = planTaskMapper.findByPhaseId(phase.getPhaseId());
+            // v2.2: 按 task_category 分组（tasks 已在进度计算中加载）
             List<Map<String, Object>> goalList = new ArrayList<>();
             List<Map<String, Object>> dailyList = new ArrayList<>();
             List<Map<String, Object>> milestoneList = new ArrayList<>();
