@@ -1,10 +1,12 @@
 package com.aethel.service;
 
+import com.aethel.entity.Adjustment;
 import com.aethel.entity.ChatMessage;
 import com.aethel.entity.Plan;
 import com.aethel.entity.PlanPhase;
 import com.aethel.entity.Todo;
 import com.aethel.entity.UserProfile;
+import com.aethel.mapper.AdjustmentMapper;
 import com.aethel.mapper.ChatMessageMapper;
 import com.aethel.mapper.PlanMapper;
 import com.aethel.mapper.PlanPhaseMapper;
@@ -19,7 +21,9 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.*;
+import java.util.stream.Collectors;
 
 /**
  * 记忆系统业务逻辑
@@ -42,6 +46,7 @@ public class MemoryService {
     private final PlanPhaseMapper planPhaseMapper;
     private final TodoMapper todoMapper;
     private final TaskCompletionMapper taskCompletionMapper;
+    private final AdjustmentMapper adjustmentMapper;
     private final LLMService llmService;
 
     /**
@@ -276,7 +281,23 @@ public class MemoryService {
         }
         sb.append("\n");
 
-        // ── Part 6: 策略与风险 ──
+        // ── Part 6: 近期调整记录（Fix 6: 手动变更注入 System Prompt） ──
+        List<Adjustment> recentAdjustments = adjustmentMapper.findRecentByUserId(userId, 5);
+        if (!recentAdjustments.isEmpty()) {
+            sb.append("【近期调整记录】\n");
+            for (Adjustment adj : recentAdjustments) {
+                sb.append("- ").append(nullToEmpty(adj.getReason()))
+                        .append(" | 状态：").append(nullToEmpty(adj.getStatus()))
+                        .append(" | 时间：").append(adj.getCreatedAt() != null ? adj.getCreatedAt().toLocalDate() : "")
+                        .append("\n");
+                if (adj.getIntentionTag() != null) {
+                    sb.append("  意图：").append(adj.getIntentionTag()).append("\n");
+                }
+            }
+            sb.append("\n");
+        }
+
+        // ── Part 7: 策略与风险 ──
         if (profile.getStrategyNotes() != null) {
             sb.append("【核心策略】\n").append(profile.getStrategyNotes()).append("\n\n");
         }
