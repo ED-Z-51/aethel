@@ -4,12 +4,14 @@ import com.aethel.entity.Adjustment;
 import com.aethel.entity.ChatMessage;
 import com.aethel.entity.Plan;
 import com.aethel.entity.PlanPhase;
+import com.aethel.entity.TaskCompletion;
 import com.aethel.entity.Todo;
 import com.aethel.entity.UserProfile;
 import com.aethel.mapper.AdjustmentMapper;
 import com.aethel.mapper.ChatMessageMapper;
 import com.aethel.mapper.PlanMapper;
 import com.aethel.mapper.PlanPhaseMapper;
+import com.aethel.mapper.PomodoroRecordMapper;
 import com.aethel.mapper.TaskCompletionMapper;
 import com.aethel.mapper.TodoMapper;
 import com.aethel.mapper.UserProfileMapper;
@@ -47,6 +49,7 @@ public class MemoryService {
     private final TodoMapper todoMapper;
     private final TaskCompletionMapper taskCompletionMapper;
     private final AdjustmentMapper adjustmentMapper;
+    private final PomodoroRecordMapper pomodoroRecordMapper;
     private final LLMService llmService;
 
     /**
@@ -278,6 +281,87 @@ public class MemoryService {
             sb.append("- 未完成：\n");
             todayTodos.stream().filter(t -> !"completed".equals(t.getStatus())).forEach(t ->
                     sb.append("  · ").append(nullToEmpty(t.getTitle())).append("\n"));
+        }
+        sb.append("\n");
+
+        // ── Part 6.5: 本周执行数据（Fix 7: 周完成率/连续未完成/周环比/各科时长） ──
+        LocalDate weekStart = today.with(java.time.DayOfWeek.MONDAY);
+        LocalDate weekEnd = today.with(java.time.DayOfWeek.SUNDAY);
+        LocalDate lastWeekStart = weekStart.minusDays(7);
+        LocalDate lastWeekEnd = weekEnd.minusDays(7);
+
+        // 本周 Todo 统计
+        List<Todo> weekTodos = todoMapper.findByUserIdAndDueDateBetween(userId, weekStart, weekEnd);
+        long weekTodoComplete = weekTodos.stream().filter(t -> "completed".equals(t.getStatus())).count();
+        long weekTodoTotal = weekTodos.size();
+
+        // 本周 task_completions 统计
+        List<TaskCompletion> weekCompletions = taskCompletionMapper.findByUserIdAndDateRange(userId, weekStart, weekEnd);
+        long weekCompletionDone = weekCompletions.stream().filter(c -> Boolean.TRUE.equals(c.getCompleted())).count();
+        long weekCompletionTotal = weekCompletions.size();
+
+        long weekTotalItems = weekTodoTotal + weekCompletionTotal;
+        long weekTotalDone = weekTodoComplete + weekCompletionDone;
+        double weekRate = weekTotalItems > 0 ? (double) weekTotalDone / weekTotalItems * 100 : 0;
+
+        // 上周统计（用于周环比）
+        List<Todo> lastWeekTodos = todoMapper.findByUserIdAndDueDateBetween(userId, lastWeekStart, lastWeekEnd);
+        long lastWeekTodoComplete = lastWeekTodos.stream().filter(t -> "completed".equals(t.getStatus())).count();
+        long lastWeekTodoTotal = lastWeekTodos.size();
+        List<TaskCompletion> lastWeekCompletions = taskCompletionMapper.findByUserIdAndDateRange(userId, lastWeekStart, lastWeekEnd);
+        long lastWeekCompletionDone = lastWeekCompletions.stream().filter(c -> Boolean.TRUE.equals(c.getCompleted())).count();
+        long lastWeekTotalItems = lastWeekTodoTotal + lastWeekCompletions.size();
+        long lastWeekTotalDone = lastWeekTodoComplete + lastWeekCompletionDone;
+        double lastWeekRate = lastWeekTotalItems > 0 ? (double) lastWeekTotalDone / lastWeekTotalItems * 100 : 0;
+        double weekChange = lastWeekRate > 0 ? weekRate - lastWeekRate : 0;
+
+        // 连续未完成天数：从昨天开始往前数
+        int incompleteStreak = 0;
+        for (int i = 1; i <= 14; i++) {
+            LocalDate checkDate = today.minusDays(i);
+            List<Todo> dayTodos = todoMapper.findByUserIdAndDueDateBetween(userId, checkDate, checkDate);
+            List<TaskCompletion> dayCompletions = taskCompletionMapper.findByUserIdAndDateRange(userId, checkDate, checkDate);
+            long dayTotal = dayTodos.size() + dayCompletions.size();
+            long dayDone = dayTodos.stream().filter(t -> "completed".equals(t.getStatus())).count()
+                    + dayCompletions.stream().filter(c -> Boolean.TRUE.equals(c.getCompleted())).count();
+            if (dayTotal > 0 && dayDone == 0) {
+                incompleteStreak++;
+            } else if (dayTotal > 0 && dayDone > 0) {
+                break; // 遇到有完成的日子就停
+            }
+        }
+
+        // 各科时长：Pomodoro 标签分布
+        LocalDateTime weekStartTime = weekStart.atStartOfDay();
+        LocalDateTime weekEndTime = weekEnd.plusDays(1).atStartOfDay();
+        List<PomodoroRecordMapper.TagStat> tagStats = pomodoroRecordMapper.getTagDistribution(userId, weekStartTime, weekEndTime);
+        long totalSeconds = tagStats.stream().mapToLong(t -> t.count * 1500).sum(); // 推算（无 totalSeconds 字段时）
+        try {
+            var statsList = pomodoroRecordMapper.getDailyStats(userId, weekStartTime, weekEndTime);
+            if (!statsList.isEmpty()) {
+                totalSeconds = statsList.stream().mapToLong(s -> s.totalSeconds).sum();
+            }
+        } catch (Exception ignored) {}
+
+        sb.append("【本周执行数据】\n");
+        sb.append("- 本周完成率：").append(String.format("%.1f", weekRate)).append("%")
+                .append("（").append(weekTotalDone).append("/").append(weekTotalItems).append("）\n");
+        if (lastWeekTotalItems > 0) {
+            String trend = weekChange >= 0 ? "↑" : "↓";
+            sb.append("- 对比上周：").append(trend).append(" ").append(String.format("%+.1f", weekChange)).append("%")
+                    .append("（上周 ").append(String.format("%.1f", lastWeekRate)).append("%）\n");
+        }
+        if (incompleteStreak > 0) {
+            sb.append("- 连续未完成：").append(incompleteStreak).append(" 天\n");
+        }
+        if (!tagStats.isEmpty()) {
+            sb.append("- 各科专注时长分布：\n");
+            for (PomodoroRecordMapper.TagStat tag : tagStats) {
+                sb.append("  · ").append(tag.tag).append("：").append(tag.count).append(" 次\n");
+            }
+        }
+        if (totalSeconds > 0) {
+            sb.append("- 本周专注总时长：").append(totalSeconds / 60).append(" 分钟\n");
         }
         sb.append("\n");
 
