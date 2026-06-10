@@ -139,18 +139,26 @@ export default function ChatPage() {
   const handleSend = async (text?: string) => {
     const msg = (text || input).trim()
     if (!msg || sending) return
+
+    // Bug: 如果用户打字"确认"且有待保存的规划草案，直接保存而非发消息给AI
+    if (pendingDraft && (msg === "确认" || msg === "确认规划")) {
+      setInput("")
+      await handleConfirmPlan()
+      return
+    }
+
     setMessages(prev => [...prev, { id: nextId.current++, role: "user", content: msg }])
     setInput(""); setSending(true)
     try {
       const res = await agentApi.chat(msg, currentId || undefined)
       if (res.data) {
         const reply = res.data.reply
-        const saveMatch = reply.match(/\[SAVE_PLAN\]([\s\S]*?)\[\/SAVE_PLAN\]/)
+        const saveMatch = reply.match(/\[SAVE_PLAN\]\s*(\{[\s\S]*?\})\s*\[\/SAVE_PLAN\]/)
         if (saveMatch) {
           try {
             const planData = JSON.parse(saveMatch[1])
             setPendingDraft(planData)
-            const cleanReply = reply.replace(/\[SAVE_PLAN\][\s\S]*?\[\/SAVE_PLAN\]/, "").trim()
+            const cleanReply = reply.replace(/\[SAVE_PLAN\]\s*\{[\s\S]*?\}\s*\[\/SAVE_PLAN\]/, "").trim()
             setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: cleanReply, draft: planData }])
           } catch {
             setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: reply }])
