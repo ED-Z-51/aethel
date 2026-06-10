@@ -171,6 +171,108 @@ public class AgentReportService {
     }
 
     /**
+     * 自动同步所有待处理的简报到用户画像（Fix 12）。
+     * <p>查找所有 status=pending 的简报，逐条合并 weakness_tags 到 user_profiles，
+     * 并将 tactical_suggestion 追加到 strategy_notes 中。</p>
+     *
+     * @param userId 用户 ID
+     * @return 同步的简报数量
+     */
+    @Transactional
+    public int syncToProfile(String userId) {
+        List<AgentReport> pendingReports = agentReportMapper.findByUserIdAndStatus(userId, "pending");
+        if (pendingReports.isEmpty()) {
+            log.info("用户 {} 无待处理的 Agent 报告", userId);
+            return 0;
+        }
+
+        UserProfile profile = userProfileMapper.findByUserId(userId);
+        if (profile == null) {
+            log.warn("用户 {} 无画像，跳过 Agent 报告同步", userId);
+            return 0;
+        }
+
+        int syncedCount = 0;
+        try {
+            // 收集所有待处理报告的弱点标签和建议
+            Set<String> allWeaknessTags = new LinkedHashSet<>();
+            StringBuilder suggestionsBuilder = new StringBuilder();
+
+            // 先读取现有的 weakness_tags
+            if (profile.getWeaknessTags() != null && !profile.getWeaknessTags().isBlank()) {
+                var existingTags = objectMapper.readTree(profile.getWeaknessTags());
+                if (existingTags.isArray()) {
+                    existingTags.forEach(t -> {
+                        if (t.has("tag")) allWeaknessTags.add(t.get("tag").asText());
+                        else allWeaknessTags.add(t.asText());
+                    });
+                }
+            }
+
+            for (AgentReport report : pendingReports) {
+                // 合并弱点标签
+                if (report.getWeaknessTags() != null && !report.getWeaknessTags().isBlank()) {
+                    var newTags = objectMapper.readTree(report.getWeaknessTags());
+                    if (newTags.isArray()) {
+                        newTags.forEach(t -> {
+                            String tagText = t.isTextual() ? t.asText()
+                                    : t.has("tag") ? t.get("tag").asText() : t.asText();
+                            allWeaknessTags.add(tagText);
+                        });
+                    }
+                }
+
+                // 收集策略建议
+                if (report.getTacticalSuggestion() != null && !report.getTacticalSuggestion().isBlank()) {
+                    String agentName = agentMapper.selectById(report.getAgentId()) != null
+                            ? agentMapper.selectById(report.getAgentId()).getName() : "定制Agent";
+                    suggestionsBuilder.append("【").append(agentName).append("建议】")
+                            .append(report.getTacticalSuggestion()).append("\n");
+                }
+
+                // 标记为已同步
+                report.setStatus("synced");
+                report.setSyncedAt(LocalDateTime.now());
+                agentReportMapper.updateById(report);
+                syncedCount++;
+            }
+
+            // 写入合并后的 weakness_tags
+            var tagsArray = objectMapper.createArrayNode();
+            for (String tag : allWeaknessTags) {
+                var obj = objectMapper.createObjectNode();
+                obj.put("tag", tag);
+                obj.put("confidence", "medium");
+                obj.put("source", "agent_report");
+                obj.put("last_verified", LocalDateTime.now().toString());
+                tagsArray.add(obj);
+            }
+            profile.setWeaknessTags(objectMapper.writeValueAsString(tagsArray));
+
+            // 追加策略建议
+            String suggestions = suggestionsBuilder.toString().trim();
+            if (!suggestions.isEmpty()) {
+                String existingNotes = profile.getStrategyNotes();
+                if (existingNotes != null && !existingNotes.isBlank()) {
+                    profile.setStrategyNotes(existingNotes + "\n" + suggestions);
+                } else {
+                    profile.setStrategyNotes(suggestions);
+                }
+            }
+
+            profile.setLastUpdated(LocalDateTime.now());
+            userProfileMapper.updateById(profile);
+
+            log.info("用户 {} Agent 报告同步完成：{} 条报告已合并", userId, syncedCount);
+        } catch (Exception e) {
+            log.error("同步 Agent 报告到用户画像失败: {}", e.getMessage());
+            throw new RuntimeException("Agent 报告同步失败", e);
+        }
+
+        return syncedCount;
+    }
+
+    /**
      * 获取用户的待处理简报列表（status=pending）。
      */
     public List<AgentReport> getPendingReports(String userId) {
