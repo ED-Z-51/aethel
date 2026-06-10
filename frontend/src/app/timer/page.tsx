@@ -272,25 +272,25 @@ export default function TimerPage() {
                 )}
                 <div className="flex items-center justify-center gap-3">
                   {timer ? (
-                    // 有活跃番茄钟
+                    // 有活跃番茄钟 — 纯图标按钮，统一大小
                     <>
                       {timer.status === "running" && (
                         <>
                           <button
                             onClick={handlePause}
-                            className="flex items-center gap-2 px-6 py-3 rounded-lg bg-yellow-500 text-white hover:bg-yellow-600 transition-colors"
+                            className="p-3 rounded-lg bg-yellow-500 text-white hover:bg-yellow-600 transition-colors"
+                            title="暂停"
                           >
                             <Pause className="h-4 w-4" />
-                            <span>暂停</span>
                           </button>
                           <button
                             onClick={handleComplete}
-                            className="flex items-center gap-2 px-6 py-3 rounded-lg bg-green-600 text-white hover:bg-green-700 transition-colors"
+                            className="p-3 rounded-lg bg-green-600 text-white hover:bg-green-700 transition-colors"
+                            title="完成"
                           >
                             <CheckCircle className="h-4 w-4" />
-                            <span>完成</span>
                           </button>
-                          <button onClick={handleCancel} className="p-3 rounded-lg border border-red-200 text-red-500 hover:bg-red-50 transition-colors text-lg leading-none" title="取消计时">
+                          <button onClick={handleCancel} className="p-3 rounded-lg border border-red-200 text-red-500 hover:bg-red-50 transition-colors" title="取消计时">
                             ✕
                           </button>
                         </>
@@ -299,23 +299,24 @@ export default function TimerPage() {
                         <>
                           <button
                             onClick={handleResume}
-                            className="flex items-center gap-2 px-6 py-3 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
+                            className="p-3 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 transition-colors"
+                            title="继续"
                           >
                             <Play className="h-4 w-4" />
-                            <span>继续</span>
                           </button>
                           <button
                             onClick={handleComplete}
-                            className="flex items-center gap-2 px-6 py-3 rounded-lg bg-green-600 text-white hover:bg-green-700 transition-colors"
+                            className="p-3 rounded-lg bg-green-600 text-white hover:bg-green-700 transition-colors"
+                            title="完成"
                           >
                             <CheckCircle className="h-4 w-4" />
-                            <span>完成</span>
                           </button>
                         </>
                       )}
                       <button
                         onClick={handleReset}
                         className="p-3 rounded-lg border border-border hover:bg-muted transition-colors"
+                        title="重置"
                       >
                         <RotateCcw className="h-4 w-4" />
                       </button>
