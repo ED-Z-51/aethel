@@ -47,30 +47,20 @@ export default function CalendarPage() {
     return todayStr >= p.start_date && todayStr <= p.end_date
   })
 
-  // 里程碑：只显示当前阶段日期范围内的（按日期判断归属阶段）
+  // 里程碑：只显示当前活跃阶段日期范围内的（按日期判断归属阶段）
   const currentMilestones = allMilestones.filter(m => {
     if (!m.date) return false
     const md = String(m.date).substring(0, 10)
-    const targetPhase = selectedDay
-      ? phases.find(p => md >= String(p.start_date).substring(0, 10) && md <= String(p.end_date).substring(0, 10))
-      : currentPhase
-    // Bug 2: 找不到归属阶段时不显示
-    if (!targetPhase) return false
-    const sd = String(targetPhase.start_date).substring(0, 10)
-    const ed = String(targetPhase.end_date).substring(0, 10)
+    // Bug 修复: 不管是否选中日期，始终用当前活跃阶段过滤
+    if (!currentPhase) return false
+    const sd = String(currentPhase.start_date).substring(0, 10)
+    const ed = String(currentPhase.end_date).substring(0, 10)
     return md >= sd && md <= ed
   })
   const highlightedMilestones = currentMilestones.filter(m => m.highlighted)
   const highlightedDateSet = new Set(highlightedMilestones.map(m => m.date))
 
   const getDayData = (dateStr: string) => dailyTasks.find(t => t.date === dateStr)
-
-  const getTaskStatus = (dateStr: string) => {
-    const found = getDayData(dateStr)
-    if (!found || found.total === 0) return "none"
-    if (found.completed >= found.total) return "done"
-    return "partial"
-  }
 
   /** 勾选/取消 daily_recurring 任务 */
   const handleToggleCompletion = async (planTaskId: string, currentCompleted: boolean) => {
@@ -229,8 +219,6 @@ export default function CalendarPage() {
                 const isHighlighted = highlightedDateSet.has(dateStr)
                 const dayMilestone = highlightedMilestones.find(m => m.date === dateStr)
                 const isSelected = selectedDay === dateStr
-                const dayData = getDayData(dateStr)
-                const dayItems = dayData?.items ?? []
 
                 const dayStyle = isToday
                   ? "bg-gray-600/20 dark:bg-gray-500/20 ring-1 ring-gray-400/30"
@@ -244,10 +232,10 @@ export default function CalendarPage() {
                   <div
                     key={dateStr}
                     onClick={() => handleDayClick(dateStr)}
-                    className={"min-h-[72px] rounded-md flex flex-col items-center pt-1.5 text-sm transition-colors cursor-pointer group " + dayStyle}
+                    className={"min-h-[64px] rounded-md flex items-center justify-center text-sm transition-colors cursor-pointer group relative " + dayStyle}
                   >
-                    {/* 日期数字 — 居中 */}
-                    <span className={`inline-flex items-center justify-center w-6 h-6 rounded-full text-xs ${
+                    {/* 日期数字 — 完全居中(水平+垂直) */}
+                    <span className={`inline-flex items-center justify-center w-7 h-7 rounded-full text-xs ${
                       isToday
                         ? "bg-gray-600 dark:bg-gray-500 text-white font-medium"
                         : isHighlighted
@@ -259,37 +247,13 @@ export default function CalendarPage() {
                       {day}
                     </span>
 
-                    {/* 当日待办列表（直接显示） */}
-                    {dayItems.length > 0 && (
-                      <div className="w-full px-0.5 mt-0.5 space-y-[2px]">
-                        {dayItems.slice(0, 3).map((item, idx) => (
-                          <div key={idx} className={`text-[9px] leading-tight truncate rounded-sm px-0.5 ${
-                            item.completed
-                              ? "text-gray-400 dark:text-gray-500 line-through"
-                              : "text-gray-600 dark:text-gray-300"
-                          }`}>
-                            {item.completed ? "✓ " : ""}{item.title}
-                          </div>
-                        ))}
-                        {dayItems.length > 3 && (
-                          <div className="text-[8px] text-gray-400 dark:text-gray-500 px-0.5">
-                            +{dayItems.length - 3} 项
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {/* 里程碑标记 */}
-                    {isHighlighted && dayMilestone && (
-                      <div className="text-[9px] leading-tight text-red-600 dark:text-red-300 font-medium truncate max-w-full px-0.5 mt-0.5">
-                        📌{dayMilestone.title.substring(0, 5)}
-                      </div>
-                    )}
+                    {/* Bug fix: 里程碑小红点（代替文字） */}
+                    {isHighlighted && <span className="absolute bottom-1.5 w-1 h-1 rounded-full bg-red-400" />}
 
                     {/* 底部添加按钮 — 悬停显示 */}
                     <button
                       onClick={(e) => { e.stopPropagation(); setCreatingDate(dateStr); setNewTodoTitle("") }}
-                      className="mt-auto mb-0.5 opacity-0 group-hover:opacity-100 transition-opacity w-full text-center text-[10px] text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
+                      className="absolute bottom-0.5 right-1 opacity-0 group-hover:opacity-100 transition-opacity text-[10px] text-gray-400 hover:text-gray-600 dark:hover:text-gray-300 leading-none"
                       title="添加任务"
                     >
                       +
@@ -422,7 +386,7 @@ export default function CalendarPage() {
               <h3 className="font-medium text-xs">关键节点</h3>
               <span className="text-[10px] text-muted-foreground ml-auto">{currentMilestones.length} 个</span>
             </div>
-            <div className="divide-y divide-border">
+            <div className="divide-y divide-border max-h-48 overflow-y-auto">
               {currentMilestones.map((m, i) => {
                 const type = (m as any).type || "plan"
                 const isHighlighted = (m as any).highlighted
