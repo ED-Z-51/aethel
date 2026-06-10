@@ -1116,6 +1116,17 @@ public class PlanningService {
         task.setPriority(request.getPriority() != null ? request.getPriority() : "P1");
         task.setEstimatedMinutes(request.getEstimatedMinutes());
         task.setCompleted(false);
+        // v2.2: 手动创建任务时设置 taskCategory 和 milestoneDate（Fix 9b）
+        if (request.getTaskCategory() != null) {
+            task.setTaskCategory(request.getTaskCategory());
+        }
+        if (request.getMilestoneDate() != null && !request.getMilestoneDate().isBlank()) {
+            try {
+                task.setMilestoneDate(LocalDate.parse(request.getMilestoneDate()));
+            } catch (Exception e) {
+                throw new IllegalArgumentException("里程碑日期格式错误，应为 YYYY-MM-DD");
+            }
+        }
         planTaskMapper.insert(task);
 
         recordManualChange(request.getPlanId(), userId, "新增任务: " + request.getTitle());

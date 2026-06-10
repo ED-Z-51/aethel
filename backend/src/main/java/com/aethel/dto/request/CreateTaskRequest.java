@@ -26,4 +26,10 @@ public class CreateTaskRequest {
     private String priority = "P1";
 
     private Integer estimatedMinutes;
+
+    /** 任务分类：phase_goal / daily_recurring / milestone */
+    private String taskCategory = "daily_recurring";
+
+    /** 里程碑日期（当 taskCategory=milestone 时必填） */
+    private String milestoneDate;
 }
