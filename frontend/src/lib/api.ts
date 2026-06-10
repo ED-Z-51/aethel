@@ -271,6 +271,11 @@ export const todoApi = {
     return del<void>(`/todos/${todoId}`)
   },
 
+  /** Fix 4: 更新待办（标题/截止日期） */
+  update(todoId: string, data: { title?: string; due_date?: string }) {
+    return put<TodoItem>(`/todos/${todoId}`, data)
+  },
+
   dailySummary(startDate?: string, endDate?: string) {
     const query = new URLSearchParams()
     if (startDate) query.set("start_date", startDate)

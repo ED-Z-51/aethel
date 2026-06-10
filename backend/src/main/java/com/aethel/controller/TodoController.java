@@ -54,6 +54,14 @@ public class TodoController {
         return todoService.completeTodo(todoId);
     }
 
+    @Operation(summary = "更新待办", description = "更新待办的标题或截止日期（Fix 4: 日历增删改用）。")
+    @PutMapping("/{todoId}")
+    public ApiResponse<?> updateTodo(@PathVariable String todoId, @RequestBody Map<String, String> request) {
+        String title = request.get("title");
+        LocalDate dueDate = request.get("due_date") != null ? LocalDate.parse(request.get("due_date")) : null;
+        return todoService.updateTodo(todoId, title, dueDate);
+    }
+
     @Operation(summary = "删除待办", description = "删除指定待办事项。")
     @DeleteMapping("/{todoId}")
     public ApiResponse<?> deleteTodo(@PathVariable String todoId) {

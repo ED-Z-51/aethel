@@ -199,6 +199,30 @@ public class TodoService {
     }
 
     /**
+     * 更新待办事项（Fix 4: 日历增删改用）。
+     *
+     * @param todoId  待办 ID
+     * @param title   新标题（null 表示不修改）
+     * @param dueDate 新截止日期（null 表示不修改）
+     * @return ApiResponse
+     */
+    @Transactional
+    public ApiResponse<?> updateTodo(String todoId, String title, LocalDate dueDate) {
+        Todo todo = getOwnedTodo(todoId);
+        if (todo == null) {
+            return ApiResponse.error("待办事项不存在");
+        }
+        if (title != null && !title.isBlank()) {
+            todo.setTitle(title);
+        }
+        if (dueDate != null) {
+            todo.setDueDate(dueDate);
+        }
+        todoMapper.updateById(todo);
+        return ApiResponse.success("更新成功", toMap(todo));
+    }
+
+    /**
      * 删除待办事项。
      *
      * @param todoId 待办 ID
