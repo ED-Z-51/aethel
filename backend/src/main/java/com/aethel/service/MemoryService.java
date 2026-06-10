@@ -52,6 +52,12 @@ public class MemoryService {
     private final PomodoroRecordMapper pomodoroRecordMapper;
     private final LLMService llmService;
 
+    // ── 自笔记机制（Fix 8）：消息计数与上次触发时间 ──
+    private final Map<String, Integer> userMessageCounter = new java.util.concurrent.ConcurrentHashMap<>();
+    private final Map<String, LocalDateTime> userLastSelfNote = new java.util.concurrent.ConcurrentHashMap<>();
+    private static final int SELF_NOTE_MESSAGE_THRESHOLD = 5;
+    private static final long SELF_NOTE_COOLDOWN_HOURS = 2;
+
     /**
      * 获取指定会话的全部消息（按时间正序）。
      */
@@ -714,6 +720,161 @@ public class MemoryService {
             log.error("生成用户信息包失败，使用默认信息包: {}", e.getMessage());
         }
         saveUserProfile(userId, profile);
+    }
+
+    // ============================================================
+    // Fix 8: 自笔记机制 — 每 N 条消息触发 AI 总结更新画像
+    // ============================================================
+
+    /**
+     * 尝试触发自笔记。
+     * <p>每收到一条新消息时调用。当累计消息数达到阈值(5)且距离上次触发达到冷却时间(2h)时，
+     * 自动调 LLM 总结最近对话，更新 user_profiles 画像。</p>
+     *
+     * @param userId          当前用户 ID
+     * @param conversationId  当前会话 ID
+     */
+    public void maybeTriggerSelfNote(String userId, String conversationId) {
+        try {
+            // 1. 计数
+            int count = userMessageCounter.getOrDefault(userId, 0) + 1;
+            userMessageCounter.put(userId, count);
+
+            LocalDateTime lastTrigger = userLastSelfNote.get(userId);
+            LocalDateTime now = LocalDateTime.now();
+
+            // 2. 检查阈值
+            boolean thresholdMet = count >= SELF_NOTE_MESSAGE_THRESHOLD;
+            boolean cooldownElapsed = (lastTrigger == null)
+                    || ChronoUnit.HOURS.between(lastTrigger, now) >= SELF_NOTE_COOLDOWN_HOURS;
+
+            if (!thresholdMet || !cooldownElapsed) {
+                return; // 条件不满足，跳过
+            }
+
+            // 3. 条件满足，触发自笔记
+            log.info("触发生成用户 {} 的自笔记（已累计 {} 条消息）", userId, count);
+
+            // 3a. 获取最近3条会话的消息
+            List<String> recentConvIds = chatMessageMapper.findRecentConversations(userId, 3);
+            StringBuilder convText = new StringBuilder();
+            for (String cid : recentConvIds) {
+                List<ChatMessage> msgs = chatMessageMapper.findByConversationId(cid, userId);
+                for (ChatMessage m : msgs) {
+                    convText.append(m.getRole()).append(": ").append(m.getContent()).append("\n");
+                }
+            }
+
+            if (convText.isEmpty()) {
+                log.warn("用户 {} 无对话历史，跳过自笔记", userId);
+                return;
+            }
+
+            // 3b. 获取当前画像
+            UserProfile profile = userProfileMapper.findByUserId(userId);
+            String currentProfileJson = profile != null ? buildProfileSummary(profile) : "尚无画像";
+
+            // 3c. 调 LLM 生成更新
+            String prompt = "你是一个用户画像更新助手。当前画像如下：\n\n"
+                    + currentProfileJson + "\n\n"
+                    + "以下是用户最近的对话内容：\n" + convText + "\n\n"
+                    + "请根据对话内容，判断是否需要更新用户画像。如果需要，输出以下格式的 JSON（仅输出 JSON，不要 markdown 代码块）：\n"
+                    + "{\n"
+                    + "  \"needs_update\": true/false,\n"
+                    + "  \"summary\": \"更新后的信息包叙事文本（如果画像发生变化）\",\n"
+                    + "  \"weakness_tags\": \"更新后的弱点标签JSON（如有变化）\",\n"
+                    + "  \"strategy_notes\": \"更新后的策略（如有变化）\",\n"
+                    + "  \"risk_factors\": \"更新后的风险点（如有变化）\"\n"
+                    + "}\n"
+                    + "如果不需要更新，设置 needs_update=false。";
+
+            String llmResponse = llmService.chatWithSystem(prompt, "请分析对话内容并更新画像");
+
+            if (llmResponse == null || llmResponse.isBlank()) {
+                log.warn("自笔记 LLM 返回空，跳过");
+                return;
+            }
+
+            // 3d. 解析 LLM 响应，更新画像
+            String cleanJson = llmResponse.contains("```")
+                    ? llmResponse.replaceAll("(?s)```(?:json)?\\s*", "").trim()
+                    : llmResponse;
+
+            com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+            var root = mapper.readTree(cleanJson);
+
+            if (!root.has("needs_update") || !root.get("needs_update").asBoolean()) {
+                log.info("自笔记判断用户 {} 画像无需更新", userId);
+                userMessageCounter.put(userId, 0); // 重置计数
+                userLastSelfNote.put(userId, now);
+                return;
+            }
+
+            // 执行更新
+            if (profile == null) {
+                profile = new UserProfile();
+                profile.setUserId(userId);
+                profile.setCreatedAt(now);
+                profile.setVersion("v1.0");
+            }
+
+            if (root.has("summary") && !root.get("summary").isNull()) {
+                profile.setSummary(root.get("summary").asText());
+            }
+            if (root.has("weakness_tags") && !root.get("weakness_tags").isNull()) {
+                profile.setWeaknessTags(root.get("weakness_tags").asText());
+            }
+            if (root.has("strategy_notes") && !root.get("strategy_notes").isNull()) {
+                profile.setStrategyNotes(root.get("strategy_notes").asText());
+            }
+            if (root.has("risk_factors") && !root.get("risk_factors").isNull()) {
+                profile.setRiskFactors(root.get("risk_factors").asText());
+            }
+
+            profile.setLastUpdated(now);
+            profile.setVersion(incrementVersion(profile.getVersion() != null ? profile.getVersion() : "v1.0"));
+
+            if (profile.getProfileId() != null) {
+                userProfileMapper.updateById(profile);
+            } else {
+                userProfileMapper.insert(profile);
+            }
+
+            log.info("用户 {} 自笔记完成，画像已更新", userId);
+
+            // 重置计数和触发时间
+            userMessageCounter.put(userId, 0);
+            userLastSelfNote.put(userId, now);
+
+        } catch (Exception e) {
+            log.error("自笔记失败: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * 构建画像摘要文本（供 LLM 自笔记调用时参考）。
+     */
+    private String buildProfileSummary(UserProfile profile) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("目标：").append(nullToEmpty(profile.getGoal())).append("\n");
+        sb.append("当前阶段：").append(nullToEmpty(profile.getCurrentPhase())).append("\n");
+        sb.append("每日可用：").append(profile.getDailyCapacity() != null ? profile.getDailyCapacity() + "h" : "未设定").append("\n");
+        if (profile.getStrengthTags() != null && !profile.getStrengthTags().isBlank()) {
+            sb.append("优势：").append(profile.getStrengthTags()).append("\n");
+        }
+        if (profile.getWeaknessTags() != null && !profile.getWeaknessTags().isBlank()) {
+            sb.append("待加强：").append(profile.getWeaknessTags()).append("\n");
+        }
+        if (profile.getStrategyNotes() != null && !profile.getStrategyNotes().isBlank()) {
+            sb.append("策略：").append(profile.getStrategyNotes()).append("\n");
+        }
+        if (profile.getRiskFactors() != null && !profile.getRiskFactors().isBlank()) {
+            sb.append("风险：").append(profile.getRiskFactors()).append("\n");
+        }
+        if (profile.getSummary() != null && !profile.getSummary().isBlank()) {
+            sb.append("摘要：").append(profile.getSummary()).append("\n");
+        }
+        return sb.toString();
     }
 
 }

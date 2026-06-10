@@ -69,6 +69,9 @@ public class AgentController {
             // 保存 AI 回复
             memoryService.saveMessage(userId, conversationId, "assistant", reply);
 
+            // Fix 8: 自笔记 — 每5条消息+≥2h触发AI总结更新画像
+            memoryService.maybeTriggerSelfNote(userId, conversationId);
+
             // 返回是否有画像供前端判断冷启动
             boolean hasProfile = memoryService.getUserProfile(userId) != null;
             ChatResponse data = new ChatResponse(reply, hasProfile,
