@@ -325,6 +325,9 @@ export default function CalendarPage() {
                       {todo.source === "daily_recurring" && (
                         <span className="text-[10px] text-blue-500 bg-blue-500/10 px-1.5 py-0.5 rounded-full flex-shrink-0">每日</span>
                       )}
+                      {todo.source === "weekly" && (
+                        <span className="text-[10px] text-purple-500 bg-purple-500/10 px-1.5 py-0.5 rounded-full flex-shrink-0">周期</span>
+                      )}
                       {todo.source === "manual" && (
                         <span className="text-[10px] text-green-500 bg-green-500/10 px-1.5 py-0.5 rounded-full flex-shrink-0">手动</span>
                       )}

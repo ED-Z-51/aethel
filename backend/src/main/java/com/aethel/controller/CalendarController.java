@@ -44,7 +44,7 @@ public class CalendarController {
                 ? LocalDate.parse(dateStr) : LocalDate.now();
         boolean completed = completedStr == null || Boolean.parseBoolean(completedStr);
 
-        int count = taskCompletionMapper.countByUserAndTaskAndDate(userId, planTaskId, date);
+        int count = taskCompletionMapper.countAnyByUserAndTaskAndDate(userId, planTaskId, date);
         if (completed && count == 0) {
             // 新建完成记录
             TaskCompletion tc = new TaskCompletion();

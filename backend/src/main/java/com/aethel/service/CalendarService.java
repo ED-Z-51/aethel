@@ -15,6 +15,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
+import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.util.*;
 
@@ -128,6 +129,7 @@ public class CalendarService {
                 .collect(java.util.stream.Collectors.groupingBy(Todo::getDueDate));
 
         // v2.2: 合入 daily_recurring 任务（查询时合成，不预创建 todo）
+        // Fix 10: 同时合入 weekly 任务
         // 查出所有 active 阶段的 daily_recurring 任务
         LocalDate todayCal = LocalDate.now();
         List<PlanTask> dailyRecurringTasks = new ArrayList<>();
@@ -146,6 +148,18 @@ public class CalendarService {
                 dailyRecurringTasks.addAll(drTasks);
             }
         }
+
+        // Fix 10: 查出所有 active 阶段的 weekly 任务
+        List<PlanTask> weeklyTasks = new ArrayList<>();
+        for (PlanPhase phase : phases) {
+            if (phase.getStartDate() != null && phase.getEndDate() != null
+                    && !todayCal.isAfter(phase.getEndDate())) {
+                List<PlanTask> wkTasks = planTaskMapper.findByPhaseIdAndCategory(
+                        phase.getPhaseId(), "weekly");
+                weeklyTasks.addAll(wkTasks);
+            }
+        }
+
         // 按阶段名分组，方便后续获取阶段名
         Map<String, String> phaseNameMap = new HashMap<>();
         for (PlanPhase phase : phases) {
@@ -205,6 +219,33 @@ public class CalendarService {
                         item.put("phase_name", phaseNameMap.getOrDefault(dr.getPhaseId(), ""));
                         item.put("estimated_minutes", dr.getEstimatedMinutes());
                         items.add(item);
+                    }
+                }
+            }
+
+            // Fix 10: 合入 weekly 任务（按 weekly_schedule 匹配星期）
+            for (PlanTask wk : weeklyTasks) {
+                if (wk.getWeeklySchedule() == null || wk.getWeeklySchedule().isBlank()) continue;
+                PlanPhase taskPhase = phases.stream()
+                        .filter(p -> p.getPhaseId().equals(wk.getPhaseId()))
+                        .findFirst().orElse(null);
+                if (taskPhase != null && taskPhase.getStartDate() != null && taskPhase.getEndDate() != null
+                        && !date.isBefore(taskPhase.getStartDate()) && !date.isAfter(taskPhase.getEndDate())) {
+                    // 检查日期是否匹配 weekly_schedule
+                    if (matchesWeeklySchedule(date, wk.getWeeklySchedule())) {
+                        boolean alreadyExists = items.stream()
+                                .anyMatch(i -> wk.getTitle().equals(i.get("title")));
+                        if (!alreadyExists) {
+                            Map<String, Object> item = new LinkedHashMap<>();
+                            item.put("id", wk.getTaskId());
+                            item.put("plan_task_id", wk.getTaskId());
+                            item.put("title", wk.getTitle());
+                            item.put("completed", false);
+                            item.put("source", "weekly");
+                            item.put("phase_name", phaseNameMap.getOrDefault(wk.getPhaseId(), ""));
+                            item.put("estimated_minutes", wk.getEstimatedMinutes());
+                            items.add(item);
+                        }
                     }
                 }
             }
@@ -347,6 +388,27 @@ public class CalendarService {
         item.put("type", type);
         item.put("highlighted", "exam".equals(type) || "transition".equals(type));
         return item;
+    }
+
+    /**
+     * Fix 10: 判断日期是否匹配 weekly_schedule。
+     *
+     * @param date           日期
+     * @param weeklySchedule 调度规则（monday/tuesday/.../weekday/weekend）
+     * @return true 如果匹配
+     */
+    private boolean matchesWeeklySchedule(LocalDate date, String weeklySchedule) {
+        DayOfWeek dow = date.getDayOfWeek();
+        String dayName = dow.name().toLowerCase(); // monday, tuesday, ...
+
+        if ("weekday".equalsIgnoreCase(weeklySchedule)) {
+            return dow != DayOfWeek.SATURDAY && dow != DayOfWeek.SUNDAY;
+        }
+        if ("weekend".equalsIgnoreCase(weeklySchedule)) {
+            return dow == DayOfWeek.SATURDAY || dow == DayOfWeek.SUNDAY;
+        }
+        // 精确匹配 day name
+        return dayName.equals(weeklySchedule.toLowerCase());
     }
 
     private String getCurrentUserId() {
