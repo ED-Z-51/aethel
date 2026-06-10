@@ -82,10 +82,10 @@ export default function TodosPage() {
   }
 
   const handleToggle = async (todo: TodoItem) => {
-    if (todo.status === "completed") return
     if (todo.source === "daily_recurring" && (todo as any).plan_task_id) {
-      // daily_recurring 通过 task_completions API 勾选
-      const res = await calendarApi.toggleCompletion((todo as any).plan_task_id, true, (todo as any).due_date || undefined)
+      // daily_recurring 通过 task_completions API 切换完成/未完成
+      const newCompleted = todo.status !== "completed"
+      const res = await calendarApi.toggleCompletion((todo as any).plan_task_id, newCompleted, (todo as any).due_date || undefined)
       if (res.code === 200) fetchTodos()
       return
     }

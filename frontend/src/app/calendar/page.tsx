@@ -41,11 +41,14 @@ export default function CalendarPage() {
   // 里程碑：只显示当前阶段日期范围内的（按日期判断归属阶段）
   const currentMilestones = allMilestones.filter(m => {
     if (!m.date) return false
+    const md = String(m.date).substring(0, 10)
     const targetPhase = selectedDay
-      ? phases.find(p => selectedDay >= p.start_date && selectedDay <= p.end_date)
+      ? phases.find(p => md >= String(p.start_date).substring(0, 10) && md <= String(p.end_date).substring(0, 10))
       : currentPhase
-    if (!targetPhase) return true // 无匹配阶段则显示（如选中日期不在任何阶段内）
-    return m.date >= targetPhase.start_date && m.date <= targetPhase.end_date
+    if (!targetPhase) return true
+    const sd = String(targetPhase.start_date).substring(0, 10)
+    const ed = String(targetPhase.end_date).substring(0, 10)
+    return md >= sd && md <= ed
   })
   const highlightedMilestones = currentMilestones.filter(m => m.highlighted)
   const highlightedDateSet = new Set(highlightedMilestones.map(m => m.date))
@@ -233,17 +236,20 @@ export default function CalendarPage() {
               {dayTodos.map((todo, ti) => (
                 <div key={todo.todo_id || todo.plan_task_id || ti} className="flex items-center gap-2.5 px-3 py-2 rounded-md hover:bg-muted/50 transition-colors">
                   <button
-                    onClick={() => (todo as any).source === "daily_recurring" && (todo as any).plan_task_id && handleToggleCompletion((todo as any).plan_task_id, todo.completed)}
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      const planTaskId = (todo as any).plan_task_id
+                      if (planTaskId) handleToggleCompletion(planTaskId, todo.completed)
+                    }}
                     disabled={togglingIds.has((todo as any).plan_task_id || "")}
-                    className={"p-1 rounded flex-shrink-0 transition-colors " + (todo.completed ? "bg-primary text-primary-foreground" : (todo as any).source === "daily_recurring" ? "hover:bg-blue-500/20" : "text-muted-foreground")}
+                    className={"p-1 rounded flex-shrink-0 transition-colors cursor-pointer " + (todo.completed ? "bg-primary text-primary-foreground" : "hover:bg-muted")}
+                    title={todo.completed ? "标记未完成" : "标记完成"}
                   >
                     {togglingIds.has((todo as any).plan_task_id || "")
                       ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
                       : todo.completed
                         ? <CheckCircle className="h-3.5 w-3.5 text-green-500 flex-shrink-0" />
-                        : (todo as any).source === "daily_recurring"
-                          ? <Circle className="h-3.5 w-3.5 text-blue-400 flex-shrink-0 cursor-pointer" />
-                          : <Circle className="h-3.5 w-3.5 text-muted-foreground flex-shrink-0" />
+                        : <Circle className="h-3.5 w-3.5 text-blue-400 flex-shrink-0" />
                     }
                   </button>
                   <span className={`text-sm flex-1 ${todo.completed ? "text-muted-foreground line-through" : ""}`}>
