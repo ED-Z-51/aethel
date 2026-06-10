@@ -172,10 +172,14 @@ public class CalendarService {
             List<Map<String, Object>> items = new ArrayList<>();
             for (Todo t : dayTodos) {
                 Map<String, Object> item = new LinkedHashMap<>();
-                item.put("todo_id", t.getTodoId());
+                // Fix 5: 统一字段 — todo项补齐 plan_task_id / phase_name / estimated_minutes
+                item.put("id", t.getTodoId());
+                item.put("plan_task_id", t.getPlanTaskId() != null ? t.getPlanTaskId() : t.getTodoId());
                 item.put("title", t.getTitle());
                 item.put("completed", "completed".equals(t.getStatus()));
                 item.put("source", t.getSource() != null ? t.getSource() : "manual");
+                item.put("phase_name", t.getStage() != null ? t.getStage() : "");
+                item.put("estimated_minutes", null);
                 items.add(item);
             }
 
@@ -192,6 +196,8 @@ public class CalendarService {
                             .anyMatch(i -> dr.getTitle().equals(i.get("title")));
                     if (!alreadyExists) {
                         Map<String, Object> item = new LinkedHashMap<>();
+                        // Fix 5: 统一字段 — daily_recurring 项补齐 id
+                        item.put("id", dr.getTaskId());
                         item.put("plan_task_id", dr.getTaskId());
                         item.put("title", dr.getTitle());
                         item.put("completed", false);

@@ -234,18 +234,18 @@ export default function CalendarPage() {
             </div>
             <div className="space-y-1.5">
               {dayTodos.map((todo, ti) => (
-                <div key={todo.todo_id || todo.plan_task_id || ti} className="flex items-center gap-2.5 px-3 py-2 rounded-md hover:bg-muted/50 transition-colors">
+                <div key={todo.id || ti} className="flex items-center gap-2.5 px-3 py-2 rounded-md hover:bg-muted/50 transition-colors">
                   <button
                     onClick={(e) => {
                       e.stopPropagation()
-                      const planTaskId = (todo as any).plan_task_id
+                      const planTaskId = todo.plan_task_id
                       if (planTaskId) handleToggleCompletion(planTaskId, todo.completed)
                     }}
-                    disabled={togglingIds.has((todo as any).plan_task_id || "")}
+                    disabled={togglingIds.has(todo.plan_task_id || "")}
                     className={"p-1 rounded flex-shrink-0 transition-colors cursor-pointer " + (todo.completed ? "bg-primary text-primary-foreground" : "hover:bg-muted")}
                     title={todo.completed ? "标记未完成" : "标记完成"}
                   >
-                    {togglingIds.has((todo as any).plan_task_id || "")
+                    {togglingIds.has(todo.plan_task_id || "")
                       ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" />
                       : todo.completed
                         ? <CheckCircle className="h-3.5 w-3.5 text-green-500 flex-shrink-0" />
@@ -255,22 +255,22 @@ export default function CalendarPage() {
                   <span className={`text-sm flex-1 ${todo.completed ? "text-muted-foreground line-through" : ""}`}>
                     {todo.title}
                   </span>
-                  {/* 预计时长 */}
-                  {(todo as any).estimated_minutes && (
+                  {/* Fix 5: 预计时长 — 用类型字段替代 as any */}
+                  {todo.estimated_minutes != null && (
                     <span className="text-[10px] text-muted-foreground/60 flex-shrink-0 w-12 text-right">
-                      {(todo as any).estimated_minutes}min
+                      {todo.estimated_minutes}min
                     </span>
                   )}
-                  {/* v2.2: 来源标签 */}
-                  {(todo as any).source === "daily_recurring" && (
+                  {/* Fix 5: 来源标签 — 用类型字段替代 as any */}
+                  {todo.source === "daily_recurring" && (
                     <span className="text-[10px] text-blue-500 bg-blue-500/10 px-1.5 py-0.5 rounded-full flex-shrink-0">每日</span>
                   )}
-                  {(todo as any).source === "planning" && (
-                    <span className="text-[10px] text-green-500 bg-green-500/10 px-1.5 py-0.5 rounded-full flex-shrink-0">规划</span>
+                  {todo.source === "manual" && (
+                    <span className="text-[10px] text-green-500 bg-green-500/10 px-1.5 py-0.5 rounded-full flex-shrink-0">手动</span>
                   )}
-                  {(todo as any).phase_name && (
+                  {todo.phase_name && (
                     <span className="text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded-full flex-shrink-0 max-w-[80px] truncate">
-                      {(todo as any).phase_name}
+                      {todo.phase_name}
                     </span>
                   )}
                 </div>

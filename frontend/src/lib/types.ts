@@ -232,14 +232,17 @@ export interface ApiDailyReport {
 }
 
 export interface ApiDailyTaskItem {
-  todo_id?: string
-  plan_task_id?: string
+  /** Fix 5: 统一字段 — 所有项均有 id（todo 用 todo_id, daily_recurring 用 plan_task_id） */
+  id: string
+  plan_task_id: string
   title: string
   completed: boolean
-  /** v2.2: 任务来源（daily_recurring / manual / planning） */
-  source?: string
-  /** v2.2: 来源阶段名称 */
-  phase_name?: string
+  /** 任务来源（daily_recurring / manual / planning） */
+  source: string
+  /** 来源阶段名称 */
+  phase_name: string
+  /** 预计时长（分钟），todo 项可能为 null */
+  estimated_minutes?: number | null
 }
 
 export interface ApiCalendarMilestone {
