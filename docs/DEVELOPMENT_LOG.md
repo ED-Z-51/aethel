@@ -517,3 +517,73 @@ b4d7d4d fix(frontend): 日历展示预计时长
 3. Fix 3 后端改动已就绪，但需要在已有 `task_completions` 记录的日期上验证忽略/取消忽略切换逻辑
 4. Fix 1+2 做完后，手动 Todo 可在日历和番茄钟中可见，等待 Fix 4（日历 CRUD）合入后即可完整验证
 5. 待 Agent A 完成 Fix 5+4、Agent B 完成 Fix 6+7+8+12 后，可进入联调验证
+
+---
+
+## 2026-06-10 Session 10 — 三 Agent 并行修复全部完成（12 项 Fix + Fix 9b）
+
+### 三 Agent 提交清单
+
+**Agent A — Calendar 路线（3 项）**:
+| Commit | Fix | 描述 |
+|:-------|:---:|:------|
+| deca63a | **Fix 5** | 日历响应结构统一：todo项和daily项字段对齐（id/plan_task_id/title/completed/source/phase_name/estimated_minutes），前端去除全部 `(todo as any)` |
+| 975d3a7 | **Fix 4** | 日历增删改当天任务：后端新增 `PUT /api/todos/:id` 更新端点；前端日期格子悬停 `[+]` 按钮、创建/编辑/删除弹窗(Modal) |
+| 71b3a21 | **Fix 10** | Weekly任务接入日历：按 weekly_schedule（monday/tuesday/.../weekday/weekend）匹配日期合入当日列表，紫色「周期」标签 |
+| | | **顺手修复**：CalendarController 中 `countByUserAndTaskAndDate` → `countAnyByUserAndTaskAndDate`（阻止编译的方法名错误）|
+
+**Agent B — Memory + 后端杂项（5 项）**:
+| Commit | Fix | 描述 |
+|:-------|:---:|:------|
+| e93750b | **Fix 6** | 手动变更注入 System Prompt：`assembleSystemPrompt()` 新增【近期调整记录】区块，读 adjustments 表最近 5 条 |
+| 4e4eb29 | **Fix 7** | 本周执行数据注入 System Prompt：周完成率/连续未完成天数/周环比/各科专注时长分布 |
+| dc87d92 | **Fix 8** | 自笔记机制：每 5 条消息 + ≥2h 冷却 → 自动调 LLM 总结更新 user_profiles |
+| 69338cc | **Fix 12** | Agent 报告管道联通：syncToProfile() 合并待处理报告的 weakness_tags 和 tactical_suggestion 到 user_profiles |
+| 1e2d583 | **Fix 9b** | 手动编辑新增 taskCategory 字段（后端）：CreateTaskRequest 新增 taskCategory + milestoneDate，PlanningService.createTask 写入 |
+
+**Agent C — 前端路线（5 项）**:
+| Commit | Fix | 描述 |
+|:-------|:---:|:------|
+| 0b309cc | **Fix 1** | Todo 新建传 due_date：日期选择器 + handleCreate 传 due_date |
+| | **Fix 2** | 番茄钟加载全部来源 Todo：source="daily_recurring" → source="all" |
+| | **Fix 3** | daily_recurring 支持忽略：deleteTodo 识别 daily_ → 写入 completed=false 标记；listTodos 跳过已忽略 |
+| | **Fix 9f** | 手动编辑三段分类选择器：🎯 阶段目标 / 📋 每日任务 / 📅 重要节点 |
+| | **Fix 11** | 对话标题自动生成（确认已有实现：首条消息截取 20 字）|
+
+### 同步链路验证清单
+
+```
+已打通链路（12 项全部完成 ✅）:
+
+第一批（链路打通 — 三个工具真实联动）:
+  ✅ Fix 1: 手动 Todo → 日历（传 due_date 后日历可见）
+  ✅ Fix 2: 手动 Todo → 番茄钟（source=all 后可见）
+  ✅ Fix 3: daily_recurring 可忽略（不真删除，写忽略标记）
+  ✅ Fix 4: 日历支持增删改当天任务（[+]弹窗创建+编辑+删除）
+  ✅ Fix 5: 日历响应字段统一（前端用类型访问，去 as any）
+  ✅ Fix 6: AI 感知手动调整（assembleSystemPrompt 读 adjustments）
+
+第二批（AI 感知增强 — AI 看到用户做了什么）:
+  ✅ Fix 7: 本周执行数据注入 Prompt（周完成率/连续未完成/周环比/各科时长）
+  ✅ Fix 8: 自笔记机制（每5条消息+≥2h触发AI总结更新画像）
+  ✅ Fix 9: 手动编辑新增 taskCategory 分类选择器
+  ✅ Fix 10: weekly 任务按 weekly_schedule 接入日历
+
+第三批（功能补全）:
+  ✅ Fix 11: 对话标题自动生成（首消息截取20字）
+  ✅ Fix 12: Agent 报告管道联通（syncToProfile 合并到 user_profiles）
+```
+
+### 编译状态
+- ✅ TypeScript `tsc --noEmit` 通过
+- ✅ Maven `compile` 通过
+
+### 当前分支
+- 分支名：`feature/3agent-sync-fix`
+- 已推送：Gitee + GitHub
+
+### 下次开始前要了解的事
+1. 所有 12 项同步链路修复已完成，三个工具（Todo/日历/番茄钟）真实联动
+2. AI 现在能感知用户的手动操作（调整记录、周执行数据）
+3. 对话标题自动生成、weekly 任务接入日历、Agent 报告管道均已就绪
+4. 后续方向：Phase 2 置信度展示、Phase 3 定制Agent简报同步增强、零封监测+跨周期对比

@@ -14,10 +14,14 @@
 2️⃣ 阅读 docs/VIBE_CODING_RULES.md → 了解行为约束
 3️⃣ 阅读 docs/DEVELOPMENT_LOG.md → 了解跨 Session 开发进度和决策记录
 4️⃣ 阅读 docs/版本2.0优化方案.md → 了解完整优化方案和实施指南
-5️⃣ git branch --show-current → 确认当前分支
-6️⃣ git status → 确认不在冲突中
-7️⃣ 开始工作
+5️⃣ 阅读 docs/3-Agent并行开发调度方案.md → 了解并行分工方案，确认自己是哪个 Agent
+6️⃣ → 向用户确认 "我是 Agent A / B / C，现在开始 [你的任务]"（见调度方案 §2 分工表）
+7️⃣ git branch --show-current → 确认当前分支
+8️⃣ git status → 确认不在冲突中
+9️⃣ 开始工作
 ```
+
+> ⚠️ **重要（多人并行时）**：第 5-6 步为**必做**——你必须读取 3-Agent 调度方案，然后向用户报告自己的角色和即将执行的任务，让人类知道谁在做什么。
 
 ---
 
@@ -43,9 +47,14 @@
 | `docs/人员A接口文档.md` | 后端 API 接口定义（🔄 动态） | 自动更新 |
 | `docs/人员B任务清单.md` | 人员B遗留任务（历史存档） | 静态 |
 | `docs/人员B接口文档.md` | 人员B接口（历史存档） | 静态 |
-| `docs/3-Agent并行开发调度方案.md` | 3 Agent 并行调度策略（历史存档） | 静态 |
 
-> 💡 **熟记**：每次会话开始必须先读 `docs/现状差距分析与改进方案.md` + `docs/DEVELOPMENT_LOG.md`，了解当前重点方向和进度后再开始工作。
+### 并行调度文件（多人并行时必读）
+
+| 文件 | 作用 | 更新规则 |
+|:-----|:------|:---------|
+| `docs/3-Agent并行开发调度方案.md` | **3 Agent 并行调度策略与分工表（当前活跃）** | 🔄 动态，每次调整分工时更新 |
+
+> 💡 **熟记**：每次会话开始必须先读 `docs/DEVELOPMENT_LOG.md` + `docs/3-Agent并行开发调度方案.md`，了解当前进度、分工和重点方向后再开始工作。
 
 ---
 
@@ -119,7 +128,20 @@
   ├─ 阶段状态下拉选择 + 任务时间自定义 ✅
   ├─ NEW标记自动检测新增项 ✅
   ├─ 导航栏顺序调整 ✅
-  └─ 改动自动记录到adjustments表同步AI ✅
+  ├─ 改动自动记录到adjustments表同步AI ✅
+  ├─ Todo页手动新建传due_date（待修）🟡
+  ├─ 番茄钟加载手动Todo（待修）🟡
+  └─ 日历增删改当天任务（待修）🟡
+
+后端:
+  ├─ adjustments表注入System Prompt（待修）🟡
+  ├─ 本周执行数据注入Prompt（待修）🟡
+  ├─ 自笔记机制（待修）🟡
+  ├─ daily_recurring忽略删除（待修）🟡
+  └─ weekly任务接入日历（待修）🟡
+```
+
+
 ```
 
 ## Architecture
@@ -242,35 +264,36 @@ psql -h localhost -U postgres -d postgres -f backend/src/main/resources/db/schem
 - 认证系统（注册/登录/JWT/路由守卫）
 - 定制 Agent CRUD
 
-### 当前开发阶段 🟡 — 产品形态对齐（4 Phase 路线图）
+### 当前开发阶段 🟢 — 同步链路已全部打通（2026-06-10）
+
+> **状态更新**：12 项同步链路修复已全部完成。Todo/日历/番茄钟三个工具真实联动，AI 能感知用户的手动操作。
 
 ```
-Phase 1 — 数据闭环 + 前端重构（当前可做）
-  ├─ user_profiles 表 + 自动加载到 System Prompt
-  ├─ 阶段进度实时计算（从 Todo 完成率）
-  ├─ CalendarService 返回每日 TODO 列表
-  ├─ 跨周期对比 + 零封监测 + 调整意图检测
-  │
-  ├─ Private Agent 冷启动气泡卡片 + 摘要卡片
-  ├─ 我的规划（纯展示阶段卡片+进度条+状态）
-  ├─ 个人中心合并（Agent认知 + 数据报告）
-  ├─ 日历增加 TODO 列表展示
-  └─ 设置降级为侧边栏齿轮面板
+已完成 12 项 Fix:
 
-Phase 2 — 置信度 + 用户校正
-  ├─ 标签置信度 + 个人中心 Agent认知 Tab
-  ├─ 用户校正入口
-  └─ Agent 响应校正
+第一批（链路打通）:
+  ✅ Fix 1: Todo 新建传 due_date（前端日期选择器）
+  ✅ Fix 2: 番茄钟加载全部来源 Todo（source=all）
+  ✅ Fix 3: daily_recurring 支持忽略（任务完成标记）
+  ✅ Fix 4: 日历增删改当天任务（弹窗 CRUD）
+  ✅ Fix 5: 日历响应结构统一（字段对齐）
+  ✅ Fix 6: 手动变更注入 System Prompt（读 adjustments）
 
-Phase 3 — 定制 Agent 同步
-  ├─ 关联开关 UI + 简报模板
-  ├─ 简报自动生成 + 收件箱
-  └─ 数据隔离
+第二批（AI 感知增强）:
+  ✅ Fix 7: 本周执行数据注入 Prompt
+  ✅ Fix 8: 自笔记机制（每5条消息+≥2h）
+  ✅ Fix 9: 手动编辑新增 taskCategory 选择器
+  ✅ Fix 10: weekly 任务按计划接入日历
 
-Phase 4 — Agent 交接机制
-  ├─ 信息包导出/导入 API
-  └─ 自动加载续接
+第三批（功能补全）:
+  ✅ Fix 11: 对话标题自动生成（首消息截取20字）
+  ✅ Fix 12: Agent 报告管道联通（syncToProfile）
 ```
+
+### 后续方向
+- Phase 2：置信度前端展示 + 用户校正
+- Phase 3：定制 Agent 简报同步增强
+- 零封监测 + 跨周期对比
 
 ### 完整优化方案和实施指南见 `docs/版本2.0优化方案.md`
 
