@@ -20,18 +20,18 @@ CREATE TABLE IF NOT EXISTS user_profiles (
     goal            TEXT NOT NULL,                 -- 终极目标描述
     target_school   VARCHAR(100),                  -- 目标院校
     target_major    VARCHAR(100),                  -- 目标专业
-    exam_subjects   TEXT,                          -- 考试科目（JSON 数组）
+    exam_subjects   JSON,                          -- 考试科目（JSON 数组）
     background      TEXT,                          -- 个人背景
-    strength_tags   TEXT,                          -- 优势标签（JSON，含置信度）
-    weakness_tags   TEXT,                          -- 弱点标签（JSON，含置信度）
+    strength_tags   JSON,                          -- 优势标签（JSON，含置信度）
+    weakness_tags   JSON,                          -- 弱点标签（JSON，含置信度）
 
     -- 动态状态
     current_phase   VARCHAR(50),                   -- 当前阶段名称
     daily_capacity  DECIMAL(4,1),                  -- 每日可持续学习时长
     strategy_notes  TEXT,                          -- 各科核心策略
-    risk_factors    TEXT,                          -- 当前风险点（JSON 数组）
+    risk_factors    JSON,                          -- 当前风险点（JSON 数组）
     summary         TEXT,                          -- 信息包摘要（AI 叙事文本，v2.1）
-    change_log      TEXT,                          -- 最近 N 次变更记录（JSON）
+    change_log      JSON,                          -- 最近 N 次变更记录（JSON）
 
     -- 元信息
     version         VARCHAR(10) DEFAULT 'v1.0',
@@ -173,9 +173,9 @@ CREATE TABLE IF NOT EXISTS agent_reports (
     period_end          DATE,
 
     -- 结构化报告内容（JSON）
-    capability_changes  TEXT,                       -- [{ "skill": "定语从句", "level": 3, "trend": "improving" }]
-    weakness_tags       TEXT,                       -- ["倒装句识别", "推断题"]
-    key_metrics         TEXT,                       -- { "accuracy": 0.65, "avg_time": 120 }
+    capability_changes  JSON,                       -- [{ "skill": "定语从句", "level": 3, "trend": "improving" }]
+    weakness_tags       JSON,                       -- ["倒装句识别", "推断题"]
+    key_metrics         JSON,                       -- { "accuracy": 0.65, "avg_time": 120 }
     tactical_suggestion TEXT,                       -- "建议每日增加15分钟专项训练"
 
     status              VARCHAR(20) DEFAULT 'pending', -- pending / synced / applied
@@ -253,7 +253,7 @@ CREATE TABLE IF NOT EXISTS task_change_log (
     action      VARCHAR(20) NOT NULL,          -- create / update / delete / complete / ignore
 
     -- 详细变更内容（JSON，记录字段级差异）
-    changes     TEXT,                          -- [{"field":"title","old":"背单词","new":"背词组"}, ...]
+    changes     JSON,                          -- [{"field":"title","old":"背单词","new":"背词组"}, ...]
 
     -- 变更摘要（供 AI 快速阅读的自然语言描述）
     summary     TEXT,                          -- "背单词 从30min改为60min"
