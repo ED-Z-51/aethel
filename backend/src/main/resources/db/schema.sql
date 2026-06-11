@@ -265,3 +265,17 @@ CREATE TABLE IF NOT EXISTS task_change_log (
     INDEX idx_user_time (user_id, created_at DESC),
     FOREIGN KEY (user_id) REFERENCES users(user_id)
 );
+
+-- ── 性能优化索引（版本 2.2+ 新增） ──
+-- 优化高频查询路径：日历日期范围、对话列表聚合、任务分类筛选、完成记录日期范围
+-- 注意：这些索引是 ADDITIVE 的，不会影响已有功能
+-- 覆盖以下查询热点:
+--   TodoMapper.findByUserIdAndDueDateBetween()
+--   ChatMessageMapper.findRecentConversations() / findByConversationId()
+--   TaskCompletionMapper.findByUserIdAndDateRange()
+--   PlanTaskMapper.findByPhaseIdAndCategory()
+-- 首次建库时执行，已存在的索引会被自动跳过
+CREATE INDEX idx_todos_user_due ON todos(user_id, due_date);
+CREATE INDEX idx_messages_user_conv_created ON chat_messages(user_id, conversation_id, created_at);
+CREATE INDEX idx_completions_user_date ON task_completions(user_id, completion_date);
+CREATE INDEX idx_plan_tasks_phase_category ON plan_tasks(phase_id, task_category);

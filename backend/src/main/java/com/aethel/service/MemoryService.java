@@ -365,40 +365,74 @@ public class MemoryService {
             sb.append("\n");
 
             // ── Part 6.5: 本周执行数据（Fix 7: 周完成率/连续未完成/周环比/各科时长） ──
+            // 优化: 14 天的 Todo+Completion 各 1 次批量查完，内存中构建日 map
             LocalDate weekStart = today.with(java.time.DayOfWeek.MONDAY);
             LocalDate weekEnd = today.with(java.time.DayOfWeek.SUNDAY);
             LocalDate lastWeekStart = weekStart.minusDays(7);
             LocalDate lastWeekEnd = weekEnd.minusDays(7);
+            LocalDate streakStart = today.minusDays(14);
 
-            List<Todo> weekTodos = safeList(todoMapper.findByUserIdAndDueDateBetween(userId, weekStart, weekEnd));
-            long weekTodoComplete = weekTodos.stream().filter(t -> "completed".equals(t.getStatus())).count();
+            // 批量查询 14 天范围（一次查完，替代 N 次逐日查询）
+            List<Todo> rangeTodos = safeList(todoMapper.findByUserIdAndDueDateBetween(userId, streakStart, today));
+            List<TaskCompletion> rangeCompletions = safeList(taskCompletionMapper.findByUserIdAndDateRange(userId, streakStart, today));
+
+            // 按日期分组建索引
+            Map<LocalDate, List<Todo>> todosByDay = rangeTodos.stream()
+                    .filter(t -> t.getDueDate() != null)
+                    .collect(java.util.stream.Collectors.groupingBy(Todo::getDueDate));
+            Map<LocalDate, List<TaskCompletion>> compsByDay = rangeCompletions.stream()
+                    .collect(java.util.stream.Collectors.groupingBy(com.aethel.entity.TaskCompletion::getCompletionDate));
+
+            // 本周统计
+            List<Todo> weekTodos = safeList(todosByDay.entrySet().stream()
+                    .filter(e -> !e.getKey().isBefore(weekStart) && !e.getKey().isAfter(weekEnd))
+                    .flatMap(e -> e.getValue().stream())
+                    .toList());
             long weekTodoTotal = weekTodos.size();
-            List<TaskCompletion> weekCompletions = safeList(taskCompletionMapper.findByUserIdAndDateRange(userId, weekStart, weekEnd));
-            long weekCompletionDone = weekCompletions.stream().filter(c -> Boolean.TRUE.equals(c.getCompleted())).count();
-            long weekCompletionTotal = weekCompletions.size();
+            long weekTodoComplete = weekTodos.stream().filter(t -> "completed".equals(t.getStatus())).count();
+            long weekCompletionTotal = compsByDay.entrySet().stream()
+                    .filter(e -> !e.getKey().isBefore(weekStart) && !e.getKey().isAfter(weekEnd))
+                    .mapToLong(e -> e.getValue().size()).sum();
+            long weekCompletionDone = compsByDay.entrySet().stream()
+                    .filter(e -> !e.getKey().isBefore(weekStart) && !e.getKey().isAfter(weekEnd))
+                    .flatMap(e -> e.getValue().stream())
+                    .filter(c -> Boolean.TRUE.equals(c.getCompleted())).count();
 
             long weekTotalItems = weekTodoTotal + weekCompletionTotal;
             long weekTotalDone = weekTodoComplete + weekCompletionDone;
             double weekRate = weekTotalItems > 0 ? (double) weekTotalDone / weekTotalItems * 100 : 0;
 
-            List<Todo> lastWeekTodos = safeList(todoMapper.findByUserIdAndDueDateBetween(userId, lastWeekStart, lastWeekEnd));
-            long lastWeekTodoComplete = lastWeekTodos.stream().filter(t -> "completed".equals(t.getStatus())).count();
-            long lastWeekTodoTotal = lastWeekTodos.size();
-            List<TaskCompletion> lastWeekCompletions = safeList(taskCompletionMapper.findByUserIdAndDateRange(userId, lastWeekStart, lastWeekEnd));
-            long lastWeekCompletionDone = lastWeekCompletions.stream().filter(c -> Boolean.TRUE.equals(c.getCompleted())).count();
-            long lastWeekTotalItems = lastWeekTodoTotal + lastWeekCompletions.size();
+            // 上周统计（从 batch 数据中按日期过滤）
+            long lastWeekTodoTotal = todosByDay.entrySet().stream()
+                    .filter(e -> !e.getKey().isBefore(lastWeekStart) && !e.getKey().isAfter(lastWeekEnd))
+                    .mapToLong(e -> e.getValue().size()).sum();
+            long lastWeekTodoComplete = todosByDay.entrySet().stream()
+                    .filter(e -> !e.getKey().isBefore(lastWeekStart) && !e.getKey().isAfter(lastWeekEnd))
+                    .flatMap(e -> e.getValue().stream())
+                    .filter(t -> "completed".equals(t.getStatus())).count();
+            long lastWeekCompletionTotal = compsByDay.entrySet().stream()
+                    .filter(e -> !e.getKey().isBefore(lastWeekStart) && !e.getKey().isAfter(lastWeekEnd))
+                    .mapToLong(e -> e.getValue().size()).sum();
+            long lastWeekCompletionDone = compsByDay.entrySet().stream()
+                    .filter(e -> !e.getKey().isBefore(lastWeekStart) && !e.getKey().isAfter(lastWeekEnd))
+                    .flatMap(e -> e.getValue().stream())
+                    .filter(c -> Boolean.TRUE.equals(c.getCompleted())).count();
+
+            long lastWeekTotalItems = lastWeekTodoTotal + lastWeekCompletionTotal;
             long lastWeekTotalDone = lastWeekTodoComplete + lastWeekCompletionDone;
             double lastWeekRate = lastWeekTotalItems > 0 ? (double) lastWeekTotalDone / lastWeekTotalItems * 100 : 0;
             double weekChange = lastWeekRate > 0 ? weekRate - lastWeekRate : 0;
 
+            // 连续未完成天数（从 batch 数据的内存 map 计算，0 额外查询）
             int incompleteStreak = 0;
             for (int i = 1; i <= 14; i++) {
                 LocalDate checkDate = today.minusDays(i);
-                List<Todo> dayTodos = safeList(todoMapper.findByUserIdAndDueDateBetween(userId, checkDate, checkDate));
-                List<TaskCompletion> dayCompletions = safeList(taskCompletionMapper.findByUserIdAndDateRange(userId, checkDate, checkDate));
-                long dayTotal = dayTodos.size() + dayCompletions.size();
-                long dayDone = dayTodos.stream().filter(t -> "completed".equals(t.getStatus())).count()
-                        + dayCompletions.stream().filter(c -> Boolean.TRUE.equals(c.getCompleted())).count();
+                long dayTotal = todosByDay.getOrDefault(checkDate, List.of()).size()
+                        + compsByDay.getOrDefault(checkDate, List.of()).size();
+                long dayDone = todosByDay.getOrDefault(checkDate, List.of()).stream()
+                        .filter(t -> "completed".equals(t.getStatus())).count()
+                        + compsByDay.getOrDefault(checkDate, List.of()).stream()
+                                .filter(c -> Boolean.TRUE.equals(c.getCompleted())).count();
                 if (dayTotal > 0 && dayDone == 0) {
                     incompleteStreak++;
                 } else if (dayTotal > 0 && dayDone > 0) {

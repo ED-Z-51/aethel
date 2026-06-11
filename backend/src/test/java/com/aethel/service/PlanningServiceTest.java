@@ -48,6 +48,7 @@ class PlanningServiceTest {
     @Mock private MemoryService memoryService;
     @Mock private UserProfileMapper userProfileMapper;
     @Mock private TaskCompletionMapper taskCompletionMapper;
+    @Mock private TaskChangeLogService taskChangeLogService;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private PlanningService planningService;
@@ -55,7 +56,7 @@ class PlanningServiceTest {
     @BeforeEach
     void setUp() {
         planningService = new PlanningService(llmService, planMapper, planPhaseMapper,
-                planTaskMapper, adjustmentMapper, objectMapper, todoMapper,
+                planTaskMapper, adjustmentMapper, taskChangeLogService, objectMapper, todoMapper,
                 memoryService, userProfileMapper, taskCompletionMapper);
     }
 
