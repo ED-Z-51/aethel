@@ -309,7 +309,6 @@ public class PlanningService {
                         goal.setPhaseId(phaseId);
                         goal.setPlanId(planId);
                         goal.setTitle(title + " → " + target);
-                        goal.setType("goal");
                         goal.setTaskCategory("phase_goal");
                         goal.setPriority("P0");
                         goal.setCompleted(false);
@@ -329,7 +328,6 @@ public class PlanningService {
                         daily.setPhaseId(phaseId);
                         daily.setPlanId(planId);
                         daily.setTitle(dt.get("title").asText());
-                        daily.setType("daily");
                         daily.setTaskCategory("daily_recurring");
                         daily.setPriority("P1");
                         daily.setEstimatedMinutes(dt.has("estimated_minutes")
@@ -351,7 +349,6 @@ public class PlanningService {
                         milestone.setPhaseId(phaseId);
                         milestone.setPlanId(planId);
                         milestone.setTitle(ms.get("title").asText());
-                        milestone.setType("milestone");
                         milestone.setTaskCategory("milestone");
                         milestone.setPriority("P0");
                         if (ms.has("date")) {
@@ -378,7 +375,7 @@ public class PlanningService {
                         task.setPhaseId(phaseId);
                         task.setPlanId(planId);
                         task.setTitle(taskNode.get("title").asText());
-                        task.setType(taskNode.has("type") ? taskNode.get("type").asText() : "daily");
+                        task.setTaskCategory(taskNode.has("type") ? convertLegacyType(taskNode.get("type").asText()) : "daily_recurring");
                         task.setPriority(taskNode.has("priority") ? taskNode.get("priority").asText() : "P1");
                         task.setEstimatedMinutes(taskNode.has("estimated_minutes")
                                 ? taskNode.get("estimated_minutes").asInt() : null);
@@ -501,7 +498,6 @@ public class PlanningService {
                 PlanTask t = new PlanTask();
                 t.setPhaseId(pid); t.setPlanId(planId);
                 t.setTitle(fullTitle);
-                t.setType("goal");
                 t.setTaskCategory("phase_goal");
                 t.setPriority("P0");
                 t.setCompleted(false);
@@ -514,7 +510,6 @@ public class PlanningService {
                 PlanTask t = new PlanTask();
                 t.setPhaseId(pid); t.setPlanId(planId);
                 t.setTitle((String) dd.getOrDefault("title", "任务"));
-                t.setType("daily");
                 t.setTaskCategory("daily_recurring");
                 t.setPriority((String) dd.getOrDefault("priority", "P1"));
                 t.setEstimatedMinutes(dd.get("estimated_minutes") != null ? ((Number) dd.get("estimated_minutes")).intValue() : null);
@@ -528,7 +523,6 @@ public class PlanningService {
                 PlanTask t = new PlanTask();
                 t.setPhaseId(pid); t.setPlanId(planId);
                 t.setTitle((String) md.getOrDefault("title", "事件"));
-                t.setType("milestone");
                 t.setTaskCategory("milestone");
                 t.setPriority("P0");
                 if (md.containsKey("date") && md.get("date") != null) {
@@ -547,7 +541,7 @@ public class PlanningService {
                     PlanTask t = new PlanTask();
                     t.setPhaseId(pid); t.setPlanId(planId);
                     t.setTitle((String) td.getOrDefault("title", "任务"));
-                    t.setType((String) td.getOrDefault("type", "daily"));
+                    t.setTaskCategory(convertLegacyType((String) td.getOrDefault("type", "daily")));
                     t.setPriority((String) td.getOrDefault("priority", "P1"));
                     t.setEstimatedMinutes(td.get("estimated_minutes") != null ? ((Number) td.get("estimated_minutes")).intValue() : null);
                     t.setCompleted(false);
@@ -662,11 +656,10 @@ public class PlanningService {
                 Map<String, Object> taskMap = new LinkedHashMap<>();
                 taskMap.put("task_id", task.getTaskId());
                 taskMap.put("title", task.getTitle());
-                taskMap.put("type", task.getType());
+                taskMap.put("task_category", task.getTaskCategory());
                 taskMap.put("priority", task.getPriority());
                 taskMap.put("estimated_minutes", task.getEstimatedMinutes());
                 taskMap.put("completed", task.getCompleted());
-                taskMap.put("task_category", task.getTaskCategory());
 
                 String cat = task.getTaskCategory();
                 if ("phase_goal".equals(cat)) {
@@ -1119,13 +1112,13 @@ public class PlanningService {
         task.setPhaseId(request.getPhaseId());
         task.setPlanId(request.getPlanId());
         task.setTitle(request.getTitle());
-        task.setType(request.getType() != null ? request.getType() : "daily");
         task.setPriority(request.getPriority() != null ? request.getPriority() : "P1");
         task.setEstimatedMinutes(request.getEstimatedMinutes());
         task.setCompleted(false);
-        if (request.getTaskCategory() != null) {
-            task.setTaskCategory(request.getTaskCategory());
-        }
+        // 优先使用 taskCategory，fallback 到 type（旧数据兼容）
+        String cat = request.getTaskCategory() != null ? request.getTaskCategory()
+                : (request.getType() != null ? convertLegacyType(request.getType()) : "daily_recurring");
+        task.setTaskCategory(cat);
         if (request.getMilestoneDate() != null && !request.getMilestoneDate().isBlank()) {
             try {
                 task.setMilestoneDate(LocalDate.parse(request.getMilestoneDate()));
@@ -1160,9 +1153,13 @@ public class PlanningService {
             changes.add(Map.of("field", "title", "old", task.getTitle(), "new", request.getTitle()));
             task.setTitle(request.getTitle());
         }
-        if (request.getType() != null) {
-            changes.add(Map.of("field", "type", "old", task.getType(), "new", request.getType()));
-            task.setType(request.getType());
+        if (request.getTaskCategory() != null) {
+            changes.add(Map.of("field", "task_category", "old", task.getTaskCategory(), "new", request.getTaskCategory()));
+            task.setTaskCategory(request.getTaskCategory());
+        } else if (request.getType() != null) {
+            String newCat = convertLegacyType(request.getType());
+            changes.add(Map.of("field", "task_category", "old", task.getTaskCategory(), "new", newCat));
+            task.setTaskCategory(newCat);
         }
         if (request.getPriority() != null) {
             changes.add(Map.of("field", "priority", "old", task.getPriority(), "new", request.getPriority()));
@@ -1268,7 +1265,7 @@ public class PlanningService {
             for (PlanTask t : tasks) {
                 Map<String, String> tm = new LinkedHashMap<>();
                 tm.put("title", t.getTitle());
-                tm.put("type", t.getType());
+                tm.put("task_category", t.getTaskCategory() != null ? t.getTaskCategory() : "daily_recurring");
                 taskList.add(tm);
             }
             pd.put("tasks", taskList);
@@ -1359,7 +1356,6 @@ public class PlanningService {
 
                         if (existing != null) {
                             existing.setTaskCategory("phase_goal");
-                            existing.setType("goal");
                             planTaskMapper.updateById(existing);
                         } else {
                             // 新增阶段目标
@@ -1367,7 +1363,6 @@ public class PlanningService {
                             newTask.setPhaseId(phaseId);
                             newTask.setPlanId(planId);
                             newTask.setTitle(fullTitle);
-                            newTask.setType("goal");
                             newTask.setTaskCategory("phase_goal");
                             newTask.setPriority("P0");
                             newTask.setCompleted(false);
@@ -1399,7 +1394,6 @@ public class PlanningService {
                             newTask.setPhaseId(phaseId);
                             newTask.setPlanId(planId);
                             newTask.setTitle(title);
-                            newTask.setType("daily");
                             newTask.setTaskCategory("daily_recurring");
                             newTask.setPriority("P1");
                             newTask.setEstimatedMinutes(dt.has("estimated_minutes") ? dt.get("estimated_minutes").asInt() : null);
@@ -1423,7 +1417,6 @@ public class PlanningService {
 
                         if (existing != null) {
                             existing.setTaskCategory("milestone");
-                            existing.setType("milestone");
                             if (ms.has("date")) {
                                 existing.setMilestoneDate(LocalDate.parse(ms.get("date").asText()));
                             }
@@ -1433,7 +1426,6 @@ public class PlanningService {
                             newTask.setPhaseId(phaseId);
                             newTask.setPlanId(planId);
                             newTask.setTitle(title);
-                            newTask.setType("milestone");
                             newTask.setTaskCategory("milestone");
                             if (ms.has("date")) {
                                 newTask.setMilestoneDate(LocalDate.parse(ms.get("date").asText()));
@@ -1508,5 +1500,28 @@ public class PlanningService {
             log.info("用户 {} 画像已同步规划: goal={}, phase={}",
                     userId, plan.getGoal(), existing.getCurrentPhase());
         }
+    }
+
+    // ============================================================
+    // v2.2+ 字段统一：旧 type → 新 task_category 转换
+    // ============================================================
+
+    /**
+     * 将旧版 type 值转换为新版 task_category 值。
+     * <p>旧版 type 取值: daily / weekly / milestone / goal
+     * <br>新版 task_category 取值: daily_recurring / weekly / milestone / phase_goal</p>
+     *
+     * @param legacyType 旧版 type 值
+     * @return 对应的新版 task_category 值，未知值返回 "daily_recurring"
+     */
+    private String convertLegacyType(String legacyType) {
+        if (legacyType == null) return "daily_recurring";
+        return switch (legacyType) {
+            case "daily" -> "daily_recurring";
+            case "goal" -> "phase_goal";
+            case "milestone" -> "milestone";
+            case "weekly" -> "weekly";
+            default -> legacyType; // 已经是新版值或未知值，原样返回
+        };
     }
 }

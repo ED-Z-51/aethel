@@ -149,7 +149,8 @@ public class CalendarService {
         for (PlanTask task : allTasks) {
             if (!activePhaseIds.contains(task.getPhaseId())) continue;
             String cat = task.getTaskCategory() != null ? task.getTaskCategory() : task.getType();
-            if ("daily_recurring".equals(cat) || "daily".equals(cat) || cat == null) {
+            if (cat == null) continue;
+            if ("daily_recurring".equals(cat) || "daily".equals(cat)) {
                 dailyRecurringTasks.add(task);
             } else if ("weekly".equals(cat)) {
                 weeklyTasks.add(task);

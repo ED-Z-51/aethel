@@ -16,7 +16,12 @@ public class UpdateTaskRequest {
 
     private String title;
 
+    /** @deprecated 改用 taskCategory */
+    @Deprecated
     private String type;
+
+    /** 任务分类：phase_goal / daily_recurring / milestone */
+    private String taskCategory;
 
     private String priority;
 

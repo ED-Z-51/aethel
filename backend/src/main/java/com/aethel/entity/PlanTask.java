@@ -42,7 +42,14 @@ public class PlanTask {
     /** 任务标题 */
     private String title;
 
-    /** 任务类型：daily(每日) / weekly(每周) / milestone(里程碑) / goal(阶段目标) */
+    /**
+     * 任务类型（已废弃，由 {@link #taskCategory} 替代）。
+     * <p>v2.2 之前使用此字段做分类（取值: daily / weekly / milestone / goal），
+     * v2.2 之后统一使用 {@code task_category} 字段。
+     * 保留此字段用于旧数据兼容，新代码不应读写。</p>
+     * @deprecated 改用 {@link #taskCategory}
+     */
+    @Deprecated
     private String type;
 
     /** 优先级：P0(必须) / P1(建议) / P2(有余力) */

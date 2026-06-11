@@ -91,7 +91,7 @@ CREATE TABLE IF NOT EXISTS plan_tasks (
     phase_id VARCHAR(36) NOT NULL,           -- 所属阶段
     plan_id VARCHAR(36) NOT NULL,            -- 所属规划
     title VARCHAR(200) NOT NULL,             -- 任务标题
-    type VARCHAR(20) DEFAULT 'daily',        -- daily(每日)/weekly(每周)/milestone(里程碑)
+    type VARCHAR(20) DEFAULT NULL,           -- @deprecated 由 task_category 替代；旧值: daily/weekly/milestone/goal
     priority VARCHAR(5) DEFAULT 'P1',        -- P0(必须)/P1(建议)/P2(有余力)
     estimated_minutes INTEGER,               -- 预估耗时（分钟）
     completed BOOLEAN DEFAULT FALSE,         -- 是否完成

@@ -21,7 +21,9 @@ public class CreateTaskRequest {
     @NotBlank(message = "任务标题不能为空")
     private String title;
 
-    private String type = "daily";
+    /** @deprecated 改用 taskCategory */
+    @Deprecated
+    private String type;
 
     private String priority = "P1";
 
