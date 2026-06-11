@@ -18,20 +18,18 @@ CREATE TABLE IF NOT EXISTS user_profiles (
 
     -- 用户画像（信息包 Part 2 核心）
     goal            TEXT NOT NULL,                 -- 终极目标描述
-    target_school   VARCHAR(100),                  -- 目标院校
-    target_major    VARCHAR(100),                  -- 目标专业
-    exam_subjects   JSON,                          -- 考试科目（JSON 数组）
+    target_school   VARCHAR(100),                  -- ⏳ 待迁移至summary（代码仍引用）
+    target_major    VARCHAR(100),                  -- ⏳ 待迁移至summary（代码仍引用）
     background      TEXT,                          -- 个人背景
-    strength_tags   JSON,                          -- 优势标签（JSON，含置信度）
-    weakness_tags   JSON,                          -- 弱点标签（JSON，含置信度）
+    strength_tags   JSON,                          -- 优势标签（JSON，含置信度）；⏳ 代码仍引用，待迁移至summary
+    weakness_tags   JSON,                          -- 弱点标签（JSON，含置信度）；⏳ 代码仍引用，待迁移至summary
 
     -- 动态状态
     current_phase   VARCHAR(50),                   -- 当前阶段名称
     daily_capacity  DECIMAL(4,1),                  -- 每日可持续学习时长
     strategy_notes  TEXT,                          -- 各科核心策略
-    risk_factors    JSON,                          -- 当前风险点（JSON 数组）
+    risk_factors    JSON,                          -- 当前风险点（JSON 数组）；⏳ 代码仍引用，待迁移至summary
     summary         TEXT,                          -- 信息包摘要（AI 叙事文本，v2.1）
-    change_log      JSON,                          -- 最近 N 次变更记录（JSON）
 
     -- 元信息
     version         VARCHAR(10) DEFAULT 'v1.0',

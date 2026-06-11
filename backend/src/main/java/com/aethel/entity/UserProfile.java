@@ -39,9 +39,6 @@ public class UserProfile {
     /** 目标专业 */
     private String targetMajor;
 
-    /** 考试科目（JSON 数组） */
-    private String examSubjects;
-
     /** 个人背景 */
     private String background;
 
@@ -67,9 +64,6 @@ public class UserProfile {
 
     /** 信息包摘要（AI 叙事文本，v2.1） */
     private String summary;
-
-    /** 最近 N 次变更记录（JSON） */
-    private String changeLog;
 
     // ── 元信息 ──
 
