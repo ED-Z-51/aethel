@@ -48,7 +48,8 @@ interface ApiResponse<T> {
 async function request<T>(
   method: string,
   path: string,
-  body?: Record<string, unknown>
+  body?: Record<string, unknown>,
+  timeoutMs?: number
 ): Promise<ApiResponse<T>> {
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -59,11 +60,17 @@ async function request<T>(
     headers["Authorization"] = `Bearer ${token}`
   }
 
-  const res = await fetch(`${BASE_URL}${path}`, {
+  // 可选的超时控制（默认无超时）
+  const fetchOptions: RequestInit & { signal?: AbortSignal } = {
     method,
     headers,
     body: body ? JSON.stringify(body) : undefined,
-  })
+  }
+  if (timeoutMs && typeof AbortSignal.timeout === "function") {
+    fetchOptions.signal = AbortSignal.timeout(timeoutMs)
+  }
+
+  const res = await fetch(`${BASE_URL}${path}`, fetchOptions)
 
   if (res.status === 401) {
     clearToken()
@@ -81,8 +88,8 @@ async function get<T>(path: string): Promise<ApiResponse<T>> {
   return request<T>("GET", path)
 }
 
-async function post<T>(path: string, body?: Record<string, unknown>): Promise<ApiResponse<T>> {
-  return request<T>("POST", path, body)
+async function post<T>(path: string, body?: Record<string, unknown>, timeoutMs?: number): Promise<ApiResponse<T>> {
+  return request<T>("POST", path, body, timeoutMs)
 }
 
 async function put<T>(path: string, body?: Record<string, unknown>): Promise<ApiResponse<T>> {
@@ -311,7 +318,7 @@ import type {
 
 export const agentApi = {
   chat(message: string, conversationId?: string) {
-    return post<ApiChatResponse>("/agent/chat", { message, conversation_id: conversationId })
+    return post<ApiChatResponse>("/agent/chat", { message, conversation_id: conversationId }, 120000)
   },
   /** v2.1: 生成规划（带 phases 时直接保存，不调 LLM 重新生成） */
   generatePlan(params: { goal: string; duration_weeks: number; daily_hours: number; current_level?: string; phases?: any[] }) {
