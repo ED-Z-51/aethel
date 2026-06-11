@@ -5,6 +5,7 @@ import { AppLayout } from "@/components/app-layout"
 import { CheckSquare, Plus, Circle, Kanban, Filter, X, LoaderCircle, Clock } from "lucide-react"
 import { todoApi, timerApi, planningApi, calendarApi, type TodoItem, type TodoListData } from "@/lib/api"
 import { useAuthStore } from "@/lib/store"
+import { getLocalDateStr } from "@/lib/utils"
 
 export default function TodosPage() {
   const { isLoggedIn, restoreSession } = useAuthStore()
@@ -24,7 +25,7 @@ export default function TodosPage() {
   const [newPriority, setNewPriority] = useState("P1")
   const [newStage, setNewStage] = useState("")
   // Fix 1: 日期选择
-  const [newDueDate, setNewDueDate] = useState(new Date().toISOString().substring(0, 10))
+  const [newDueDate, setNewDueDate] = useState(getLocalDateStr())
   // 可选阶段列表
   const [stageOptions, setStageOptions] = useState<string[]>([])
 
@@ -74,7 +75,7 @@ export default function TodosPage() {
   const fetchTodos = async () => {
     setLoading(true)
     const source = filter === "all" ? "all" : filter
-    const today = new Date().toISOString().substring(0, 10)
+    const today = getLocalDateStr()
     const res = await todoApi.list({ source, date: today })
     if (res.code === 200 && res.data) {
       setTodos(res.data.todos)
@@ -117,7 +118,7 @@ export default function TodosPage() {
       setNewTitle("")
       setNewPriority("P1")
       setNewStage("")
-      setNewDueDate(new Date().toISOString().substring(0, 10))
+      setNewDueDate(getLocalDateStr())
       setShowNew(false)
       fetchTodos()
     } else {

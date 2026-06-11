@@ -7,6 +7,7 @@ import {
   Plus, Pencil, Trash2, X
 } from "lucide-react"
 import { calendarApi, todoApi } from "@/lib/api"
+import { getLocalDateStr } from "@/lib/utils"
 import type { ApiCalendarData, ApiDailyTaskItem } from "@/lib/types"
 
 export default function CalendarPage() {
@@ -14,13 +15,15 @@ export default function CalendarPage() {
   const [data, setData] = useState<ApiCalendarData | null>(null)
   const [loading, setLoading] = useState(true)
   const [currentMonth, setCurrentMonth] = useState(() => new Date())
-  const todayStr = new Date().toISOString().substring(0, 10)
+  const todayStr = getLocalDateStr()
 
   // Fix 4: 创建/编辑弹窗状态
   const [creatingDate, setCreatingDate] = useState<string | null>(null)
   const [newTodoTitle, setNewTodoTitle] = useState("")
   const [editingTodo, setEditingTodo] = useState<{ id: string; title: string; date: string } | null>(null)
   const [editTodoTitle, setEditTodoTitle] = useState("")
+  // 每日任务删除弹窗
+  const [deletingDailyTask, setDeletingDailyTask] = useState<{ planTaskId: string; title: string; date: string } | null>(null)
 
   useEffect(() => { loadData() }, [])
 
@@ -140,6 +143,17 @@ export default function CalendarPage() {
   const handleDeleteTodo = async (todoId: string) => {
     try {
       await todoApi.delete(todoId)
+      const res = await calendarApi.getPhases()
+      if (res.data) { setData(res.data); refreshDayTodos(res.data) }
+    } catch { /* 静默 */ }
+  }
+
+  /** 删除每日任务（单日或后续所有） */
+  const handleDeleteDailyTask = async (scope: "today" | "future") => {
+    if (!deletingDailyTask) return
+    try {
+      await calendarApi.ignoreDailyTask(deletingDailyTask.planTaskId, deletingDailyTask.date, scope)
+      setDeletingDailyTask(null)
       const res = await calendarApi.getPhases()
       if (res.data) { setData(res.data); refreshDayTodos(res.data) }
     } catch { /* 静默 */ }
@@ -330,9 +344,9 @@ export default function CalendarPage() {
                           {todo.phase_name}
                         </span>
                       )}
-                      {/* Fix 4: 手动任务可编辑/删除 */}
-                      {!isDailyRecurring && (
-                        <div className="flex items-center gap-0.5 opacity-0 group-hover/item:opacity-100 transition-opacity">
+                      {/* Fix 4: 编辑/删除按钮 */}
+                      <div className="flex items-center gap-0.5 opacity-0 group-hover/item:opacity-100 transition-opacity">
+                        {!isDailyRecurring && (
                           <button
                             onClick={(e) => { e.stopPropagation(); setEditingTodo({ id: todo.id, title: todo.title, date: selectedDay }); setEditTodoTitle(todo.title) }}
                             className="p-1 rounded hover:bg-muted transition-colors"
@@ -340,15 +354,22 @@ export default function CalendarPage() {
                           >
                             <Pencil className="h-3 w-3 text-muted-foreground" />
                           </button>
-                          <button
-                            onClick={(e) => { e.stopPropagation(); if (confirm(`删除「${todo.title}」？`)) handleDeleteTodo(todo.id) }}
-                            className="p-1 rounded hover:bg-red-50 dark:hover:bg-red-950/20 transition-colors"
-                            title="删除"
-                          >
-                            <Trash2 className="h-3 w-3 text-red-400" />
-                          </button>
-                        </div>
-                      )}
+                        )}
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            if (isDailyRecurring) {
+                              setDeletingDailyTask({ planTaskId: todo.plan_task_id || todo.id, title: todo.title, date: selectedDay })
+                            } else {
+                              if (confirm(`删除「${todo.title}」？`)) handleDeleteTodo(todo.id)
+                            }
+                          }}
+                          className="p-1 rounded hover:bg-red-50 dark:hover:bg-red-950/20 transition-colors"
+                          title="删除"
+                        >
+                          <Trash2 className="h-3 w-3 text-red-400" />
+                        </button>
+                      </div>
                     </div>
                   )
                 })}
@@ -480,6 +501,43 @@ export default function CalendarPage() {
                   <button onClick={() => setEditingTodo(null)} className="px-3 py-1.5 text-xs rounded-md border border-border hover:bg-muted">取消</button>
                   <button onClick={handleEditTodo} disabled={!editTodoTitle.trim()} className="px-3 py-1.5 text-xs rounded-md bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-40">保存</button>
                 </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ========== 每日任务删除确认弹窗 ========== */}
+        {deletingDailyTask && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" onClick={() => setDeletingDailyTask(null)}>
+            <div className="bg-card rounded-xl p-5 w-80 shadow-xl border border-border" onClick={e => e.stopPropagation()}>
+              <div className="flex items-center justify-between mb-3">
+                <h4 className="font-medium text-sm">删除每日任务</h4>
+                <button onClick={() => setDeletingDailyTask(null)} className="p-1 rounded hover:bg-muted"><X className="h-4 w-4" /></button>
+              </div>
+              <p className="text-xs text-muted-foreground mb-4">
+                确定要删除「{deletingDailyTask.title}」？该任务为每日重复任务，请选择删除范围：
+              </p>
+              <div className="flex flex-col gap-2">
+                <button
+                  onClick={() => handleDeleteDailyTask("today")}
+                  className="w-full px-4 py-2.5 rounded-lg border border-border text-sm hover:bg-muted transition-colors text-left"
+                >
+                  <span className="font-medium">仅删除当日</span>
+                  <p className="text-[10px] text-muted-foreground mt-0.5">只在 {deletingDailyTask.date} 隐藏该任务，后续日期不受影响</p>
+                </button>
+                <button
+                  onClick={() => handleDeleteDailyTask("future")}
+                  className="w-full px-4 py-2.5 rounded-lg border border-border text-sm hover:bg-red-50 dark:hover:bg-red-950/20 transition-colors text-left"
+                >
+                  <span className="font-medium text-red-500">删除后续所有</span>
+                  <p className="text-[10px] text-muted-foreground mt-0.5">从 {deletingDailyTask.date} 到阶段结束全部隐藏</p>
+                </button>
+                <button
+                  onClick={() => setDeletingDailyTask(null)}
+                  className="w-full px-4 py-2 rounded-lg text-xs text-muted-foreground hover:bg-muted transition-colors mt-1"
+                >
+                  取消
+                </button>
               </div>
             </div>
           </div>

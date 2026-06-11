@@ -3,6 +3,7 @@ package com.aethel.mapper;
 import com.aethel.entity.PlanPhase;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
 import java.util.List;
@@ -25,7 +26,7 @@ public interface PlanPhaseMapper extends BaseMapper<PlanPhase> {
      * @return 阶段列表
      */
     @Select("SELECT * FROM plan_phases WHERE plan_id = #{planId} ORDER BY week_start ASC")
-    List<PlanPhase> findByPlanId(String planId);
+    List<PlanPhase> findByPlanId(@Param("planId") String planId);
 
     /**
      * 查询指定日期处于激活状态的阶段（v2.2）。
@@ -37,5 +38,5 @@ public interface PlanPhaseMapper extends BaseMapper<PlanPhase> {
     @Select("SELECT * FROM plan_phases WHERE plan_id = #{planId} " +
             "AND start_date <= #{date} AND end_date >= #{date} " +
             "ORDER BY week_start ASC")
-    List<PlanPhase> findActivePhasesByDate(String planId, java.time.LocalDate date);
+    List<PlanPhase> findActivePhasesByDate(@Param("planId") String planId, @Param("date") java.time.LocalDate date);
 }

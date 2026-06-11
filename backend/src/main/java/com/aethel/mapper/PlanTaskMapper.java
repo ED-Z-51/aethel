@@ -3,6 +3,7 @@ package com.aethel.mapper;
 import com.aethel.entity.PlanTask;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
 import java.util.List;
@@ -25,7 +26,7 @@ public interface PlanTaskMapper extends BaseMapper<PlanTask> {
      * @return 任务列表
      */
     @Select("SELECT * FROM plan_tasks WHERE plan_id = #{planId} ORDER BY priority ASC")
-    List<PlanTask> findByPlanId(String planId);
+    List<PlanTask> findByPlanId(@Param("planId") String planId);
 
     /**
      * 根据阶段 ID 查询所有任务。
@@ -34,7 +35,7 @@ public interface PlanTaskMapper extends BaseMapper<PlanTask> {
      * @return 任务列表
      */
     @Select("SELECT * FROM plan_tasks WHERE phase_id = #{phaseId} ORDER BY priority ASC")
-    List<PlanTask> findByPhaseId(String phaseId);
+    List<PlanTask> findByPhaseId(@Param("phaseId") String phaseId);
 
     /**
      * 按阶段 ID + 任务分类查询（v2.2）。
@@ -44,5 +45,5 @@ public interface PlanTaskMapper extends BaseMapper<PlanTask> {
      * @return 任务列表
      */
     @Select("SELECT * FROM plan_tasks WHERE phase_id = #{phaseId} AND task_category = #{taskCategory} ORDER BY priority ASC")
-    List<PlanTask> findByPhaseIdAndCategory(String phaseId, String taskCategory);
+    List<PlanTask> findByPhaseIdAndCategory(@Param("phaseId") String phaseId, @Param("taskCategory") String taskCategory);
 }

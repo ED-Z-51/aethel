@@ -211,7 +211,13 @@ public class CalendarService {
                     boolean alreadyExists = items.stream()
                             .anyMatch(i -> dr.getTitle().equals(i.get("title")));
                     if (!alreadyExists) {
-                        // Bug 3: 查询 task_completions 获取该日实际完成状态
+                        // Fix 4: 检查该日是否被忽略（completed=false），跳过
+                        int ignoredCount = taskCompletionMapper.countIgnoredByUserAndTaskAndDate(
+                                userId, dr.getTaskId(), date);
+                        if (ignoredCount > 0) {
+                            continue; // 该日被忽略，不显示
+                        }
+                        // 查询 task_completions 获取该日实际完成状态
                         int doneCount = taskCompletionMapper.countCompletedByUserAndTaskAndDate(
                                 userId, dr.getTaskId(), date);
                         Map<String, Object> item = new LinkedHashMap<>();
@@ -219,7 +225,7 @@ public class CalendarService {
                         item.put("id", dr.getTaskId());
                         item.put("plan_task_id", dr.getTaskId());
                         item.put("title", dr.getTitle());
-                        item.put("completed", doneCount > 0);  // Bug 3: 查task_completions
+                        item.put("completed", doneCount > 0);
                         item.put("source", "daily_recurring");
                         item.put("phase_name", phaseNameMap.getOrDefault(dr.getPhaseId(), ""));
                         item.put("estimated_minutes", dr.getEstimatedMinutes());

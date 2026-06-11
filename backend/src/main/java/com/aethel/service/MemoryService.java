@@ -175,239 +175,279 @@ public class MemoryService {
      * @return System Prompt 字符串
      */
     public String assembleSystemPrompt(String userId) {
-        UserProfile profile = userProfileMapper.findByUserId(userId);
+        UserProfile profile;
+        try {
+            profile = userProfileMapper.findByUserId(userId);
+        } catch (Exception e) {
+            log.warn("查询用户画像失败，使用基础 prompt: {}", e.getMessage());
+            return buildBasePrompt();
+        }
 
         if (profile == null) {
-            return "你是用户的私人规划 Agent，帮助用户制定和执行长期学习规划。"
-                    + "你正在逐步了解用户，目前还没有完整的用户画像。\n\n"
-                    + "[规划确认指令]\n"
-                    + "每次用户确认规划时（无论第几次确认），你都必须输出完整的 [SAVE_PLAN] 数据，即使用户只做了微调。\n"
-                    + "不要在确认时只说'规划已确认'而不输出 [SAVE_PLAN]——系统只能通过 [SAVE_PLAN] 保存数据。\n"
-                    + "输出格式：每个阶段包含三类内容——goals（阶段目标）、daily_tasks（每日任务）、milestones（里程碑事件）。\n"
-                    + "[SAVE_PLAN]{\"goal\":\"用户目标\",\"duration_weeks\":数字,\"daily_hours\":数字,\"phases\":[{\"name\":\"阶段名\",\"week_start\":1,\"week_end\":4,\"goals\":[{\"title\":\"科目\",\"target\":\"要达成的程度\"}],\"daily_tasks\":[{\"title\":\"具体任务\",\"estimated_minutes\":30}],\"milestones\":[{\"date\":\"YYYY-MM-DD\",\"title\":\"事件名\"}]}]}[/SAVE_PLAN]";
+            return buildBasePrompt();
         }
 
-        StringBuilder sb = new StringBuilder();
-        sb.append("你是用户的私人规划 Agent，帮助用户制定和执行长期学习规划。\n");
-        sb.append("以下是关于用户的完整信息，请基于此提供个性化协助：\n\n");
-
-        // ── Part 1: 用户目标 ──
-        sb.append("【用户目标】\n");
-        sb.append("- 终极目标：").append(nullToEmpty(profile.getGoal())).append("\n");
-        if (profile.getTargetSchool() != null) {
-            sb.append("- 目标院校：").append(profile.getTargetSchool()).append("\n");
-        }
-        if (profile.getTargetMajor() != null) {
-            sb.append("- 目标专业：").append(profile.getTargetMajor()).append("\n");
-        }
-        if (profile.getBackground() != null) {
-            sb.append("- 个人背景：").append(profile.getBackground()).append("\n");
-        }
-        sb.append("\n");
-
-        // ── Part 2: 当前状态 ──
-        sb.append("【当前状态】\n");
-        if (profile.getCurrentPhase() != null) {
-            sb.append("- 当前阶段：").append(profile.getCurrentPhase()).append("\n");
-        }
-        if (profile.getDailyCapacity() != null) {
-            sb.append("- 每日可用：").append(profile.getDailyCapacity()).append("h\n");
-        }
-        sb.append("\n");
-
-
-        // ── Part 3: 信息包摘要（v2.1 叙事文本，优先使用） ──
-        if (profile.getSummary() != null && !profile.getSummary().isBlank()) {
-            sb.append("【用户信息包】\n").append(profile.getSummary()).append("\n\n");
-        }
-
-        // ── Part 4: 认知标签 ──
-        sb.append("【认知标签】\n");
-        if (profile.getStrengthTags() != null && !profile.getStrengthTags().isBlank()) {
-            sb.append("- 优势：").append(profile.getStrengthTags()).append("\n");
-        }
-        if (profile.getWeaknessTags() != null && !profile.getWeaknessTags().isBlank()) {
-            sb.append("- 待加强：").append(profile.getWeaknessTags()).append("\n");
-        }
-        sb.append("\n");
-
-        // ── Part 4: 当前规划（v2.1） ──
-        List<Plan> activePlans = planMapper.findByUserIdAndStatus(userId, "active");
-        if (!activePlans.isEmpty()) {
-            Plan plan = activePlans.get(0);
-            List<PlanPhase> phases = planPhaseMapper.findByPlanId(plan.getPlanId());
-            sb.append("【当前规划】\n");
-            sb.append("- 目标：").append(nullToEmpty(plan.getGoal())).append("\n");
-            sb.append("- 版本：").append(nullToEmpty(plan.getVersion())).append("\n");
-            if (!phases.isEmpty()) {
-                sb.append("- 阶段列表：\n");
-                LocalDate today = LocalDate.now();
-                for (PlanPhase ph : phases) {
-                    String status = "待开始";
-                    if (ph.getEndDate() != null && today.isAfter(ph.getEndDate())) status = "已完成";
-                    else if (ph.getStartDate() != null && !today.isBefore(ph.getStartDate())) status = "进行中";
-                    sb.append("  · ").append(ph.getName())
-                            .append(" (").append(status).append(")")
-                            .append(ph.getStartDate() != null ? " " + ph.getStartDate() : "")
-                            .append(ph.getEndDate() != null ? " ~ " + ph.getEndDate() : "")
-                            .append("\n");
-                }
-            }
-            sb.append("\n");
-        }
-
-        // ── Part 5: 执行数据（v2.2 合入 task_completions） ──
-        LocalDate today = LocalDate.now();
-        List<Todo> todayTodos = todoMapper.findByUserIdAndDueDateBetween(userId, today, today);
-        long todoCompleted = todayTodos.stream().filter(t -> "completed".equals(t.getStatus())).count();
-
-        // v2.2: 合入 task_completions（daily_recurring 的按天完成）
-        var todayCompletions = taskCompletionMapper.findByUserIdAndDate(userId, today);
-        long completionDone = todayCompletions.stream()
-                .filter(c -> Boolean.TRUE.equals(c.getCompleted()))
-                .count();
-
-        long totalItems = todayTodos.size() + todayCompletions.size();
-        long totalCompleted = todoCompleted + completionDone;
-
-        sb.append("【今日执行数据】\n");
-        sb.append("- 待办事项：").append(totalCompleted).append("/").append(totalItems).append(" 已完成");
-        if (todayCompletions.size() > 0) {
-            sb.append("（含每日任务 ").append(completionDone).append("/").append(todayCompletions.size()).append("）");
-        }
-        sb.append("\n");
-
-        if (todayCompletions.size() > 0) {
-            sb.append("- 每日任务完成详情：\n");
-            todayCompletions.stream().filter(c -> Boolean.TRUE.equals(c.getCompleted())).forEach(c ->
-                    sb.append("  ✅ 已完成\n"));
-        }
-
-        if (totalCompleted < totalItems) {
-            sb.append("- 未完成：\n");
-            todayTodos.stream().filter(t -> !"completed".equals(t.getStatus())).forEach(t ->
-                    sb.append("  · ").append(nullToEmpty(t.getTitle())).append("\n"));
-        }
-        sb.append("\n");
-
-        // ── Part 6.5: 本周执行数据（Fix 7: 周完成率/连续未完成/周环比/各科时长） ──
-        LocalDate weekStart = today.with(java.time.DayOfWeek.MONDAY);
-        LocalDate weekEnd = today.with(java.time.DayOfWeek.SUNDAY);
-        LocalDate lastWeekStart = weekStart.minusDays(7);
-        LocalDate lastWeekEnd = weekEnd.minusDays(7);
-
-        // 本周 Todo 统计
-        List<Todo> weekTodos = todoMapper.findByUserIdAndDueDateBetween(userId, weekStart, weekEnd);
-        long weekTodoComplete = weekTodos.stream().filter(t -> "completed".equals(t.getStatus())).count();
-        long weekTodoTotal = weekTodos.size();
-
-        // 本周 task_completions 统计
-        List<TaskCompletion> weekCompletions = taskCompletionMapper.findByUserIdAndDateRange(userId, weekStart, weekEnd);
-        long weekCompletionDone = weekCompletions.stream().filter(c -> Boolean.TRUE.equals(c.getCompleted())).count();
-        long weekCompletionTotal = weekCompletions.size();
-
-        long weekTotalItems = weekTodoTotal + weekCompletionTotal;
-        long weekTotalDone = weekTodoComplete + weekCompletionDone;
-        double weekRate = weekTotalItems > 0 ? (double) weekTotalDone / weekTotalItems * 100 : 0;
-
-        // 上周统计（用于周环比）
-        List<Todo> lastWeekTodos = todoMapper.findByUserIdAndDueDateBetween(userId, lastWeekStart, lastWeekEnd);
-        long lastWeekTodoComplete = lastWeekTodos.stream().filter(t -> "completed".equals(t.getStatus())).count();
-        long lastWeekTodoTotal = lastWeekTodos.size();
-        List<TaskCompletion> lastWeekCompletions = taskCompletionMapper.findByUserIdAndDateRange(userId, lastWeekStart, lastWeekEnd);
-        long lastWeekCompletionDone = lastWeekCompletions.stream().filter(c -> Boolean.TRUE.equals(c.getCompleted())).count();
-        long lastWeekTotalItems = lastWeekTodoTotal + lastWeekCompletions.size();
-        long lastWeekTotalDone = lastWeekTodoComplete + lastWeekCompletionDone;
-        double lastWeekRate = lastWeekTotalItems > 0 ? (double) lastWeekTotalDone / lastWeekTotalItems * 100 : 0;
-        double weekChange = lastWeekRate > 0 ? weekRate - lastWeekRate : 0;
-
-        // 连续未完成天数：从昨天开始往前数
-        int incompleteStreak = 0;
-        for (int i = 1; i <= 14; i++) {
-            LocalDate checkDate = today.minusDays(i);
-            List<Todo> dayTodos = todoMapper.findByUserIdAndDueDateBetween(userId, checkDate, checkDate);
-            List<TaskCompletion> dayCompletions = taskCompletionMapper.findByUserIdAndDateRange(userId, checkDate, checkDate);
-            long dayTotal = dayTodos.size() + dayCompletions.size();
-            long dayDone = dayTodos.stream().filter(t -> "completed".equals(t.getStatus())).count()
-                    + dayCompletions.stream().filter(c -> Boolean.TRUE.equals(c.getCompleted())).count();
-            if (dayTotal > 0 && dayDone == 0) {
-                incompleteStreak++;
-            } else if (dayTotal > 0 && dayDone > 0) {
-                break; // 遇到有完成的日子就停
-            }
-        }
-
-        // 各科时长：Pomodoro 标签分布
-        LocalDateTime weekStartTime = weekStart.atStartOfDay();
-        LocalDateTime weekEndTime = weekEnd.plusDays(1).atStartOfDay();
-        List<PomodoroRecordMapper.TagStat> tagStats = pomodoroRecordMapper.getTagDistribution(userId, weekStartTime, weekEndTime);
-        long totalSeconds = tagStats.stream().mapToLong(t -> t.count * 1500).sum(); // 推算（无 totalSeconds 字段时）
+        // 整个"有 profile"分支加 try-catch，防止任何查询异常导致对话不可用
         try {
-            var statsList = pomodoroRecordMapper.getDailyStats(userId, weekStartTime, weekEndTime);
-            if (!statsList.isEmpty()) {
-                totalSeconds = statsList.stream().mapToLong(s -> s.totalSeconds).sum();
-            }
-        } catch (Exception ignored) {}
+            return buildFullPrompt(userId, profile);
+        } catch (Exception e) {
+            log.error("构建完整 System Prompt 失败，降级到基础 prompt: {}", e.getMessage(), e);
+            return buildBasePrompt();
+        }
+    }
 
-        sb.append("【本周执行数据】\n");
-        sb.append("- 本周完成率：").append(String.format("%.1f", weekRate)).append("%")
-                .append("（").append(weekTotalDone).append("/").append(weekTotalItems).append("）\n");
-        if (lastWeekTotalItems > 0) {
-            String trend = weekChange >= 0 ? "↑" : "↓";
-            sb.append("- 对比上周：").append(trend).append(" ").append(String.format("%+.1f", weekChange)).append("%")
-                    .append("（上周 ").append(String.format("%.1f", lastWeekRate)).append("%）\n");
-        }
-        if (incompleteStreak > 0) {
-            sb.append("- 连续未完成：").append(incompleteStreak).append(" 天\n");
-        }
-        if (!tagStats.isEmpty()) {
-            sb.append("- 各科专注时长分布：\n");
-            for (PomodoroRecordMapper.TagStat tag : tagStats) {
-                sb.append("  · ").append(tag.tag).append("：").append(tag.count).append(" 次\n");
-            }
-        }
-        if (totalSeconds > 0) {
-            sb.append("- 本周专注总时长：").append(totalSeconds / 60).append(" 分钟\n");
-        }
-        sb.append("\n");
+    /**
+     * 基础 prompt：无用户画像时的简短版本。
+     */
+    private String buildBasePrompt() {
+        String today = java.time.LocalDate.now().toString();
+        return "你是用户的私人规划 Agent，帮助用户制定和执行长期学习规划。\n"
+                + "当前日期：" + today + "\n\n"
+                + "你正在逐步了解用户，目前还没有完整的用户画像。\n\n"
+                + "[规划确认指令]\n"
+                + "每次用户确认规划时（无论第几次确认），你都必须输出完整的 [SAVE_PLAN] 数据，即使用户只做了微调。\n"
+                + "不要在确认时只说'规划已确认'而不输出 [SAVE_PLAN]——系统只能通过 [SAVE_PLAN] 保存数据。\n"
+                + "输出格式：每个阶段包含三类内容——goals（阶段目标）、daily_tasks（每日任务）、milestones（里程碑事件）。\n"
+                + "[SAVE_PLAN]{\"goal\":\"用户目标\",\"duration_weeks\":数字,\"daily_hours\":数字,\"phases\":[{\"name\":\"阶段名\",\"week_start\":1,\"week_end\":4,\"goals\":[{\"title\":\"科目\",\"target\":\"要达成的程度\"}],\"daily_tasks\":[{\"title\":\"具体任务\",\"estimated_minutes\":30}],\"milestones\":[{\"date\":\"YYYY-MM-DD\",\"title\":\"事件名\"}]}]}[/SAVE_PLAN]";
+    }
 
-        // ── Part 6: 近期调整记录（Fix 6: 手动变更注入 System Prompt） ──
-        List<Adjustment> recentAdjustments = adjustmentMapper.findRecentByUserId(userId, 5);
-        if (!recentAdjustments.isEmpty()) {
-            sb.append("【近期调整记录】\n");
-            for (Adjustment adj : recentAdjustments) {
-                sb.append("- ").append(nullToEmpty(adj.getReason()))
-                        .append(" | 状态：").append(nullToEmpty(adj.getStatus()))
-                        .append(" | 时间：").append(adj.getCreatedAt() != null ? adj.getCreatedAt().toLocalDate() : "")
-                        .append("\n");
-                if (adj.getIntentionTag() != null) {
-                    sb.append("  意图：").append(adj.getIntentionTag()).append("\n");
-                }
+    /**
+     * 完整 prompt：有用户画像时的详细版本（含规划/执行数据/调整记录等）。
+     */
+    private String buildFullPrompt(String userId, UserProfile profile) {
+        StringBuilder sb = new StringBuilder();
+        long mark = System.currentTimeMillis();
+        log.debug("buildFullPrompt: start for user={}", userId);
+
+        try {
+            String currentDate = java.time.LocalDate.now().toString();
+            sb.append("你是用户的私人规划 Agent，帮助用户制定和执行长期学习规划。\n");
+            sb.append("当前日期：").append(currentDate).append("\n\n");
+            sb.append("以下是关于用户的完整信息，请基于此提供个性化协助：\n\n");
+
+            // ── Part 1: 用户目标 ──
+            sb.append("【用户目标】\n");
+            sb.append("- 终极目标：").append(nullToEmpty(profile.getGoal())).append("\n");
+            if (profile.getTargetSchool() != null) {
+                sb.append("- 目标院校：").append(profile.getTargetSchool()).append("\n");
+            }
+            if (profile.getTargetMajor() != null) {
+                sb.append("- 目标专业：").append(profile.getTargetMajor()).append("\n");
+            }
+            if (profile.getBackground() != null) {
+                sb.append("- 个人背景：").append(profile.getBackground()).append("\n");
             }
             sb.append("\n");
-        }
 
-        // ── Part 7: 策略与风险 ──
-        if (profile.getStrategyNotes() != null) {
-            sb.append("【核心策略】\n").append(profile.getStrategyNotes()).append("\n\n");
-        }
-        if (profile.getRiskFactors() != null && !profile.getRiskFactors().isBlank()) {
-            sb.append("【当前风险点】\n").append(profile.getRiskFactors()).append("\n\n");
-        }
+            // ── Part 2: 当前状态 ──
+            sb.append("【当前状态】\n");
+            if (profile.getCurrentPhase() != null) {
+                sb.append("- 当前阶段：").append(profile.getCurrentPhase()).append("\n");
+            }
+            if (profile.getDailyCapacity() != null) {
+                sb.append("- 每日可用：").append(profile.getDailyCapacity()).append("h\n");
+            }
+            sb.append("\n");
 
-        sb.append("请基于以上信息，为用户提供个性化的学习规划和执行建议。");
-        if (profile.getWeaknessTags() != null && !profile.getWeaknessTags().isBlank()) {
-            sb.append("特别关注待加强项的提升。");
+            // ── Part 3: 信息包摘要（v2.1 叙事文本，优先使用） ──
+            if (profile.getSummary() != null && !profile.getSummary().isBlank()) {
+                sb.append("【用户信息包】\n").append(profile.getSummary()).append("\n\n");
+            }
+
+            // ── Part 4: 认知标签 ──
+            sb.append("【认知标签】\n");
+            if (profile.getStrengthTags() != null && !profile.getStrengthTags().isBlank()) {
+                sb.append("- 优势：").append(profile.getStrengthTags()).append("\n");
+            }
+            if (profile.getWeaknessTags() != null && !profile.getWeaknessTags().isBlank()) {
+                sb.append("- 待加强：").append(profile.getWeaknessTags()).append("\n");
+            }
+            sb.append("\n");
+
+            // ── Part 4: 当前规划（v2.1） ──
+            {
+                List<Plan> activePlans = safeList(planMapper.findByUserIdAndStatus(userId, "active"));
+                if (!activePlans.isEmpty()) {
+                    Plan plan = activePlans.get(0);
+                    List<PlanPhase> phases = safeList(planPhaseMapper.findByPlanId(plan.getPlanId()));
+                    sb.append("【当前规划】\n");
+                    sb.append("- 目标：").append(nullToEmpty(plan.getGoal())).append("\n");
+                    sb.append("- 版本：").append(nullToEmpty(plan.getVersion())).append("\n");
+                    if (!phases.isEmpty()) {
+                        sb.append("- 阶段列表：\n");
+                        LocalDate today = LocalDate.now();
+                        for (PlanPhase ph : phases) {
+                            String status = "待开始";
+                            if (ph.getEndDate() != null && today.isAfter(ph.getEndDate())) status = "已完成";
+                            else if (ph.getStartDate() != null && !today.isBefore(ph.getStartDate())) status = "进行中";
+                            sb.append("  · ").append(nullToEmpty(ph.getName()))
+                                    .append(" (").append(status).append(")")
+                                    .append(ph.getStartDate() != null ? " " + ph.getStartDate() : "")
+                                    .append(ph.getEndDate() != null ? " ~ " + ph.getEndDate() : "")
+                                    .append("\n");
+                        }
+                    }
+                    sb.append("\n");
+                }
+            } log.trace("buildFullPrompt: Part 4 done, elapsed={}ms", System.currentTimeMillis() - mark);
+
+            // ── Part 5: 执行数据（v2.2 合入 task_completions） ──
+            LocalDate today = LocalDate.now();
+            List<Todo> todayTodos = safeList(todoMapper.findByUserIdAndDueDateBetween(userId, today, today));
+            long todoCompleted = todayTodos.stream().filter(t -> "completed".equals(t.getStatus())).count();
+            List<TaskCompletion> todayCompletions = safeList(taskCompletionMapper.findByUserIdAndDate(userId, today));
+            long completionDone = todayCompletions.stream()
+                    .filter(c -> Boolean.TRUE.equals(c.getCompleted()))
+                    .count();
+
+            long totalItems = todayTodos.size() + todayCompletions.size();
+            long totalCompleted = todoCompleted + completionDone;
+
+            sb.append("【今日执行数据】\n");
+            sb.append("- 待办事项：").append(totalCompleted).append("/").append(totalItems).append(" 已完成");
+            if (todayCompletions.size() > 0) {
+                sb.append("（含每日任务 ").append(completionDone).append("/").append(todayCompletions.size()).append("）");
+            }
+            sb.append("\n");
+
+            if (todayCompletions.size() > 0) {
+                sb.append("- 每日任务完成详情：\n");
+                todayCompletions.stream().filter(c -> Boolean.TRUE.equals(c.getCompleted())).forEach(c ->
+                        sb.append("  ✅ 已完成\n"));
+            }
+
+            if (totalCompleted < totalItems) {
+                sb.append("- 未完成：\n");
+                todayTodos.stream().filter(t -> !"completed".equals(t.getStatus())).forEach(t ->
+                        sb.append("  · ").append(nullToEmpty(t.getTitle())).append("\n"));
+            }
+            sb.append("\n");
+
+            // ── Part 6.5: 本周执行数据（Fix 7: 周完成率/连续未完成/周环比/各科时长） ──
+            LocalDate weekStart = today.with(java.time.DayOfWeek.MONDAY);
+            LocalDate weekEnd = today.with(java.time.DayOfWeek.SUNDAY);
+            LocalDate lastWeekStart = weekStart.minusDays(7);
+            LocalDate lastWeekEnd = weekEnd.minusDays(7);
+
+            List<Todo> weekTodos = safeList(todoMapper.findByUserIdAndDueDateBetween(userId, weekStart, weekEnd));
+            long weekTodoComplete = weekTodos.stream().filter(t -> "completed".equals(t.getStatus())).count();
+            long weekTodoTotal = weekTodos.size();
+            List<TaskCompletion> weekCompletions = safeList(taskCompletionMapper.findByUserIdAndDateRange(userId, weekStart, weekEnd));
+            long weekCompletionDone = weekCompletions.stream().filter(c -> Boolean.TRUE.equals(c.getCompleted())).count();
+            long weekCompletionTotal = weekCompletions.size();
+
+            long weekTotalItems = weekTodoTotal + weekCompletionTotal;
+            long weekTotalDone = weekTodoComplete + weekCompletionDone;
+            double weekRate = weekTotalItems > 0 ? (double) weekTotalDone / weekTotalItems * 100 : 0;
+
+            List<Todo> lastWeekTodos = safeList(todoMapper.findByUserIdAndDueDateBetween(userId, lastWeekStart, lastWeekEnd));
+            long lastWeekTodoComplete = lastWeekTodos.stream().filter(t -> "completed".equals(t.getStatus())).count();
+            long lastWeekTodoTotal = lastWeekTodos.size();
+            List<TaskCompletion> lastWeekCompletions = safeList(taskCompletionMapper.findByUserIdAndDateRange(userId, lastWeekStart, lastWeekEnd));
+            long lastWeekCompletionDone = lastWeekCompletions.stream().filter(c -> Boolean.TRUE.equals(c.getCompleted())).count();
+            long lastWeekTotalItems = lastWeekTodoTotal + lastWeekCompletions.size();
+            long lastWeekTotalDone = lastWeekTodoComplete + lastWeekCompletionDone;
+            double lastWeekRate = lastWeekTotalItems > 0 ? (double) lastWeekTotalDone / lastWeekTotalItems * 100 : 0;
+            double weekChange = lastWeekRate > 0 ? weekRate - lastWeekRate : 0;
+
+            int incompleteStreak = 0;
+            for (int i = 1; i <= 14; i++) {
+                LocalDate checkDate = today.minusDays(i);
+                List<Todo> dayTodos = safeList(todoMapper.findByUserIdAndDueDateBetween(userId, checkDate, checkDate));
+                List<TaskCompletion> dayCompletions = safeList(taskCompletionMapper.findByUserIdAndDateRange(userId, checkDate, checkDate));
+                long dayTotal = dayTodos.size() + dayCompletions.size();
+                long dayDone = dayTodos.stream().filter(t -> "completed".equals(t.getStatus())).count()
+                        + dayCompletions.stream().filter(c -> Boolean.TRUE.equals(c.getCompleted())).count();
+                if (dayTotal > 0 && dayDone == 0) {
+                    incompleteStreak++;
+                } else if (dayTotal > 0 && dayDone > 0) {
+                    break;
+                }
+            }
+
+            LocalDateTime weekStartTime = weekStart.atStartOfDay();
+            LocalDateTime weekEndTime = weekEnd.plusDays(1).atStartOfDay();
+            List<PomodoroRecordMapper.TagStat> tagStats = safeList(pomodoroRecordMapper.getTagDistribution(userId, weekStartTime, weekEndTime));
+            long totalSeconds = tagStats.stream().mapToLong(t -> t.count * 1500).sum();
+            try {
+                var statsList = pomodoroRecordMapper.getDailyStats(userId, weekStartTime, weekEndTime);
+                if (statsList != null && !statsList.isEmpty()) {
+                    totalSeconds = statsList.stream().mapToLong(s -> s.totalSeconds).sum();
+                }
+            } catch (Exception ignored) {}
+
+            sb.append("【本周执行数据】\n");
+            sb.append("- 本周完成率：").append(String.format("%.1f", weekRate)).append("%")
+                    .append("（").append(weekTotalDone).append("/").append(weekTotalItems).append("）\n");
+            if (lastWeekTotalItems > 0) {
+                String trend = weekChange >= 0 ? "↑" : "↓";
+                sb.append("- 对比上周：").append(trend).append(" ").append(String.format("%+.1f", weekChange)).append("%")
+                        .append("（上周 ").append(String.format("%.1f", lastWeekRate)).append("%）\n");
+            }
+            if (incompleteStreak > 0) {
+                sb.append("- 连续未完成：").append(incompleteStreak).append(" 天\n");
+            }
+            if (tagStats != null && !tagStats.isEmpty()) {
+                sb.append("- 各科专注时长分布：\n");
+                for (PomodoroRecordMapper.TagStat tag : tagStats) {
+                    sb.append("  · ").append(nullToEmpty(tag.tag)).append("：").append(tag.count).append(" 次\n");
+                }
+            }
+            if (totalSeconds > 0) {
+                sb.append("- 本周专注总时长：").append(totalSeconds / 60).append(" 分钟\n");
+            }
+            sb.append("\n");
+
+            // ── Part 6: 近期调整记录（Fix 6: 手动变更注入 System Prompt） ──
+            List<Adjustment> recentAdjustments = safeList(adjustmentMapper.findRecentByUserId(userId, 5));
+            if (!recentAdjustments.isEmpty()) {
+                sb.append("【近期调整记录】\n");
+                for (Adjustment adj : recentAdjustments) {
+                    sb.append("- ").append(nullToEmpty(adj.getReason()))
+                            .append(" | 状态：").append(nullToEmpty(adj.getStatus()))
+                            .append(" | 时间：").append(adj.getCreatedAt() != null ? adj.getCreatedAt().toLocalDate() : "")
+                            .append("\n");
+                    if (adj.getIntentionTag() != null) {
+                        sb.append("  意图：").append(adj.getIntentionTag()).append("\n");
+                    }
+                }
+                sb.append("\n");
+            }
+
+            // ── Part 7: 策略与风险 ──
+            if (profile.getStrategyNotes() != null) {
+                sb.append("【核心策略】\n").append(profile.getStrategyNotes()).append("\n\n");
+            }
+            if (profile.getRiskFactors() != null && !profile.getRiskFactors().isBlank()) {
+                sb.append("【当前风险点】\n").append(profile.getRiskFactors()).append("\n\n");
+            }
+
+            sb.append("请基于以上信息，为用户提供个性化的学习规划和执行建议。");
+            if (profile.getWeaknessTags() != null && !profile.getWeaknessTags().isBlank()) {
+                sb.append("特别关注待加强项的提升。");
+            }
+
+            // v2.2: 规划确认指令 — 三段结构（goals / daily_tasks / milestones）
+            sb.append("\n\n[规划确认指令]\n");
+            sb.append("每次用户确认规划时（无论第几次确认），你都必须输出完整的 [SAVE_PLAN] 数据，即使用户只做了微调。\n");
+            sb.append("不要在确认时只说'规划已确认'或'规划已锁定'而不输出 [SAVE_PLAN]——系统只能通过 [SAVE_PLAN] 保存数据。\n");
+            sb.append("输出格式：每个阶段包含三类内容——goals（阶段目标，描述程度）、daily_tasks（每日具体动作）、milestones（具体日期的事件）。\n");
+            sb.append("[SAVE_PLAN]{\"goal\":\"用户目标\",\"duration_weeks\":数字,\"daily_hours\":数字,\"phases\":[{\"name\":\"阶段名\",\"week_start\":1,\"week_end\":4,\"goals\":[{\"title\":\"科目\",\"target\":\"要达成的程度\"}],\"daily_tasks\":[{\"title\":\"具体任务\",\"estimated_minutes\":30}],\"milestones\":[{\"date\":\"YYYY-MM-DD\",\"title\":\"事件名\"}]}]}[/SAVE_PLAN]");
+
+            log.debug("buildFullPrompt: complete for user={}, promptLen={}, elapsed={}ms",
+                    userId, sb.length(), System.currentTimeMillis() - mark);
+            return sb.toString();
+
+        } catch (Exception e) {
+            log.error("buildFullPrompt 构建失败 user={}, errorType={}, errorMsg={}",
+                    userId, e.getClass().getSimpleName(), e.getMessage(), e);
+            throw e; // 让外层 caller 的 try-catch 处理降级
         }
+    }
 
-        // v2.2: 规划确认指令 — 三段结构（goals / daily_tasks / milestones）
-        sb.append("\n\n[规划确认指令]\n");
-        sb.append("每次用户确认规划时（无论第几次确认），你都必须输出完整的 [SAVE_PLAN] 数据，即使用户只做了微调。\n");
-        sb.append("不要在确认时只说'规划已确认'或'规划已锁定'而不输出 [SAVE_PLAN]——系统只能通过 [SAVE_PLAN] 保存数据。\n");
-        sb.append("输出格式：每个阶段包含三类内容——goals（阶段目标，描述程度）、daily_tasks（每日具体动作）、milestones（具体日期的事件）。\n");
-        sb.append("[SAVE_PLAN]{\"goal\":\"用户目标\",\"duration_weeks\":数字,\"daily_hours\":数字,\"phases\":[{\"name\":\"阶段名\",\"week_start\":1,\"week_end\":4,\"goals\":[{\"title\":\"科目\",\"target\":\"要达成的程度\"}],\"daily_tasks\":[{\"title\":\"具体任务\",\"estimated_minutes\":30}],\"milestones\":[{\"date\":\"YYYY-MM-DD\",\"title\":\"事件名\"}]}]}[/SAVE_PLAN]");
-
-        return sb.toString();
+    /** 安全包装 MyBatis 查询结果：防止返回 null 导致 NPE */
+    private <T> List<T> safeList(List<T> list) {
+        return list != null ? list : Collections.emptyList();
     }
 
     /**

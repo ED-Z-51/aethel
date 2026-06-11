@@ -3,6 +3,7 @@ package com.aethel.mapper;
 import com.aethel.entity.Plan;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
 import java.util.List;
@@ -27,7 +28,7 @@ public interface PlanMapper extends BaseMapper<Plan> {
      * @return 规划列表
      */
     @Select("SELECT * FROM plans WHERE user_id = #{userId} AND status = #{status} ORDER BY created_at DESC")
-    List<Plan> findByUserIdAndStatus(String userId, String status);
+    List<Plan> findByUserIdAndStatus(@Param("userId") String userId, @Param("status") String status);
 
     /**
      * 根据用户 ID 查询所有规划（按创建时间倒序）。
@@ -36,5 +37,5 @@ public interface PlanMapper extends BaseMapper<Plan> {
      * @return 规划列表
      */
     @Select("SELECT * FROM plans WHERE user_id = #{userId} ORDER BY created_at DESC")
-    List<Plan> findByUserId(String userId);
+    List<Plan> findByUserId(@Param("userId") String userId);
 }

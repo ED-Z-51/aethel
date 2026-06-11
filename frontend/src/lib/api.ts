@@ -439,6 +439,13 @@ export const calendarApi = {
       { plan_task_id: planTaskId, completed, completion_date: completionDate }
     )
   },
+  /** 忽略每日任务（单日或后续所有） */
+  ignoreDailyTask(planTaskId: string, date: string, scope: "today" | "future") {
+    return post<{ scope: string; affected_dates: number }>(
+      "/calendar/ignore-daily-task",
+      { plan_task_id: planTaskId, date, scope }
+    )
+  },
 }
 
 // ========== 定制 Agent API ==========

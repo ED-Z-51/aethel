@@ -3,6 +3,7 @@ package com.aethel.mapper;
 import com.aethel.entity.Adjustment;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 
 import java.util.List;
@@ -25,7 +26,7 @@ public interface AdjustmentMapper extends BaseMapper<Adjustment> {
      * @return 调整记录列表
      */
     @Select("SELECT * FROM adjustments WHERE plan_id = #{planId} ORDER BY created_at DESC")
-    List<Adjustment> findByPlanId(String planId);
+    List<Adjustment> findByPlanId(@Param("planId") String planId);
 
     /**
      * 根据用户 ID 查询最近的调整记录。
@@ -35,5 +36,5 @@ public interface AdjustmentMapper extends BaseMapper<Adjustment> {
      * @return 调整记录列表
      */
     @Select("SELECT * FROM adjustments WHERE user_id = #{userId} ORDER BY created_at DESC LIMIT #{limit}")
-    List<Adjustment> findRecentByUserId(String userId, int limit);
+    List<Adjustment> findRecentByUserId(@Param("userId") String userId, @Param("limit") int limit);
 }

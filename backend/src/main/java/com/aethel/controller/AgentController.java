@@ -78,8 +78,11 @@ public class AgentController {
                     hasProfile ? null : "COLD_START_NEEDED");
             return ApiResponse.success(data);
         } catch (IOException e) {
-            log.error("AI 对话失败: {}", e.getMessage());
+            log.error("AI 对话失败(IO异常): {}", e.getMessage());
             return ApiResponse.error(400, e.getMessage());
+        } catch (Exception e) {
+            log.error("AI 对话失败(未知异常): {}", e.getMessage(), e);
+            return ApiResponse.error(500, "AI 服务暂时不可用，请稍后再试");
         }
     }
 

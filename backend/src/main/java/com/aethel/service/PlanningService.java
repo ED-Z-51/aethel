@@ -416,11 +416,8 @@ public class PlanningService {
                 log.warn("规划 {} 分类失败（不影响已保存的规划）: {}", planId, e.getMessage());
             }
 
-            // v2.1: 从对话历史生成完整用户画像（首次）
-            UserProfile existingProfile = userProfileMapper.findByUserId(userId);
-            if (existingProfile == null) {
-                memoryService.generateProfileFromConversation(userId, plan);
-            }
+            // v2.1: 从对话历史生成/同步用户画像
+            syncProfileWithPlan(userId, plan);
 
             return result;
 
@@ -563,10 +560,8 @@ public class PlanningService {
             phaseList.add(pm);
         }
 
-        // 首次生成用户画像
-        if (userProfileMapper.findByUserId(userId) == null) {
-            memoryService.generateProfileFromConversation(userId, plan);
-        }
+        // 生成/同步用户画像（首次生成，后续更新goal/phase保持同步）
+        syncProfileWithPlan(userId, plan);
 
         // v2.2: AI 自检分类 + 补齐缺失维度（仅当三段数据全为空时触发）
         Map<String, Object> classifyResult = null;
@@ -1444,6 +1439,41 @@ public class PlanningService {
             log.error("AI 分类/补齐规划失败 planId={}", planId, e);
             // 分类失败不阻断，现有的任务保留原样
             return Map.of("classified", false, "message", "分类失败: " + e.getMessage());
+        }
+    }
+
+    // ============================================================
+    // 用户画像同步：确保 profile 与最新 plan 一致
+    // ============================================================
+
+    /**
+     * 同步用户画像与规划：首次创建 profile，已有则更新 goal/currentPhase。
+     * <p>防止自笔记先创建 profile 后，plan 确认时 profile 目标未更新导致不一致。</p>
+     */
+    private void syncProfileWithPlan(String userId, Plan plan) {
+        UserProfile existing = userProfileMapper.findByUserId(userId);
+        if (existing == null) {
+            // 首次：从对话历史生成完整画像
+            memoryService.generateProfileFromConversation(userId, plan);
+        } else {
+            // 已有画像：同步 goal 和 currentPhase，保持与规划一致
+            existing.setGoal(plan.getGoal());
+            if (plan.getDailyHours() != null) {
+                existing.setDailyCapacity(plan.getDailyHours());
+            }
+            // 取第一阶段名称作为 currentPhase
+            try {
+                List<PlanPhase> phases = planPhaseMapper.findByPlanId(plan.getPlanId());
+                if (!phases.isEmpty()) {
+                    existing.setCurrentPhase(phases.get(0).getName());
+                }
+            } catch (Exception e) {
+                log.warn("同步画像阶段名失败: {}", e.getMessage());
+            }
+            existing.setLastUpdated(LocalDateTime.now());
+            userProfileMapper.updateById(existing);
+            log.info("用户 {} 画像已同步规划: goal={}, phase={}",
+                    userId, plan.getGoal(), existing.getCurrentPhase());
         }
     }
 }
