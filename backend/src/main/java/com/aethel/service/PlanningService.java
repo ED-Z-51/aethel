@@ -37,6 +37,7 @@ public class PlanningService {
     private final PlanPhaseMapper planPhaseMapper;
     private final PlanTaskMapper planTaskMapper;
     private final AdjustmentMapper adjustmentMapper;
+    private final TaskChangeLogService taskChangeLogService;
     private final ObjectMapper objectMapper;
     private final TodoMapper todoMapper;
     private final MemoryService memoryService;
@@ -1043,7 +1044,8 @@ public class PlanningService {
         phase.setProgress(BigDecimal.ZERO);
         planPhaseMapper.insert(phase);
 
-        recordManualChange(plan.getPlanId(), userId, "新增阶段: " + request.getName());
+        recordManualChange(plan.getPlanId(), userId, "phase", phase.getPhaseId(), "create",
+                "新增阶段: " + request.getName(), null);
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("phase_id", phase.getPhaseId());
@@ -1062,16 +1064,19 @@ public class PlanningService {
         Plan plan = planMapper.selectById(phase.getPlanId());
         if (plan == null || !plan.getUserId().equals(userId)) throw new IllegalArgumentException("无权操作");
 
-        if (request.getName() != null) phase.setName(request.getName());
-        if (request.getDescription() != null) phase.setDescription(request.getDescription());
-        if (request.getWeekStart() != null) phase.setWeekStart(request.getWeekStart());
-        if (request.getWeekEnd() != null) phase.setWeekEnd(request.getWeekEnd());
-        if (request.getStartDate() != null) phase.setStartDate(request.getStartDate());
-        if (request.getEndDate() != null) phase.setEndDate(request.getEndDate());
-        if (request.getStatus() != null) phase.setStatus(request.getStatus());
+        List<Map<String, String>> changes = new ArrayList<>();
+        if (request.getName() != null) { changes.add(Map.of("field", "name", "old", phase.getName(), "new", request.getName())); phase.setName(request.getName()); }
+        if (request.getDescription() != null) { changes.add(Map.of("field", "description", "old", phase.getDescription() != null ? phase.getDescription() : "", "new", request.getDescription())); phase.setDescription(request.getDescription()); }
+        if (request.getWeekStart() != null) { changes.add(Map.of("field", "week_start", "old", String.valueOf(phase.getWeekStart()), "new", String.valueOf(request.getWeekStart()))); phase.setWeekStart(request.getWeekStart()); }
+        if (request.getWeekEnd() != null) { changes.add(Map.of("field", "week_end", "old", String.valueOf(phase.getWeekEnd()), "new", String.valueOf(request.getWeekEnd()))); phase.setWeekEnd(request.getWeekEnd()); }
+        if (request.getStartDate() != null) { changes.add(Map.of("field", "start_date", "old", phase.getStartDate() != null ? phase.getStartDate().toString() : "", "new", request.getStartDate().toString())); phase.setStartDate(request.getStartDate()); }
+        if (request.getEndDate() != null) { changes.add(Map.of("field", "end_date", "old", phase.getEndDate() != null ? phase.getEndDate().toString() : "", "new", request.getEndDate().toString())); phase.setEndDate(request.getEndDate()); }
+        if (request.getStatus() != null) { changes.add(Map.of("field", "status", "old", phase.getStatus() != null ? phase.getStatus() : "", "new", request.getStatus())); phase.setStatus(request.getStatus()); }
         planPhaseMapper.updateById(phase);
 
-        recordManualChange(phase.getPlanId(), userId, "更新阶段: " + phase.getName());
+        String desc = changes.isEmpty() ? "更新阶段: " + phase.getName()
+                : "更新阶段: " + phase.getName() + " (" + changes.stream().map(c -> c.get("field") + ":" + c.get("old") + "→" + c.get("new")).reduce((a, b) -> a + ", " + b).orElse("") + ")";
+        recordManualChange(phase.getPlanId(), userId, "phase", phase.getPhaseId(), "update", desc, changes);
 
         return Map.of("phase_id", phase.getPhaseId(), "updated", true);
     }
@@ -1087,14 +1092,14 @@ public class PlanningService {
         Plan plan = planMapper.selectById(phase.getPlanId());
         if (plan == null || !plan.getUserId().equals(userId)) throw new IllegalArgumentException("无权操作");
 
-        // 级联删除阶段内任务
         List<PlanTask> tasks = planTaskMapper.findByPhaseId(phaseId);
         for (PlanTask task : tasks) {
             planTaskMapper.deleteById(task.getTaskId());
         }
         planPhaseMapper.deleteById(phaseId);
 
-        recordManualChange(phase.getPlanId(), userId, "删除阶段: " + phase.getName());
+        recordManualChange(phase.getPlanId(), userId, "phase", phaseId, "delete",
+                "删除阶段: " + phase.getName(), null);
 
         return Map.of("deleted", true, "phase_id", phaseId);
     }
@@ -1118,7 +1123,6 @@ public class PlanningService {
         task.setPriority(request.getPriority() != null ? request.getPriority() : "P1");
         task.setEstimatedMinutes(request.getEstimatedMinutes());
         task.setCompleted(false);
-        // v2.2: 手动创建任务时设置 taskCategory 和 milestoneDate（Fix 9b）
         if (request.getTaskCategory() != null) {
             task.setTaskCategory(request.getTaskCategory());
         }
@@ -1131,7 +1135,8 @@ public class PlanningService {
         }
         planTaskMapper.insert(task);
 
-        recordManualChange(request.getPlanId(), userId, "新增任务: " + request.getTitle());
+        recordManualChange(request.getPlanId(), userId, "task", task.getTaskId(), "create",
+                "新增任务: " + request.getTitle(), null);
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("task_id", task.getTaskId());
@@ -1140,7 +1145,7 @@ public class PlanningService {
     }
 
     /**
-     * 手动更新任务。
+     * 手动更新任务（含字段级变更记录）。
      */
     @Transactional
     public Map<String, Object> updateTask(String userId, com.aethel.dto.request.UpdateTaskRequest request) {
@@ -1150,14 +1155,32 @@ public class PlanningService {
         Plan plan = planMapper.selectById(task.getPlanId());
         if (plan == null || !plan.getUserId().equals(userId)) throw new IllegalArgumentException("无权操作");
 
-        if (request.getTitle() != null) task.setTitle(request.getTitle());
-        if (request.getType() != null) task.setType(request.getType());
-        if (request.getPriority() != null) task.setPriority(request.getPriority());
-        if (request.getEstimatedMinutes() != null) task.setEstimatedMinutes(request.getEstimatedMinutes());
-        if (request.getCompleted() != null) task.setCompleted(request.getCompleted());
+        List<Map<String, String>> changes = new ArrayList<>();
+        if (request.getTitle() != null) {
+            changes.add(Map.of("field", "title", "old", task.getTitle(), "new", request.getTitle()));
+            task.setTitle(request.getTitle());
+        }
+        if (request.getType() != null) {
+            changes.add(Map.of("field", "type", "old", task.getType(), "new", request.getType()));
+            task.setType(request.getType());
+        }
+        if (request.getPriority() != null) {
+            changes.add(Map.of("field", "priority", "old", task.getPriority(), "new", request.getPriority()));
+            task.setPriority(request.getPriority());
+        }
+        if (request.getEstimatedMinutes() != null) {
+            changes.add(Map.of("field", "estimated_minutes", "old", task.getEstimatedMinutes() != null ? String.valueOf(task.getEstimatedMinutes()) : "", "new", String.valueOf(request.getEstimatedMinutes())));
+            task.setEstimatedMinutes(request.getEstimatedMinutes());
+        }
+        if (request.getCompleted() != null) {
+            changes.add(Map.of("field", "completed", "old", String.valueOf(task.getCompleted()), "new", String.valueOf(request.getCompleted())));
+            task.setCompleted(request.getCompleted());
+        }
         planTaskMapper.updateById(task);
 
-        recordManualChange(task.getPlanId(), userId, "更新任务: " + task.getTitle());
+        String desc = changes.isEmpty() ? "更新任务: " + task.getTitle()
+                : "更新任务: " + task.getTitle() + " (" + changes.stream().map(c -> c.get("field") + ":" + c.get("old") + "→" + c.get("new")).reduce((a, b) -> a + ", " + b).orElse("") + ")";
+        recordManualChange(task.getPlanId(), userId, "task", task.getTaskId(), "update", desc, changes);
 
         return Map.of("task_id", task.getTaskId(), "updated", true);
     }
@@ -1175,20 +1198,23 @@ public class PlanningService {
 
         planTaskMapper.deleteById(taskId);
 
-        recordManualChange(task.getPlanId(), userId, "删除任务: " + task.getTitle());
+        recordManualChange(task.getPlanId(), userId, "task", taskId, "delete",
+                "删除任务: " + task.getTitle(), null);
 
         return Map.of("deleted", true, "task_id", taskId);
     }
 
     /**
-     * 记录手动变更到 adjustments 表（status=manual，不递增版号）。
+     * 记录手动变更（双写：adjustments 表保留供复盘 + task_change_log 写入结构化日志）。
      */
-    private void recordManualChange(String planId, String userId, String description) {
+    private void recordManualChange(String planId, String userId, String targetType, String targetId,
+                                     String action, String description, List<Map<String, String>> changes) {
+        // 写入 adjustments（原有逻辑保留，供日报复盘）
         try {
             Adjustment adj = new Adjustment();
             adj.setPlanId(planId);
             adj.setUserId(userId);
-            adj.setReason(description);
+            adj.setReason(description + (changes != null && !changes.isEmpty() ? " | " + changes.toString() : ""));
             adj.setSuggestedChanges("[{\"description\":\"" + description + "\"}]");
             adj.setAiReasoning("用户手动编辑");
             adj.setIntentionTag("手动编辑");
@@ -1196,8 +1222,15 @@ public class PlanningService {
             adj.setCreatedAt(LocalDateTime.now());
             adjustmentMapper.insert(adj);
         } catch (Exception e) {
-            log.warn("记录手动变更失败: {}", e.getMessage());
+            log.warn("记录调整记录失败: {}", e.getMessage());
         }
+        // 写入 task_change_log（结构化字段级变更）
+        taskChangeLogService.record(targetType, targetId, action, changes, description, "planning_page");
+    }
+
+    /** recordManualChange 简化重载（无 changes 明细时用） */
+    private void recordManualChange(String planId, String userId, String description) {
+        recordManualChange(planId, userId, "task", null, "update", description, null);
     }
 
     // ============================================================

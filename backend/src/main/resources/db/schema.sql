@@ -239,3 +239,29 @@ CREATE TABLE IF NOT EXISTS adjustments (
     FOREIGN KEY (plan_id) REFERENCES plans(plan_id),
     FOREIGN KEY (user_id) REFERENCES users(user_id)
 );
+
+-- ── 操作变更日志表（版本2.0 新增） ──
+-- 记录用户对所有任务/阶段/待办的手动增删改操作，供AI日报复盘分析
+-- 与 adjustments 表职责分离：adjustments 记录AI建议，此表记录用户实际行动
+CREATE TABLE IF NOT EXISTS task_change_log (
+    log_id      VARCHAR(36) PRIMARY KEY,
+    user_id     VARCHAR(36) NOT NULL,
+
+    -- 变更主体
+    target_type VARCHAR(30) NOT NULL,          -- task / phase / milestone / todo
+    target_id   VARCHAR(36),                   -- 被操作对象的 ID
+    action      VARCHAR(20) NOT NULL,          -- create / update / delete / complete / ignore
+
+    -- 详细变更内容（JSON，记录字段级差异）
+    changes     TEXT,                          -- [{"field":"title","old":"背单词","new":"背词组"}, ...]
+
+    -- 变更摘要（供 AI 快速阅读的自然语言描述）
+    summary     TEXT,                          -- "背单词 从30min改为60min"
+
+    -- 元信息
+    source      VARCHAR(20) DEFAULT 'manual',  -- planning_page / calendar / todo / timer
+    created_at  TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+
+    INDEX idx_user_time (user_id, created_at DESC),
+    FOREIGN KEY (user_id) REFERENCES users(user_id)
+);

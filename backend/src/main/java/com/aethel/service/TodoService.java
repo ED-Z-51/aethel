@@ -45,6 +45,7 @@ public class TodoService {
     private final PlanPhaseMapper planPhaseMapper;
     private final PlanTaskMapper planTaskMapper;
     private final TaskCompletionMapper taskCompletionMapper;
+    private final TaskChangeLogService taskChangeLogService;
 
     /**
      * 创建待办事项。
@@ -74,6 +75,11 @@ public class TodoService {
         todo.setCreatedAt(LocalDateTime.now());
 
         todoMapper.insert(todo);
+
+        // 记录操作日志
+        String src = "manual".equals(source) ? "todo" : "calendar";
+        taskChangeLogService.record("todo", todo.getTodoId(), "create", null,
+                "新增待办: " + title + (dueDate != null ? " (日期:" + dueDate + ")" : ""), src);
 
         return ApiResponse.success("创建成功", toMap(todo));
     }
@@ -176,6 +182,8 @@ public class TodoService {
             int count = taskCompletionMapper.countCompletedByUserAndTaskAndDate(userId, planTaskId, today);
             if (count > 0) {
                 taskCompletionMapper.deleteByUserAndTaskAndDate(userId, planTaskId, today);
+                taskChangeLogService.record("task", planTaskId, "complete", null,
+                        "取消每日任务完成: " + planTaskId, "todo");
                 return ApiResponse.success(Map.of("undo", true));
             } else {
                 TaskCompletion tc = new TaskCompletion();
@@ -184,6 +192,8 @@ public class TodoService {
                 tc.setCompletionDate(today);
                 tc.setCompletedAt(LocalDateTime.now());
                 taskCompletionMapper.insert(tc);
+                taskChangeLogService.record("task", planTaskId, "complete", null,
+                        "完成每日任务: " + planTaskId, "todo");
                 return ApiResponse.success(Map.of("completed", true));
             }
         }
@@ -192,7 +202,6 @@ public class TodoService {
         if (todo == null) {
             return ApiResponse.error("待办事项不存在");
         }
-        // 切换完成状态
         boolean nowCompleted;
         if ("completed".equals(todo.getStatus())) {
             todo.setStatus("pending");
@@ -204,6 +213,12 @@ public class TodoService {
             nowCompleted = true;
         }
         todoMapper.updateById(todo);
+
+        taskChangeLogService.record("todo", todoId, nowCompleted ? "complete" : "update",
+                List.of(Map.of("field", "status", "old", nowCompleted ? "pending" : "completed", "new", nowCompleted ? "completed" : "pending")),
+                (nowCompleted ? "完成" : "取消完成") + "待办: " + todo.getTitle(), "todo");
+
+        // Bug 4: 同步到关联的 plan_task（里程碑/阶段目标勾选联动）
 
         // Bug 4: 同步到关联的 plan_task（里程碑/阶段目标勾选联动）
         if (todo.getPlanTaskId() != null) {
@@ -255,15 +270,13 @@ public class TodoService {
             String planTaskId = todoId.substring("daily_".length());
             String userId = getCurrentUserId();
             LocalDate today = LocalDate.now();
-            // 切换忽略状态：无忽略记录 → 写入；已有忽略记录 → 删除（取消忽略）
             int ignoredCount = taskCompletionMapper.countIgnoredByUserAndTaskAndDate(userId, planTaskId, today);
             if (ignoredCount > 0) {
-                // 取消忽略：删除所有 completed=false 记录
                 taskCompletionMapper.deleteIgnoredByUserAndTaskAndDate(userId, planTaskId, today);
+                taskChangeLogService.record("task", planTaskId, "ignore", null,
+                        "取消忽略每日任务: " + planTaskId, "todo");
                 return ApiResponse.success("已取消忽略", null);
             } else {
-                // 写入忽略标记（completed=false 表示忽略）
-                // 同时删除旧的 completed=true 记录（选做：保留完成记录但忽略）
                 TaskCompletion ignore = new TaskCompletion();
                 ignore.setUserId(userId);
                 ignore.setPlanTaskId(planTaskId);
@@ -271,6 +284,8 @@ public class TodoService {
                 ignore.setCompleted(false);
                 ignore.setCompletedAt(LocalDateTime.now());
                 taskCompletionMapper.insert(ignore);
+                taskChangeLogService.record("task", planTaskId, "ignore", null,
+                        "忽略每日任务: " + planTaskId, "todo");
                 return ApiResponse.success("已忽略", null);
             }
         }
@@ -280,6 +295,8 @@ public class TodoService {
             return ApiResponse.error("待办事项不存在");
         }
         todoMapper.deleteById(todoId);
+        taskChangeLogService.record("todo", todoId, "delete", null,
+                "删除待办: " + todo.getTitle(), "todo");
         return ApiResponse.success("删除成功", null);
     }
 

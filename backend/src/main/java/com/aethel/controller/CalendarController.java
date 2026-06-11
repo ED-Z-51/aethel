@@ -7,6 +7,7 @@ import com.aethel.mapper.PlanPhaseMapper;
 import com.aethel.mapper.PlanTaskMapper;
 import com.aethel.mapper.TaskCompletionMapper;
 import com.aethel.service.CalendarService;
+import com.aethel.service.TaskChangeLogService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Map;
 
 @Tag(name = "日历", description = "日历阶段数据接口")
@@ -27,6 +29,7 @@ public class CalendarController {
     private final TaskCompletionMapper taskCompletionMapper;
     private final PlanTaskMapper planTaskMapper;
     private final PlanPhaseMapper planPhaseMapper;
+    private final TaskChangeLogService taskChangeLogService;
 
     @Operation(summary = "获取日历阶段数据", description = "获取规划阶段的时间范围，用于日历页的阶段覆盖层展示。")
     @GetMapping("/phases")
@@ -117,6 +120,9 @@ public class CalendarController {
                 tc.setCompletedAt(LocalDateTime.now());
                 taskCompletionMapper.insert(tc);
             }
+            taskChangeLogService.record("task", planTaskId, "ignore",
+                    List.of(Map.of("field", "ignored_date", "new", startDate.toString())),
+                    "忽略每日任务: " + task.getTitle() + " (" + startDate + ")", "calendar");
             return ApiResponse.success(Map.of("scope", "today", "affected_dates", 1));
         } else if ("future".equals(scope)) {
             // 删除后续所有：从今天到阶段结束日全部写入忽略标记
@@ -136,6 +142,9 @@ public class CalendarController {
                 taskCompletionMapper.insert(tc);
                 count++;
             }
+            taskChangeLogService.record("task", planTaskId, "ignore",
+                    List.of(Map.of("field", "ignored_dates_range", "new", startDate + "~" + endDate)),
+                    "忽略后续所有每日任务: " + task.getTitle() + " (从" + startDate + "到" + endDate + "共" + count + "天)", "calendar");
             return ApiResponse.success(Map.of("scope", "future", "affected_dates", count));
         }
 

@@ -4,6 +4,8 @@ import com.aethel.entity.Adjustment;
 import com.aethel.entity.ChatMessage;
 import com.aethel.entity.Plan;
 import com.aethel.entity.PlanPhase;
+import com.aethel.entity.PlanTask;
+import com.aethel.entity.TaskChangeLog;
 import com.aethel.entity.TaskCompletion;
 import com.aethel.entity.Todo;
 import com.aethel.entity.UserProfile;
@@ -11,6 +13,7 @@ import com.aethel.mapper.AdjustmentMapper;
 import com.aethel.mapper.ChatMessageMapper;
 import com.aethel.mapper.PlanMapper;
 import com.aethel.mapper.PlanPhaseMapper;
+import com.aethel.mapper.PlanTaskMapper;
 import com.aethel.mapper.PomodoroRecordMapper;
 import com.aethel.mapper.TaskCompletionMapper;
 import com.aethel.mapper.TodoMapper;
@@ -46,8 +49,10 @@ public class MemoryService {
     private final UserProfileMapper userProfileMapper;
     private final PlanMapper planMapper;
     private final PlanPhaseMapper planPhaseMapper;
+    private final PlanTaskMapper planTaskMapper;
     private final TodoMapper todoMapper;
     private final TaskCompletionMapper taskCompletionMapper;
+    private final TaskChangeLogService taskChangeLogService;
     private final AdjustmentMapper adjustmentMapper;
     private final PomodoroRecordMapper pomodoroRecordMapper;
     private final LLMService llmService;
@@ -285,6 +290,39 @@ public class MemoryService {
                                     .append(ph.getStartDate() != null ? " " + ph.getStartDate() : "")
                                     .append(ph.getEndDate() != null ? " ~ " + ph.getEndDate() : "")
                                     .append("\n");
+                            // 进行中的阶段展示任务明细
+                            if ("进行中".equals(status)) {
+                                List<PlanTask> allTasks = safeList(planTaskMapper.findByPhaseId(ph.getPhaseId()));
+                                // 每日任务
+                                List<PlanTask> dailies = allTasks.stream()
+                                        .filter(t -> "daily_recurring".equals(t.getTaskCategory()))
+                                        .toList();
+                                if (!dailies.isEmpty()) {
+                                    sb.append("    每日任务：\n");
+                                    for (PlanTask dt : dailies) {
+                                        int done = taskCompletionMapper.countCompletedByUserAndTaskAndDate(
+                                                userId, dt.getTaskId(), today);
+                                        sb.append("    · ").append(nullToEmpty(dt.getTitle()));
+                                        if (dt.getEstimatedMinutes() != null)
+                                            sb.append(" (").append(dt.getEstimatedMinutes()).append("min)");
+                                        sb.append(" ").append(done > 0 ? "✅" : "❌");
+                                        sb.append("\n");
+                                    }
+                                }
+                                // 里程碑
+                                List<PlanTask> milestones = allTasks.stream()
+                                        .filter(t -> "milestone".equals(t.getTaskCategory()))
+                                        .toList();
+                                if (!milestones.isEmpty()) {
+                                    sb.append("    重要节点：\n");
+                                    for (PlanTask ms : milestones) {
+                                        sb.append("    · ").append(nullToEmpty(ms.getTitle()));
+                                        if (ms.getMilestoneDate() != null)
+                                            sb.append(" (").append(ms.getMilestoneDate()).append(")");
+                                        sb.append("\n");
+                                    }
+                                }
+                            }
                         }
                     }
                     sb.append("\n");
@@ -398,18 +436,30 @@ public class MemoryService {
             }
             sb.append("\n");
 
-            // ── Part 6: 近期调整记录（Fix 6: 手动变更注入 System Prompt） ──
-            List<Adjustment> recentAdjustments = safeList(adjustmentMapper.findRecentByUserId(userId, 5));
-            if (!recentAdjustments.isEmpty()) {
-                sb.append("【近期调整记录】\n");
-                for (Adjustment adj : recentAdjustments) {
+            // ── Part 6: 用户操作变更记录（task_change_log，最近24h最多30条） ──
+            List<TaskChangeLog> recentChanges = taskChangeLogService.getRecentChanges(userId);
+            if (!recentChanges.isEmpty()) {
+                sb.append("【用户操作记录】\n");
+                for (TaskChangeLog ch : recentChanges) {
+                    sb.append("- ").append(nullToEmpty(ch.getSummary()))
+                            .append(" | 来源：").append(nullToEmpty(ch.getSource()))
+                            .append(" | 时间：").append(ch.getCreatedAt() != null ? ch.getCreatedAt().toLocalDate() : "")
+                            .append("\n");
+                }
+                sb.append("\n");
+            }
+
+            // ── Part 6b: AI 调整建议记录（adjustments，仅 pending 状态） ──
+            List<Adjustment> pendingAdjustments = safeList(adjustmentMapper.findRecentByUserId(userId, 5));
+            List<Adjustment> pendingOnly = pendingAdjustments.stream()
+                    .filter(a -> "pending".equals(a.getStatus()))
+                    .toList();
+            if (!pendingOnly.isEmpty()) {
+                sb.append("【待处理的AI调整建议】\n");
+                for (Adjustment adj : pendingOnly) {
                     sb.append("- ").append(nullToEmpty(adj.getReason()))
-                            .append(" | 状态：").append(nullToEmpty(adj.getStatus()))
                             .append(" | 时间：").append(adj.getCreatedAt() != null ? adj.getCreatedAt().toLocalDate() : "")
                             .append("\n");
-                    if (adj.getIntentionTag() != null) {
-                        sb.append("  意图：").append(adj.getIntentionTag()).append("\n");
-                    }
                 }
                 sb.append("\n");
             }
