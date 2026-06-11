@@ -587,3 +587,72 @@ b4d7d4d fix(frontend): 日历展示预计时长
 2. AI 现在能感知用户的手动操作（调整记录、周执行数据）
 3. 对话标题自动生成、weekly 任务接入日历、Agent 报告管道均已就绪
 4. 后续方向：Phase 2 置信度展示、Phase 3 定制Agent简报同步增强、零封监测+跨周期对比
+
+---
+
+## 2026-06-11 Session 11 — 根因修复 + 变更日志系统 + 多项Bug修复
+
+### 做了什么
+
+**根因修复（Chat崩溃 + AI无记忆）**
+- `TaskCompletionMapper.java` — SQL列名 `created_at` → `completed_at`（表里不存在列）
+- `PlanningService.java` — 新增 `syncProfileWithPlan()`，plan确认时同步profile.goal
+- `AgentController.java` — 新增 `catch (Exception e)` 兜底
+
+**Mapper 加固**
+- `PlanMapper` / `PlanPhaseMapper` / `AdjustmentMapper` / `PlanTaskMapper` — 全面补 `@Param`
+- `MemoryService.java` — `safeList()` 包裹13处MyBatis查询 + try-catch降级 + 异常日志
+
+**task_change_log 独立变更日志系统**
+- 新建 `task_change_log` 表/实体/Mapper/Service（与adjustments职责分离）
+- 覆盖：规划CRUD(字段级before/after)、Todo创建/完成/删除、日历忽略每日任务
+- System Prompt 注入：进行中阶段任务明细 + 完成状态 + 24h/30条变更记录
+- 已忽略任务不在任务清单中显示
+
+**日历Todo联动修复**
+- `TodoMapper.findByFilters` — 去掉 `OR DATE(created_at)` 避免跨日期串
+- `CalendarService` — 合入daily_recurring时检查忽略标记
+- `CalendarController` — 新增 `POST /api/calendar/ignore-daily-task`（单日/后续所有）
+- 前端日历 — 每日任务删除弹窗（仅当日/后续所有）
+
+**日期时区修复**
+- `utils.ts` — 新增 `getLocalDateStr()`（避免toISOString的UTC偏差）
+- `todos/page.tsx` + `calendar/page.tsx` — 替换所有 `toISOString` 调用
+
+**AI日期感知**
+- `MemoryService` — `buildBasePrompt` + `buildFullPrompt` 注入当前日期
+
+**超时修复**
+- `LLMService` — OkHttp readTimeout 60s → 120s
+- `api.ts` — request支持可选的 `timeoutMs` 参数；`agentApi.chat` 使用120s超时
+
+### 决策记录
+- **独立变更日志表**：新建 `task_change_log` 而非复用 `adjustments`，职责分离更清晰 | 原因：adjustments 存储AI建议，task_change_log 存储用户操作
+- **24h/30条 查询范围**：替代硬编码5条，覆盖大量调整场景 | 原因：用户一天可能做多次调整
+- **全量状态注入 vs 仅靠日志推测**：System Prompt 同时展示当前任务状态+变更记录 | 原因：让AI既知道现状也知道变化
+
+### 当前进度
+- 12项同步链路修复：✅ 全部完成
+- task_change_log 系统：✅ 已上线
+- 时区修复：✅
+- AI日期感知：✅
+- 请求超时修复：✅
+- Phase 2-4：⏳ 待开始
+
+### 本次 git log
+```
+4061428 fix: 统一请求超时至120秒避免网络连接失败误报
+72f12d1 fix: Todo忽略每日任务记录标题+System Prompt跳过已忽略任务
+81598e7 feat: 新增task_change_log独立变更日志系统
+38c4995 fix: 修复SQL列名错误+Mapper @Param+null安全+日历todo同步等多处bug
+```
+
+### 当前分支
+- 分支名：`feature/3agent-sync-fix`
+- 未推送改动：CLAUDE.md 更新中
+
+### 下次开始前要了解的事
+1. 所有根因（列名错误/缺少@Param/NPE）已修掉，Chat不再崩溃
+2. task_change_log 覆盖所有操作入口，AI能看到字段级变更
+3. System Prompt 现在包含当前阶段任务明细，AI不需要推测
+4. 统一120s超时，不会再误报"网络连接失败"

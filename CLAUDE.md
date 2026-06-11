@@ -134,11 +134,18 @@
   └─ 日历增删改当天任务（待修）🟡
 
 后端:
-  ├─ adjustments表注入System Prompt（待修）🟡
-  ├─ 本周执行数据注入Prompt（待修）🟡
-  ├─ 自笔记机制（待修）🟡
-  ├─ daily_recurring忽略删除（待修）🟡
-  └─ weekly任务接入日历（待修）🟡
+  ├─ adjustments表注入System Prompt ✅
+  ├─ 本周执行数据注入Prompt ✅
+  ├─ 自笔记机制 ✅
+  ├─ daily_recurring忽略删除 ✅
+  └─ weekly任务接入日历 ✅
+
+Phase 1+ 新增:
+  ├─ task_change_log 独立变更日志表 ✅
+  ├─ System Prompt 注入当前阶段任务明细+完成状态 ✅
+  ├─ 日历每日任务删除弹窗（单日/后续所有）✅
+  ├─ Todo/日历操作统一记录变更日志 ✅
+  └─ 时区修复（getLocalDateStr）✅
 ```
 
 
@@ -264,9 +271,10 @@ psql -h localhost -U postgres -d postgres -f backend/src/main/resources/db/schem
 - 认证系统（注册/登录/JWT/路由守卫）
 - 定制 Agent CRUD
 
-### 当前开发阶段 🟢 — 同步链路已全部打通（2026-06-10）
+### 当前开发阶段 🟢 — 12 项同步链路已全部打通 + 变更日志系统已上线（2026-06-11）
 
-> **状态更新**：12 项同步链路修复已全部完成。Todo/日历/番茄钟三个工具真实联动，AI 能感知用户的手动操作。
+> **状态更新**：12 项同步链路修复全部完成，新增独立 `task_change_log` 变更日志系统，
+> AI 现可通过 System Prompt 看到当前阶段每日任务明细+完成状态+用户所有操作变更记录。
 
 ```
 已完成 12 项 Fix:
@@ -288,11 +296,20 @@ psql -h localhost -U postgres -d postgres -f backend/src/main/resources/db/schem
 第三批（功能补全）:
   ✅ Fix 11: 对话标题自动生成（首消息截取20字）
   ✅ Fix 12: Agent 报告管道联通（syncToProfile）
+
+新增功能:
+  ✅ task_change_log 独立变更日志表（与adjustments职责分离）
+  ✅ 全量任务状态注入 System Prompt（进行中阶段展示每日任务+完成状态+里程碑）
+  ✅ 日历删除每日任务弹窗（单日/后续所有）
+  ✅ 日期时区修复（getLocalDateStr替代toISOString）
+  ✅ SQL列名错误修复（created_at→completed_at）
+  ✅ Mapper @Param 全面补全
+  ✅ null安全处理（safeList+try-catch兜底）
 ```
 
 ### 后续方向
-- Phase 2：置信度前端展示 + 用户校正
-- Phase 3：定制 Agent 简报同步增强
+- 置信度前端展示 + 用户校正
+- 定制 Agent 简报同步增强
 - 零封监测 + 跨周期对比
 
 ### 完整优化方案和实施指南见 `docs/版本2.0优化方案.md`
