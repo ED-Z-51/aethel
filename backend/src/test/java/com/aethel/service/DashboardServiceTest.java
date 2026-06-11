@@ -50,7 +50,7 @@ class DashboardServiceTest {
     }
 
     @Test
-    @DisplayName("获取指标 → 返回全部 10 个字段")
+    @DisplayName("获取指标 → 返回全部 7 个字段")
     void getMetrics_shouldReturnAllFields() {
         // 模拟所有 Mapper 返回空数据
         when(todoMapper.findByFilters(anyString(), any(), any(), any()))
@@ -63,13 +63,11 @@ class DashboardServiceTest {
                 .thenReturn(List.of());
         when(adjustmentMapper.findRecentByUserId(anyString(), anyInt()))
                 .thenReturn(List.of());
-        when(pomodoroRecordMapper.getTagDistribution(anyString(), any(), any()))
-                .thenReturn(List.of());
 
         Map<String, Object> metrics = dashboardService.getMetrics();
 
         assertNotNull(metrics);
-        assertEquals(10, metrics.size(), "应返回 10 个字段（含图表数据）");
+        assertEquals(7, metrics.size(), "应返回 7 个字段");
 
         assertTrue(metrics.containsKey("today_tasks"));
         assertTrue(metrics.containsKey("completion_rate"));
@@ -78,10 +76,6 @@ class DashboardServiceTest {
         assertTrue(metrics.containsKey("weekly_trend"));
         assertTrue(metrics.containsKey("phase_progress"));
         assertTrue(metrics.containsKey("recent_adjustments"));
-        // 图表字段
-        assertTrue(metrics.containsKey("tags_distribution"));
-        assertTrue(metrics.containsKey("daily_completion_30d"));
-        assertTrue(metrics.containsKey("phases"));
     }
 
     @Test
@@ -102,8 +96,6 @@ class DashboardServiceTest {
                 .thenReturn(List.of());
         when(adjustmentMapper.findRecentByUserId(anyString(), anyInt()))
                 .thenReturn(List.of());
-        when(pomodoroRecordMapper.getTagDistribution(anyString(), any(), any()))
-                .thenReturn(List.of());
 
         Map<String, Object> metrics = dashboardService.getMetrics();
 
@@ -115,12 +107,12 @@ class DashboardServiceTest {
     }
 
     @Test
-    @DisplayName("有番茄钟标签 → tags_distribution 应包含数据")
-    void getMetrics_withTags_shouldReturnDistribution() {
+    @DisplayName("有番茄钟数据 → streak_days 应正确")
+    void getMetrics_withPomodoro_shouldReturnStreak() {
         when(todoMapper.findByFilters(anyString(), any(), any(), any()))
                 .thenReturn(List.of());
-        when(pomodoroRecordMapper.sumTodayDuration(anyString())).thenReturn(0L);
-        when(pomodoroRecordMapper.getLongestStreak(anyString())).thenReturn(0L);
+        when(pomodoroRecordMapper.sumTodayDuration(anyString())).thenReturn(1800L);
+        when(pomodoroRecordMapper.getLongestStreak(anyString())).thenReturn(3L);
         when(todoMapper.getDailySummary(anyString(), any(), any()))
                 .thenReturn(List.of());
         when(planMapper.findByUserIdAndStatus(anyString(), any()))
@@ -128,17 +120,8 @@ class DashboardServiceTest {
         when(adjustmentMapper.findRecentByUserId(anyString(), anyInt()))
                 .thenReturn(List.of());
 
-        var tagStat = new PomodoroRecordMapper.TagStat();
-        tagStat.tag = "英语";
-        tagStat.count = 5;
-        when(pomodoroRecordMapper.getTagDistribution(anyString(), any(), any()))
-                .thenReturn(List.of(tagStat));
-
         Map<String, Object> metrics = dashboardService.getMetrics();
-        List<Map<String, Object>> tags = (List<Map<String, Object>>) metrics.get("tags_distribution");
-        assertNotNull(tags);
-        assertFalse(tags.isEmpty());
-        assertEquals("英语", tags.get(0).get("name"));
-        assertEquals(5L, ((Number) tags.get(0).get("value")).longValue());
+        assertEquals(30L, ((Number) metrics.get("focus_minutes")).longValue());
+        assertEquals(3L, ((Number) metrics.get("streak_days")).longValue());
     }
 }

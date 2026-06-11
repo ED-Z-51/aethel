@@ -80,16 +80,18 @@ public interface PomodoroRecordMapper extends BaseMapper<PomodoroRecord> {
 
     /**
      * 统计用户所有完成记录中连续打卡的最大天数。
+     * <p>使用 DISTINCT 子查询避免 ONLY_FULL_GROUP_BY 与窗口函数的冲突。</p>
      *
      * @param userId 用户 ID
      * @return 最大连续天数
      */
     @Select("SELECT COALESCE(MAX(streak), 0) FROM (" +
             "  SELECT COUNT(*) as streak FROM (" +
-            "    SELECT DATE(completed_at) as d, " +
-            "           DATE(completed_at) - ROW_NUMBER() OVER (ORDER BY DATE(completed_at)) as grp " +
-            "    FROM pomodoro_records WHERE user_id = #{userId} AND status = 'completed' " +
-            "    GROUP BY DATE(completed_at)" +
+            "    SELECT d, d - ROW_NUMBER() OVER (ORDER BY d) as grp" +
+            "    FROM (" +
+            "      SELECT DISTINCT DATE(completed_at) as d" +
+            "      FROM pomodoro_records WHERE user_id = #{userId} AND status = 'completed'" +
+            "    ) distinct_dates" +
             "  ) sub GROUP BY grp" +
             ") streak_sub")
     long getLongestStreak(String userId);
