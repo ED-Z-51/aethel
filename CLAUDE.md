@@ -36,6 +36,7 @@
 | `docs/版本2.0优化方案.md` | **版本2.0完整优化方案 + 实施指南（🔄 动态）** | 每次重大调整后更新 |
 | `docs/DEVELOPMENT_LOG.md` | 跨 Session 开发进度与决策日志（🔄 动态） | 每次 Session 后追加 |
 | `docs/VIBE_CODING_RULES.md` | AI 行为约束（🏛️ 约） | 讨论后改 |
+| `backend/src/main/resources/db/schema.sql` | **数据库建库脚本（完整镜像）** | mysqldump 重新导出时更新 |
 
 ### 通用参考文件（需要时可查阅）
 
@@ -271,11 +272,11 @@ psql -h localhost -U postgres -d postgres -f backend/src/main/resources/db/schem
 - 认证系统（注册/登录/JWT/路由守卫）
 - 定制 Agent CRUD
 
-### 当前开发阶段 🟢 — 12 项同步链路已全部打通 + 变更日志系统 + 数据库查询优化（2026-06-11）
+### 当前开发阶段 🟢 — 功能完整+数据库优化+27/27测试通过（2026-06-11）
 
 > **状态更新**：12 项同步链路修复全部完成，新增独立 `task_change_log` 变更日志系统，
 > AI 现可通过 System Prompt 看到当前阶段每日任务明细+完成状态+用户所有操作变更记录。
-> 数据库已新增 4 个复合索引，CalendarService/MemoryService N+1 查询已消除。
+> 数据库查询和表结构已全面优化，Dashboard 500 错误已修复，全部 27 个测试通过。
 
 ```
 已完成 12 项 Fix:
@@ -308,7 +309,7 @@ psql -h localhost -U postgres -d postgres -f backend/src/main/resources/db/schem
   ✅ null安全处理（safeList+try-catch兜底）
 ```
 
-### 数据库查询优化（Session 12 完成 ✅）
+### 数据库优化（Session 12+13 完成 ✅）
 ```
 索引优化:
   ✅ idx_todos_user_due (user_id, due_date) — Todo日期范围查询
@@ -319,7 +320,15 @@ psql -h localhost -U postgres -d postgres -f backend/src/main/resources/db/schem
 N+1消除:
   ✅ CalendarService: 3650次SQL → 2次（批量查询+内存Map）
   ✅ MemoryService: 28次SQL → 2次（批量查询+内存聚合）
-  ✅ PlanningServiceTest: 修复编译（0/11→11/11）
+
+表结构优化:
+  ✅ 统一 type→task_category，废弃 type 字段（兼容保留）
+  ✅ 9个JSON字段 TEXT→JSON（strength_tags/weakness_tags/risk_factors/changes等）
+  ✅ 删除零引用废弃列（exam_subjects, change_log）
+
+Bug修复:
+  ✅ Dashboard 500: ROW_NUMBER()+ONLY_FULL_GROUP_BY冲突 → DISTINCT子查询解决
+  ✅ DashboardServiceTest: 3个预先存在测试→全部通过（27/27）
 ```
 
 ### 后续方向
@@ -334,13 +343,13 @@ N+1消除:
 > 详细规范见 `docs/VIBE_CODING_RULES.md` §2、§3、§6、§8
 
 - 主分支: `main` | 开发主线: `develop`
-- 当前功能分支: `feature/agent-integration`
+- 当前功能分支: `feature/3agent-sync-fix`
 - 提交格式: `<type>(<scope>): <subject>`
 
 ## Critical Integration Points
 
 1. **JWT认证**: 已完整实现（register + login + JWT + SecurityConfig + CorsConfig）
-2. **数据库表**: 11 张表已全部建好（users/plans/plan_phases/plan_tasks/adjustments/agents/chat_messages/timers/pomodoro_records/todos/user_api_keys）
+2. **数据库表**: 15 张表已全部建好（users/user_profiles/plans/plan_phases/plan_tasks/adjustments/task_change_log/task_completions/agents/agent_reports/chat_messages/timers/pomodoro_records/todos/user_api_keys）
 3. **API 基础 URL**: `http://localhost:8080/api`，响应格式 `{"code": 200, "message": "string", "data": {}}`
 4. **前端基础设施**: `api.ts`（Token 管理 + snake_case ↔ camelCase 转换）、`store.ts`（ThemeStore + UserStore）、`types.ts`（完整类型定义）
 5. **数据库**: 开发环境 MySQL 8.0（localhost:3306/aethel），部署待配 PostgreSQL
