@@ -270,11 +270,17 @@ public class TodoService {
             String planTaskId = todoId.substring("daily_".length());
             String userId = getCurrentUserId();
             LocalDate today = LocalDate.now();
+            // 获取任务标题（查 plan_tasks）
+            String taskTitle = planTaskId;
+            try {
+                PlanTask pt = planTaskMapper.selectById(planTaskId);
+                if (pt != null && pt.getTitle() != null) taskTitle = pt.getTitle();
+            } catch (Exception ignored) {}
             int ignoredCount = taskCompletionMapper.countIgnoredByUserAndTaskAndDate(userId, planTaskId, today);
             if (ignoredCount > 0) {
                 taskCompletionMapper.deleteIgnoredByUserAndTaskAndDate(userId, planTaskId, today);
                 taskChangeLogService.record("task", planTaskId, "ignore", null,
-                        "取消忽略每日任务: " + planTaskId, "todo");
+                        "取消忽略每日任务: " + taskTitle, "todo");
                 return ApiResponse.success("已取消忽略", null);
             } else {
                 TaskCompletion ignore = new TaskCompletion();
@@ -285,7 +291,7 @@ public class TodoService {
                 ignore.setCompletedAt(LocalDateTime.now());
                 taskCompletionMapper.insert(ignore);
                 taskChangeLogService.record("task", planTaskId, "ignore", null,
-                        "忽略每日任务: " + planTaskId, "todo");
+                        "忽略每日任务: " + taskTitle, "todo");
                 return ApiResponse.success("已忽略", null);
             }
         }

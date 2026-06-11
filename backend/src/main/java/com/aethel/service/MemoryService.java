@@ -300,6 +300,9 @@ public class MemoryService {
                                 if (!dailies.isEmpty()) {
                                     sb.append("    每日任务：\n");
                                     for (PlanTask dt : dailies) {
+                                        int ignored = taskCompletionMapper.countIgnoredByUserAndTaskAndDate(
+                                                userId, dt.getTaskId(), today);
+                                        if (ignored > 0) continue; // 已忽略的不展示
                                         int done = taskCompletionMapper.countCompletedByUserAndTaskAndDate(
                                                 userId, dt.getTaskId(), today);
                                         sb.append("    · ").append(nullToEmpty(dt.getTitle()));
