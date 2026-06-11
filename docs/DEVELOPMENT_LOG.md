@@ -649,10 +649,57 @@ b4d7d4d fix(frontend): 日历展示预计时长
 
 ### 当前分支
 - 分支名：`feature/3agent-sync-fix`
-- 未推送改动：CLAUDE.md 更新中
 
 ### 下次开始前要了解的事
 1. 所有根因（列名错误/缺少@Param/NPE）已修掉，Chat不再崩溃
 2. task_change_log 覆盖所有操作入口，AI能看到字段级变更
 3. System Prompt 现在包含当前阶段任务明细，AI不需要推测
 4. 统一120s超时，不会再误报"网络连接失败"
+
+---
+
+## 2026-06-11 Session 12 — 数据库查询优化（索引 + N+1 消除）
+
+### 做了什么
+
+**Step 1 — 新增 4 个复合索引（零代码改动）**
+- `idx_todos_user_due` (user_id, due_date) — Todo 日期范围查询加速
+- `idx_messages_user_conv_created` (user_id, conversation_id, created_at) — 对话列表聚合加速
+- `idx_completions_user_date` (user_id, completion_date) — 完成记录日期范围加速
+- `idx_plan_tasks_phase_category` (phase_id, task_category) — 任务分类查询加速
+
+**Step 2 — CalendarService N+1 消除（3650 → 2 次 SQL）**
+- 阶段内任务计数改为从 `allTasks` 内存过滤（原：每阶段单独查 `findByPhaseId`）
+- daily_recurring/weekly 任务改为从 `allTasks` 内存过滤（原：逐个阶段调 `findByPhaseIdAndCategory`）
+- 完成状态/忽略标记改为批量查询 + `Map<String, Boolean>` 内存查找（原：逐日×逐任务调 `countCompleted/countIgnored`）
+- 输出结果与优化前完全一致（API 验证通过）
+
+**Step 3 — MemoryService N+1 消除（28 → 2 次 SQL）**
+- 14 天连续未完成天数计算：逐日查询 → 批量查询 14 天范围 + 内存 Map 逐日聚合
+- 本周/上周统计：从 14 天批量数据中按日期过滤（替代额外的周范围查询）
+
+**Step 4 — 预先存在的测试编译修复**
+- PlanningServiceTest 补全 `TaskChangeLogService` 依赖（Session 11 新增后未同步更新测试）
+
+### 决策记录
+- **全部批量查询+内存 Map**：不改变 API 响应结构，逻辑等价，输出完全一致
+- **不做** UUID VARCHAR→BINARY 和 TEXT→JSON 类型变更：当前规模无瓶颈，且存在存量数据迁移风险
+- **不做** 单表继承模型重构：4 种类别当前设计够用
+
+### 当前进度
+- 12项同步链路修复：✅ 全部完成
+- task_change_log 系统：✅ 已上线
+- 数据库查询优化：✅ 索引 + N+1 消除
+- Phase 2-4：⏳ 待开始
+
+### 本次 git log
+```
+1f4a592 refactor(db): 数据库查询优化 — 复合索引+N+1消除+测试修复
+```
+
+### 下次开始前要了解的事
+1. 数据库已新增 4 个复合索引，覆盖所有高频查询路径
+2. CalendarService 和 MemoryService 的 N+1 查询已消除，大规模数据下性能显著提升
+3. Calendar API 输出不变（验证通过），dashboard/reports 的 500 错误为预先存在（DEEPSEEK_API_KEY 未配置）
+4. PlanningServiceTest 已修复（11/11 通过）
+5. 后续可做：Phase 2 置信度展示、Phase 3 定制Agent简报同步增强、零封监测+跨周期对比

@@ -271,10 +271,11 @@ psql -h localhost -U postgres -d postgres -f backend/src/main/resources/db/schem
 - 认证系统（注册/登录/JWT/路由守卫）
 - 定制 Agent CRUD
 
-### 当前开发阶段 🟢 — 12 项同步链路已全部打通 + 变更日志系统已上线（2026-06-11）
+### 当前开发阶段 🟢 — 12 项同步链路已全部打通 + 变更日志系统 + 数据库查询优化（2026-06-11）
 
 > **状态更新**：12 项同步链路修复全部完成，新增独立 `task_change_log` 变更日志系统，
 > AI 现可通过 System Prompt 看到当前阶段每日任务明细+完成状态+用户所有操作变更记录。
+> 数据库已新增 4 个复合索引，CalendarService/MemoryService N+1 查询已消除。
 
 ```
 已完成 12 项 Fix:
@@ -305,6 +306,20 @@ psql -h localhost -U postgres -d postgres -f backend/src/main/resources/db/schem
   ✅ SQL列名错误修复（created_at→completed_at）
   ✅ Mapper @Param 全面补全
   ✅ null安全处理（safeList+try-catch兜底）
+```
+
+### 数据库查询优化（Session 12 完成 ✅）
+```
+索引优化:
+  ✅ idx_todos_user_due (user_id, due_date) — Todo日期范围查询
+  ✅ idx_messages_user_conv_created (user_id, conversation_id, created_at) — 对话列表加速
+  ✅ idx_completions_user_date (user_id, completion_date) — 完成记录查询加速
+  ✅ idx_plan_tasks_phase_category (phase_id, task_category) — 任务分类查询加速
+
+N+1消除:
+  ✅ CalendarService: 3650次SQL → 2次（批量查询+内存Map）
+  ✅ MemoryService: 28次SQL → 2次（批量查询+内存聚合）
+  ✅ PlanningServiceTest: 修复编译（0/11→11/11）
 ```
 
 ### 后续方向
