@@ -442,20 +442,20 @@ public class PlanningService {
             plan.setDailyHours(request.getDailyHours() != null ? BigDecimal.valueOf(request.getDailyHours()) : null);
             plan.setCurrentLevel(request.getCurrentLevel());
             plan.setUpdatedAt(LocalDateTime.now());
-            // 清空所有旧阶段（级联删除任务）
+            // 清空所有旧阶段和任务（先删 task_completions 避免 FK 约束）
             List<PlanPhase> oldPhases = planPhaseMapper.findByPlanId(planId);
             for (PlanPhase oldPhase : oldPhases) {
                 List<PlanTask> oldTasks = planTaskMapper.findByPhaseId(oldPhase.getPhaseId());
-                for (PlanTask ot : oldTasks) planTaskMapper.deleteById(ot.getTaskId());
+                for (PlanTask ot : oldTasks) {
+                    try {
+                        // 先删关联的 task_completions（FK 约束：task_completions.plan_task_id → plan_tasks.task_id）
+                        taskCompletionMapper.delete(
+                            new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<com.aethel.entity.TaskCompletion>()
+                                .eq(com.aethel.entity.TaskCompletion::getPlanTaskId, ot.getTaskId()));
+                    } catch (Exception ignored) {}
+                    planTaskMapper.deleteById(ot.getTaskId());
+                }
                 planPhaseMapper.deleteById(oldPhase.getPhaseId());
-            }
-            // 清空旧 task_completions
-            List<PlanTask> allOldTasks = planTaskMapper.findByPlanId(planId);
-            for (PlanTask oldTask : allOldTasks) {
-                try { taskCompletionMapper.delete(
-                    new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<com.aethel.entity.TaskCompletion>()
-                        .eq(com.aethel.entity.TaskCompletion::getPlanTaskId, oldTask.getTaskId())); }
-                catch (Exception ignored) {}
             }
 
             planMapper.updateById(plan);

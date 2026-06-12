@@ -263,7 +263,7 @@ CREATE TABLE `task_completions` (
   KEY `plan_task_id` (`plan_task_id`),
   KEY `idx_completions_user_date` (`user_id`,`completion_date`),
   CONSTRAINT `task_completions_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`),
-  CONSTRAINT `task_completions_ibfk_2` FOREIGN KEY (`plan_task_id`) REFERENCES `plan_tasks` (`task_id`)
+  CONSTRAINT `task_completions_ibfk_2` FOREIGN KEY (`plan_task_id`) REFERENCES `plan_tasks` (`task_id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
