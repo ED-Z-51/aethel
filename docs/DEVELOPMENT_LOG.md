@@ -703,3 +703,79 @@ b4d7d4d fix(frontend): 日历展示预计时长
 3. Calendar API 输出不变（验证通过），dashboard/reports 的 500 错误为预先存在（DEEPSEEK_API_KEY 未配置）
 4. PlanningServiceTest 已修复（11/11 通过）
 5. 后续可做：Phase 2 置信度展示、Phase 3 定制Agent简报同步增强、零封监测+跨周期对比
+
+---
+
+## 2026-06-12 Session 13 — 差距分析 + 文档同步 + 分支清理
+
+### 做了什么
+- **差距分析**：对照《需求规格说明书》和《版本2.0优化方案》，逐项检查实际代码
+  - 发现多项之前误判为"未实现"的功能实际已存在（置信度校正、信息包导出/导入、苏格拉底式冷启动、零封监测、Agent简报前端UI 等）
+  - 确认真正未实现的功能仅 8 项，均为第三阶段（体验增强）范围
+- **创建 `docs/差距分析报告.md`**：完整记录需求 vs 实现的逐项对照表
+- **更新 `CLAUDE.md`**：
+  - 项目状态：🟡 → 🟢（功能完整）
+  - 阶段定位：第二阶段标记为 ✅ 已完成
+  - Current Focus：重写为第二阶段完成状态概览 + 第三阶段方向
+  - 文档总览：新增 `docs/差距分析报告.md`
+  - 分支名：`feature/3agent-sync-fix` → `feature`
+- **合并与分支清理**：`feature/3agent-sync-fix` → `develop`（fast-forward），删除6个旧feature分支，推送两个远程仓库，新建 `feature` 分支
+- **更新 `版本2.0优化方案.md`**：同步差距表状态
+
+### 决策记录
+- **差距分析基准**：以实际代码检查结果为准，而非文档描述 | 原因：文档滞后于代码，Session 7-12 的修复使多项 2.0 方案功能已变为已实现
+- **第二阶段标记完成**：第二阶段核心功能（分层记忆、对话→规划、信息包、置信度、简报同步）皆已实现，剩余均为第三阶段体验增强
+
+### 当前进度
+- 第一阶段（基础功能）：✅ 100%
+- 第二阶段（产品形态对齐）：✅ ~95%（核心功能完成）
+- 第三阶段（体验增强）：⏳ ~10%（8项未实现）
+- 差距分析文档：✅ 已创建
+
+### 本次 git log
+```
+acf2853 docs: 同步CLAUDE.md项目状态+数据库表结构优化记录
+14936f8 fix: 修复Dashboard API 500错误+测试修复
+9ac6f89 refactor: 清理user_profiles废弃字段+更新实体
+18eee97 refactor: 统一JSON字段类型TEXT→JSON，9个字段改为原生JSON类型
+f186716 refactor: 统一plan_tasks.type→task_category，废弃type字段
+（合并 feature/3agent-sync-fix → develop，fast-forward）
+```
+
+### 下次开始前要了解的事
+1. 第二阶段核心功能已全部实现，项目状态已更新为 🟢 功能完整
+2. 差距分析报告 `docs/差距分析报告.md` 记录了需求 vs 实现的完整对照
+3. 当前分支为 `feature`，与 `develop` 完全一致
+4. 后续开发方向：第三阶段体验增强（番茄钟助理小窗 / 成就系统 / 日历拖拽 / 关键节点主动推送）
+
+---
+
+## 2026-06-12 Session 14 — 定制 Agent 增强（对话+创建卡片+编辑删除+描述注入）
+
+### 做了什么
+- **定制 Agent 对话页**：新建 `agents/[agentId]/page.tsx`，完整的聊天界面（消息气泡+Sparkles图标+输入框+localStorage持久化）
+- **侧边栏展开子列表**：`sidebar.tsx` "定制Agent" 支持展开，显示已创建的 Agent 列表，点击跳转对应对话页
+- **创建卡片弹窗**：替代 `prompt()`，含名称/描述/关联主目标 toggle + ⓘ tooltip 解释
+- **编辑/删除 Agent**：卡片悬停显示编辑/删除按钮，编辑弹窗可修改名称/描述/关联状态，删除带二次确认
+- **description 字段全链路打通**：
+  - 数据库 `agents.description` 列（schema.sql + migration.sql）
+  - Agent 实体 + DTO + Service + Controller
+  - 前端创建/编辑表单发送 description
+  - **对话时注入 System Prompt** → LLM 按用户描述行为
+- **后端 API**：`PUT /api/agents/{id}` 更新、`DELETE /api/agents/{id}` 删除（级联清理报告）
+- **修复创建/删除 Bug**：create 加 try-catch；删除改为先删报告再删 Agent；toggle 样式修正（黑底→翠绿色）
+
+### 决策记录
+- **description 全链路**：不只是存起来，而是真正注入 System Prompt 影响 AI 行为 | 原因：用户要求"不只是摆设"
+- **侧边栏展开**：鼠标悬停显示展开/收起箭头，点击展开子列表 | 原因：不占空间，用的时候才出现
+
+### 当前进度
+- 定制 Agent 对话：✅ 完整实现
+- 定制 Agent 创建卡片：✅ 完整实现（名称/描述/关联开关）
+- 定制 Agent 编辑/删除：✅ 完整实现
+- 定制 Agent description 全链路：✅ 注入 System Prompt
+
+### 本次 git log
+```
+（待提交—见下方）
+```
