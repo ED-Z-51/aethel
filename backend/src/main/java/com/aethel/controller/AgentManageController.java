@@ -89,6 +89,29 @@ public class AgentManageController {
         }
     }
 
+    @Operation(summary = "获取 Agent 问候语", description = "根据 Agent 角色设定生成首次问候，不保存对话记录")
+    @GetMapping("/{agentId}/greeting")
+    public ApiResponse<?> greeting(@PathVariable String agentId) {
+        String userId = SecurityContextHolder.getContext().getAuthentication().getName();
+        Agent agent = agentService.getById(agentId, userId);
+        if (agent == null) return ApiResponse.error(404, "Agent 不存在");
+
+        try {
+            String prompt = "你是用户的定制 Agent「" + agent.getName() + "」，角色类型为" + agent.getRole() + "。\n";
+            if (agent.getDescription() != null && !agent.getDescription().isBlank()) {
+                prompt += "你的定位和专长：" + agent.getDescription() + "\n";
+            }
+            prompt += "请根据以上角色设定，用一句话向用户打招呼并自我介绍，语气亲切自然。请用中文。直接说出问候语，不要加前缀。";
+
+            String reply = llmService.chatWithSystem(userId, prompt, "请向我问好。");
+            return ApiResponse.success(Map.of("reply", reply));
+        } catch (Exception e) {
+            log.error("生成问候语失败: {}", e.getMessage());
+            // 降级：用模板生成问候语，不依赖 LLM
+            return ApiResponse.success(Map.of("reply", "你好！我是" + agent.getName() + "，有什么我可以帮助你的吗？"));
+        }
+    }
+
     @Operation(summary = "与定制 Agent 对话", description = "与指定定制 Agent 对话，使用 Agent 的角色定义作为系统提示")
     @PostMapping("/{agentId}/chat")
     public ApiResponse<?> chat(@PathVariable String agentId, @RequestBody Map<String, Object> body) {

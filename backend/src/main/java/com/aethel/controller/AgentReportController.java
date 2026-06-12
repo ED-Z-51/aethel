@@ -66,4 +66,11 @@ public class AgentReportController {
         String userId = SecurityContextHolder.getContext().getAuthentication().getName();
         return ApiResponse.success(agentReportService.getRecentReports(userId, limit));
     }
+
+    @Operation(summary = "获取全部报告（含Agent信息）", description = "供个人中心评估报告中心展示，含Agent名称/角色。")
+    @GetMapping("/all")
+    public ApiResponse<?> getAllReports(@RequestParam(defaultValue = "50") int limit) {
+        String userId = SecurityContextHolder.getContext().getAuthentication().getName();
+        return ApiResponse.success(agentReportService.getAllReportsWithAgentInfo(userId, limit));
+    }
 }

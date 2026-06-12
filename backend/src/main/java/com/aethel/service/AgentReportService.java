@@ -294,4 +294,25 @@ public class AgentReportService {
             return map;
         }).toList();
     }
+
+    public List<Map<String, Object>> getAllReportsWithAgentInfo(String userId, int limit) {
+        List<AgentReport> reports = agentReportMapper.findRecentByUserId(userId, limit);
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (AgentReport r : reports) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("report_id", r.getReportId());
+            item.put("report_type", r.getReportType());
+            item.put("period_start", r.getPeriodStart());
+            item.put("period_end", r.getPeriodEnd());
+            item.put("weakness_tags", r.getWeaknessTags());
+            item.put("tactical_suggestion", r.getTacticalSuggestion());
+            item.put("status", r.getStatus());
+            item.put("created_at", r.getCreatedAt());
+            Agent agent = agentMapper.selectById(r.getAgentId());
+            item.put("agent_name", agent != null ? agent.getName() : "未知");
+            item.put("agent_role", agent != null ? agent.getRole() : "未知");
+            result.add(item);
+        }
+        return result;
+    }
 }

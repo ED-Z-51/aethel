@@ -10,6 +10,8 @@ import com.aethel.entity.TaskCompletion;
 import com.aethel.entity.Todo;
 import com.aethel.entity.UserProfile;
 import com.aethel.mapper.AdjustmentMapper;
+import com.aethel.mapper.AgentMapper;
+import com.aethel.mapper.AgentReportMapper;
 import com.aethel.mapper.ChatMessageMapper;
 import com.aethel.mapper.PlanMapper;
 import com.aethel.mapper.PlanPhaseMapper;
@@ -55,6 +57,8 @@ public class MemoryService {
     private final TaskChangeLogService taskChangeLogService;
     private final AdjustmentMapper adjustmentMapper;
     private final PomodoroRecordMapper pomodoroRecordMapper;
+    private final AgentReportMapper agentReportMapper;
+    private final AgentMapper agentMapper;
     private final LLMService llmService;
 
     // ── 自笔记机制（Fix 8）：消息计数与上次触发时间 ──
@@ -482,6 +486,30 @@ public class MemoryService {
                             .append(" | 来源：").append(nullToEmpty(ch.getSource()))
                             .append(" | 时间：").append(ch.getCreatedAt() != null ? ch.getCreatedAt().toLocalDate() : "")
                             .append("\n");
+                }
+                sb.append("\n");
+            }
+
+            // ── Part 6c: 定制 Agent 能力报告 ──
+            var agentReports = safeList(agentReportMapper.findRecentByUserId(userId, 5));
+            if (!agentReports.isEmpty()) {
+                sb.append("【定制Agent能力报告】\n");
+                for (var report : agentReports) {
+                    String agentName = "未知";
+                    String agentRole = "未知";
+                    try {
+                        var agent = agentMapper.selectById(report.getAgentId());
+                        if (agent != null) { agentName = agent.getName(); agentRole = agent.getRole(); }
+                    } catch (Exception ignored) {}
+
+                    sb.append("- Agent：").append(agentName).append("（").append(agentRole).append("）\n");
+                    sb.append("  报告类型：").append(nullToEmpty(report.getReportType())).append("\n");
+                    if (report.getTacticalSuggestion() != null && !report.getTacticalSuggestion().isBlank()) {
+                        sb.append("  策略建议：").append(report.getTacticalSuggestion()).append("\n");
+                    }
+                    if (report.getWeaknessTags() != null && !report.getWeaknessTags().isBlank()) {
+                        sb.append("  待加强项：").append(report.getWeaknessTags()).append("\n");
+                    }
                 }
                 sb.append("\n");
             }
