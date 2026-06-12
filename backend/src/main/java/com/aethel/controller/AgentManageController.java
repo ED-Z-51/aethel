@@ -138,24 +138,40 @@ public class AgentManageController {
             List<ChatMessage> history = memoryService.getConversationMessages(conversationId, userId);
             List<Map<String, String>> messages = new ArrayList<>();
 
-            // 构建 Agent 专属系统提示
+            // 构建 Agent 专属系统提示——严格角色约束
             StringBuilder sb = new StringBuilder();
             sb.append("你是用户的定制 Agent「").append(agent.getName())
-              .append("」，角色类型为").append(agent.getRole()).append("。\n");
+              .append("」，角色类型为").append(agent.getRole()).append("。\n\n");
 
-            // 用户自定义描述 → 注入 System Prompt，真正定制 Agent 行为
+            // 角色定位（优先使用用户自定义描述）
             if (agent.getDescription() != null && !agent.getDescription().isBlank()) {
-                sb.append("你的定位和专长：").append(agent.getDescription()).append("\n");
+                sb.append("【你的定位】").append(agent.getDescription()).append("\n\n");
             } else {
-                sb.append("请以").append(agent.getRole()).append("的身份与用户对话，提供专业的建议和帮助。\n");
+                sb.append("【你的定位】以").append(agent.getRole()).append("的身份与用户对话，提供该领域的专业建议。\n\n");
             }
 
+            // ⚠️ 行为边界（关键：防止越界做规划 Agent 的工作）
+            sb.append("【行为规则】\n");
+            sb.append("1. 你只回答「").append(agent.getRole()).append("」专业领域内的问题。\n");
+            sb.append("2. 用户问及其他学科或整体学习规划时，回答：\"这个问题超出了我的专业范围，建议你和 private agent 讨论。\"\n");
+            sb.append("3. 不要评估不属于你专业领域的技能。\n");
+            sb.append("4. 不要帮用户制定整体学习计划或调整规划——那是 private agent 的工作。\n");
+            sb.append("5. 如果用户要求你做超出角色范围的事，礼貌拒绝并引导他去和 private agent 对话。\n\n");
+
             if (Boolean.TRUE.equals(agent.getLinkedToMainGoal())) {
-                sb.append("你已关联用户的主目标，可参考以下用户画像信息来提供个性化建议：\n");
-                String profilePrompt = memoryService.assembleSystemPrompt(userId);
-                sb.append(profilePrompt);
+                sb.append("你已关联用户的主目标，以下是用户的基本信息供参考（仅用于理解用户背景，不要据此做整体规划）：\n");
+                // 只注入目标 + 摘要，不注入规划/执行数据
+                try {
+                    var profile = memoryService.getUserProfile(userId);
+                    if (profile != null) {
+                        sb.append("- 终极目标：").append(profile.getGoal() != null ? profile.getGoal() : "未设置").append("\n");
+                        if (profile.getSummary() != null && !profile.getSummary().isBlank()) {
+                            sb.append("- 用户摘要：").append(profile.getSummary().substring(0, Math.min(200, profile.getSummary().length()))).append("\n");
+                        }
+                    }
+                } catch (Exception ignored) {}
             } else {
-                sb.append("（未关联主目标，仅作为独立助手进行对话）");
+                sb.append("（未关联主目标，作为独立助手进行对话）");
             }
 
             String systemPrompt = sb.toString();

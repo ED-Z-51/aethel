@@ -25,16 +25,13 @@ public class AgentReportController {
 
     private final AgentReportService agentReportService;
 
-    @Operation(summary = "生成 Agent 简报", description = "调用 LLM 分析对话历史，生成结构化能力报告。")
+    @Operation(summary = "生成 Agent 简报", description = "基于 Agent 与用户的真实对话记录，由 Agent 自身生成能力评估报告。")
     @PostMapping("/generate/{agentId}")
-    public ApiResponse<?> generateReport(
-            @PathVariable String agentId,
-            @RequestParam(defaultValue = "weekly_assessment") String reportType,
-            @RequestBody(required = false) Map<String, String> body) {
+    public ApiResponse<?> generateReport(@PathVariable String agentId,
+                                         @RequestParam(defaultValue = "weekly_assessment") String reportType) {
         String userId = SecurityContextHolder.getContext().getAuthentication().getName();
-        String chatHistory = body != null ? body.getOrDefault("chat_history", "") : "";
         try {
-            var report = agentReportService.generateReport(agentId, userId, reportType, chatHistory);
+            var report = agentReportService.generateReport(agentId, userId, reportType);
             return ApiResponse.success("报告已生成", report);
         } catch (RuntimeException e) {
             return ApiResponse.error(500, e.getMessage());

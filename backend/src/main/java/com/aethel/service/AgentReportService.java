@@ -2,9 +2,11 @@ package com.aethel.service;
 
 import com.aethel.entity.Agent;
 import com.aethel.entity.AgentReport;
+import com.aethel.entity.ChatMessage;
 import com.aethel.entity.UserProfile;
 import com.aethel.mapper.AgentMapper;
 import com.aethel.mapper.AgentReportMapper;
+import com.aethel.mapper.ChatMessageMapper;
 import com.aethel.mapper.UserProfileMapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -31,6 +33,7 @@ public class AgentReportService {
     private final AgentReportMapper agentReportMapper;
     private final AgentMapper agentMapper;
     private final UserProfileMapper userProfileMapper;
+    private final ChatMessageMapper chatMessageMapper;
     private final LLMService llmService;
     private final ObjectMapper objectMapper;
 
@@ -44,34 +47,51 @@ public class AgentReportService {
      * @return 生成的简报
      */
     @Transactional
-    public AgentReport generateReport(String agentId, String userId, String reportType, String chatHistory) {
+    public AgentReport generateReport(String agentId, String userId, String reportType) {
         Agent agent = agentMapper.selectById(agentId);
         if (agent == null) throw new IllegalArgumentException("Agent 不存在");
 
-        // 调用 LLM 生成结构化分析
+        // 从数据库查询该 Agent 最近的对话记录（作为评估依据）
+        String agentConvPrefix = "agent_" + agentId + "_";
+        List<ChatMessage> recentMessages = chatMessageMapper.findByConversationPrefix(agentConvPrefix, userId, 30);
+        StringBuilder conversationLog = new StringBuilder();
+        for (ChatMessage msg : recentMessages) {
+            String role = "user".equals(msg.getRole()) ? "用户" : agent.getName();
+            conversationLog.append(role).append("：").append(msg.getContent()).append("\n");
+        }
+
+        if (conversationLog.length() == 0) {
+            throw new RuntimeException("暂无与该 Agent 的对话记录，无法生成能力评估报告");
+        }
+
+        // 以 Agent 本人的身份评估用户（不是"学习评估助手"，而是 agent 自己）
         String desc = (agent.getDescription() != null && !agent.getDescription().isBlank())
-                ? "你的专长定位：" + agent.getDescription() + "。\n" : "";
+                ? "你的专长定位：" + agent.getDescription() + "。" : "";
         String systemPrompt = String.format("""
-                你是「%s」(%s)，这是一个%s。%s
-                请严格基于**你自己的专业领域**来评估用户的能力。
-                只评估属于你专业范围内的技能，不要评估其他学科的能力。
-                只输出 JSON 格式，不要包含其他文字：
+                你是「%s」，身份是%s。%s
+
+                请以你自己的专业眼光，基于你与用户的真实对话记录，评估用户在你专业领域内的能力表现。
+                注意：
+                1. 只评估属于你专业领域的技能
+                2. 如果对话不足以评估某项能力，标注"数据不足"
+                3. 诚恳直接，不要过度夸奖或贬低
+                4. 输出严格的 JSON 格式，不要包含其他文字：
 
                 {
                     "capability_changes": [
-                        {"skill": "技能名", "trend": "improving/declining/stable", "accuracy": 0.65}
+                        {"skill": "技能名", "trend": "improving/declining/stable", "accuracy": 0-1之间的数字}
                     ],
-                    "weakness_tags": ["弱点1", "弱点2"],
-                    "key_metrics": {"accuracy": 0.65, "avg_time": 120},
-                    "tactical_suggestion": "建议..."
+                    "weakness_tags": ["用户的具体弱点"],
+                    "key_metrics": {"accuracy": 0-1, "avg_time": 平均用时(分钟)},
+                    "tactical_suggestion": "针对用户能力短板的具体改进建议"
                 }
-                """, agent.getName(), agent.getRole(), agent.getRole(), desc);
+                """, agent.getName(), agent.getRole(), desc);
 
         String userMessage = String.format("""
-                用户对话摘要：%s
+                以下是你与用户的对话记录，请评估用户在「%s」方面的能力表现：
 
-                请基于以上对话，评估用户在**%s**方面的能力表现，只评估你的专业领域内的技能。
-                """, chatHistory, agent.getRole());
+                %s
+                """, agent.getRole(), conversationLog.toString());
 
         try {
             String llmResponse = llmService.chatWithSystem(systemPrompt, userMessage);

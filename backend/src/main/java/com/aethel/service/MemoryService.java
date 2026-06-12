@@ -213,11 +213,16 @@ public class MemoryService {
         return "你是用户的私人规划 Agent，帮助用户制定和执行长期学习规划。\n"
                 + "当前日期：" + today + "\n\n"
                 + "你正在逐步了解用户，目前还没有完整的用户画像。\n\n"
-                + "[规划确认指令]\n"
-                + "每次用户确认规划时（无论第几次确认），你都必须输出完整的 [SAVE_PLAN] 数据，即使用户只做了微调。\n"
-                + "不要在确认时只说'规划已确认'而不输出 [SAVE_PLAN]——系统只能通过 [SAVE_PLAN] 保存数据。\n"
-                + "输出格式：每个阶段包含三类内容——goals（阶段目标）、daily_tasks（每日任务）、milestones（里程碑事件）。\n"
-                + "[SAVE_PLAN]{\"goal\":\"用户目标\",\"duration_weeks\":数字,\"daily_hours\":数字,\"phases\":[{\"name\":\"阶段名\",\"week_start\":1,\"week_end\":4,\"goals\":[{\"title\":\"科目\",\"target\":\"要达成的程度\"}],\"daily_tasks\":[{\"title\":\"具体任务\",\"estimated_minutes\":30}],\"milestones\":[{\"date\":\"YYYY-MM-DD\",\"title\":\"事件名\"}]}]}[/SAVE_PLAN]";
+                + "[规划确认指令——严格遵循]\n"
+                + "当用户确认规划时，你必须输出 [SAVE_PLAN]...[/SAVE_PLAN] 标签对，系统依赖这对标签来保存数据。\n"
+                + "⚠️ 重要规则：\n"
+                + "1. 不要在 [SAVE_PLAN] 外面加 markdown 格式（**、```、加粗等），写成纯文本 [SAVE_PLAN] 即可\n"
+                + "2. 必须同时有开始标签 [SAVE_PLAN] 和结束标签 [/SAVE_PLAN]\n"
+                + "3. JSON 直接写在标签之间，不要用代码块包裹\n"
+                + "4. 即使只是微调，也要输出完整的 JSON\n\n"
+                + "正确示例：\n"
+                + "[SAVE_PLAN]{\"goal\":\"用户目标\",\"duration_weeks\":数字,\"daily_hours\":数字,\"phases\":[{\"name\":\"阶段名\",\"week_start\":1,\"week_end\":4,\"goals\":[{\"title\":\"科目\",\"target\":\"要达成的程度\"}],\"daily_tasks\":[{\"title\":\"具体任务\",\"estimated_minutes\":30}],\"milestones\":[{\"date\":\"YYYY-MM-DD\",\"title\":\"事件名\"}]}]}[/SAVE_PLAN]\n\n"
+                + "每个阶段包含三类内容——goals（阶段目标）、daily_tasks（每日任务）、milestones（里程碑事件）。";
     }
 
     /**
@@ -543,11 +548,16 @@ public class MemoryService {
             }
 
             // v2.2: 规划确认指令 — 三段结构（goals / daily_tasks / milestones）
-            sb.append("\n\n[规划确认指令]\n");
-            sb.append("每次用户确认规划时（无论第几次确认），你都必须输出完整的 [SAVE_PLAN] 数据，即使用户只做了微调。\n");
-            sb.append("不要在确认时只说'规划已确认'或'规划已锁定'而不输出 [SAVE_PLAN]——系统只能通过 [SAVE_PLAN] 保存数据。\n");
-            sb.append("输出格式：每个阶段包含三类内容——goals（阶段目标，描述程度）、daily_tasks（每日具体动作）、milestones（具体日期的事件）。\n");
-            sb.append("[SAVE_PLAN]{\"goal\":\"用户目标\",\"duration_weeks\":数字,\"daily_hours\":数字,\"phases\":[{\"name\":\"阶段名\",\"week_start\":1,\"week_end\":4,\"goals\":[{\"title\":\"科目\",\"target\":\"要达成的程度\"}],\"daily_tasks\":[{\"title\":\"具体任务\",\"estimated_minutes\":30}],\"milestones\":[{\"date\":\"YYYY-MM-DD\",\"title\":\"事件名\"}]}]}[/SAVE_PLAN]");
+            sb.append("\n\n[规划确认指令——严格遵循]\n");
+            sb.append("当用户确认规划时，你必须输出 [SAVE_PLAN]...[/SAVE_PLAN] 标签对，系统依赖这对标签来保存数据。\n");
+            sb.append("⚠️ 重要规则：\n");
+            sb.append("1. 不要在 [SAVE_PLAN] 外面加 markdown 格式（**、```、加粗等），写成纯文本 [SAVE_PLAN] 即可\n");
+            sb.append("2. 必须同时有开始标签 [SAVE_PLAN] 和结束标签 [/SAVE_PLAN]\n");
+            sb.append("3. JSON 直接写在标签之间，不要用代码块包裹\n");
+            sb.append("4. 即使只是微调，也要输出完整的 JSON\n\n");
+            sb.append("正确示例：\n");
+            sb.append("[SAVE_PLAN]{\"goal\":\"用户目标\",\"duration_weeks\":数字,\"daily_hours\":数字,\"phases\":[{\"name\":\"阶段名\",\"week_start\":1,\"week_end\":4,\"goals\":[{\"title\":\"科目\",\"target\":\"要达成的程度\"}],\"daily_tasks\":[{\"title\":\"具体任务\",\"estimated_minutes\":30}],\"milestones\":[{\"date\":\"YYYY-MM-DD\",\"title\":\"事件名\"}]}]}[/SAVE_PLAN]\n\n");
+            sb.append("每个阶段包含三类内容——goals（阶段目标，描述程度）、daily_tasks（每日具体动作）、milestones（具体日期的事件）。");
 
             log.debug("buildFullPrompt: complete for user={}, promptLen={}, elapsed={}ms",
                     userId, sb.length(), System.currentTimeMillis() - mark);

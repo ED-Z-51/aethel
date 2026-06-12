@@ -475,10 +475,9 @@ export const agentsApi = {
   delete(agentId: string) {
     return del<void>(`/agents/${agentId}`)
   },
-  /** v2.0 Phase 3: Agent 简报 */
-  generateReport(agentId: string, reportType?: string, chatHistory?: string) {
-    return post<{ report_id: string; status: string }>(`/agents/reports/generate/${agentId}${reportType ? `?reportType=${reportType}` : ""}`,
-      chatHistory ? { chat_history: chatHistory } : undefined)
+  /** 生成能力报告：基于 Agent 与用户的真实对话记录，由 Agent 自身评估 */
+  generateReport(agentId: string, reportType?: string) {
+    return post<{ report_id: string; status: string }>(`/agents/reports/generate/${agentId}${reportType ? `?reportType=${reportType}` : ""}`)
   },
   syncReport(reportId: string) {
     return post<{ synced: boolean; weakness_tags_updated: boolean }>(`/agents/reports/sync/${reportId}`)

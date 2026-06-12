@@ -153,7 +153,8 @@ export default function ChatPage() {
       const res = await agentApi.chat(msg, currentId || undefined)
       if (res.data) {
         const reply = res.data.reply
-        const saveMatch = reply.match(/\[SAVE_PLAN\]\s*(\{[\s\S]*?\})\s*\[\/SAVE_PLAN\]/)
+        // 兼容各种格式：[SAVE_PLAN]{...}[/SAVE_PLAN] 或 **[SAVE_PLAN]**{...} 或 ```json\n[SAVE_PLAN]{...}\n```
+        const saveMatch = reply.match(/\[SAVE_PLAN\][^\{]*(\{[\s\S]*?\})\s*\[\/SAVE_PLAN\]/)
         if (saveMatch) {
           try {
             const planData = JSON.parse(saveMatch[1])
