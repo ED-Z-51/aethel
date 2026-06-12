@@ -73,7 +73,7 @@ CREATE TABLE `agent_reports` (
   PRIMARY KEY (`report_id`),
   KEY `agent_id` (`agent_id`),
   KEY `user_id` (`user_id`),
-  CONSTRAINT `agent_reports_ibfk_1` FOREIGN KEY (`agent_id`) REFERENCES `agents` (`agent_id`),
+  CONSTRAINT `agent_reports_ibfk_1` FOREIGN KEY (`agent_id`) REFERENCES `agents` (`agent_id`) ON DELETE CASCADE,
   CONSTRAINT `agent_reports_ibfk_2` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -90,6 +90,7 @@ CREATE TABLE `agents` (
   `user_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
   `name` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
   `role` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `description` text COLLATE utf8mb4_unicode_ci COMMENT '用户自定义描述，注入 Agent System Prompt',
   `type` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT 'custom',
   `linked_to_main_goal` tinyint(1) DEFAULT '0',
   `status` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT 'active',

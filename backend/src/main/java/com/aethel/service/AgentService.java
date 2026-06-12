@@ -2,6 +2,7 @@ package com.aethel.service;
 
 import com.aethel.entity.Agent;
 import com.aethel.mapper.AgentMapper;
+import com.aethel.mapper.AgentReportMapper;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -22,17 +23,19 @@ import java.util.Map;
 public class AgentService {
 
     private final AgentMapper agentMapper;
+    private final AgentReportMapper agentReportMapper;
 
     public List<Agent> listByUserId(String userId) {
         return agentMapper.findByUserId(userId);
     }
 
-    public Agent create(String userId, String name, String role, boolean linkedToMainGoal) {
+    public Agent create(String userId, String name, String role, String description, boolean linkedToMainGoal) {
         Agent agent = new Agent();
         agent.setUserId(userId);
         agent.setName(name);
         agent.setRole(role);
-        agent.setType("planning");
+        agent.setDescription(description);
+        agent.setType("custom");
         agent.setLinkedToMainGoal(linkedToMainGoal);
         agent.setStatus("active");
         agent.setCreatedAt(LocalDateTime.now());
@@ -55,5 +58,50 @@ public class AgentService {
                 "agent_id", agent.getAgentId(),
                 "linked_to_main_goal", agent.getLinkedToMainGoal()
         );
+    }
+
+    /**
+     * 按 ID 和用户 ID 查询 Agent（带权限校验）
+     */
+    public Agent getById(String agentId, String userId) {
+        Agent agent = agentMapper.selectById(agentId);
+        if (agent != null && agent.getUserId().equals(userId)) {
+            return agent;
+        }
+        return null;
+    }
+
+    /**
+     * 更新 Agent 信息（仅更新可修改字段：name, description, linkedToMainGoal）
+     */
+    public Agent update(String agentId, String userId, String name, String description, Boolean linkedToMainGoal) {
+        Agent agent = agentMapper.selectById(agentId);
+        if (agent == null) {
+            throw new IllegalArgumentException("Agent 不存在");
+        }
+        if (!agent.getUserId().equals(userId)) {
+            throw new IllegalArgumentException("无权操作此 Agent");
+        }
+        if (name != null && !name.isBlank()) agent.setName(name);
+        if (description != null) agent.setDescription(description);
+        if (linkedToMainGoal != null) agent.setLinkedToMainGoal(linkedToMainGoal);
+        agentMapper.updateById(agent);
+        return agent;
+    }
+
+    /**
+     * 删除 Agent（级联删除关联的报告）
+     */
+    public void deleteById(String agentId, String userId) {
+        Agent agent = agentMapper.selectById(agentId);
+        if (agent == null) {
+            throw new IllegalArgumentException("Agent 不存在");
+        }
+        if (!agent.getUserId().equals(userId)) {
+            throw new IllegalArgumentException("无权操作此 Agent");
+        }
+        // 先删关联的报告（避免 FK 约束，兼容没有 ON DELETE CASCADE 的数据库）
+        agentReportMapper.deleteByAgentId(agentId);
+        agentMapper.deleteById(agentId);
     }
 }
