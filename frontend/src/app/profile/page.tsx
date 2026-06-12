@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback, useRef } from "react"
 import { AppLayout } from "@/components/app-layout"
-import { Brain, BarChart3, TrendingUp, Target, AlertCircle, Sparkles, Check, Info, LoaderCircle, User, X, ThumbsUp, Edit3, ThumbsDown, Download, Upload, FileText, ChevronDown } from "lucide-react"
+import { Brain, BarChart3, TrendingUp, Target, AlertCircle, Sparkles, Check, Info, LoaderCircle, User, X, ThumbsUp, Edit3, ThumbsDown, Download, Upload, FileText, ChevronDown, Trash2 } from "lucide-react"
 import { memoryApi, reportsApi, agentsApi } from "@/lib/api"
 import type { ApiUserProfile, ApiDailyReport } from "@/lib/types"
 
@@ -182,6 +182,7 @@ function EvaluationReportTab() {
   const [reports, setReports] = useState<any[]>([])
   const [loading, setLoading] = useState(true)
   const [expandedId, setExpandedId] = useState<string | null>(null)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
 
   useEffect(() => { loadReports() }, [])
   const loadReports = async () => {
@@ -190,6 +191,16 @@ function EvaluationReportTab() {
       const res = await agentsApi.getAllReports(50)
       if (res.code === 200 && Array.isArray(res.data)) setReports(res.data)
     } catch { /* ignore */ } finally { setLoading(false) }
+  }
+
+  const handleDelete = async (reportId: string) => {
+    if (!confirm("确定要删除这份报告吗？此操作不可撤销。")) return
+    setDeletingId(reportId)
+    try {
+      await agentsApi.deleteReport(reportId)
+      await loadReports()
+    } catch { alert("删除失败") }
+    finally { setDeletingId(null) }
   }
 
   if (loading) return <div className="flex justify-center py-16"><LoaderCircle className="h-6 w-6 animate-spin text-muted-foreground" /></div>
@@ -256,6 +267,14 @@ function EvaluationReportTab() {
                     评估周期：{r.period_start} ~ {r.period_end}
                   </p>
                 )}
+                <div className="pt-1">
+                  <button onClick={(e) => { e.stopPropagation(); handleDelete(r.report_id); }}
+                    disabled={deletingId === r.report_id}
+                    className="flex items-center gap-1 text-xs text-red-500 hover:text-red-700 transition-colors disabled:opacity-50">
+                    {deletingId === r.report_id ? <LoaderCircle className="h-3 w-3 animate-spin" /> : <Trash2 className="h-3 w-3" />}
+                    删除报告
+                  </button>
+                </div>
               </div>
             )}
           </div>

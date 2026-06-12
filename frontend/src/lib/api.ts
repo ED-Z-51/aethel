@@ -483,6 +483,9 @@ export const agentsApi = {
   syncReport(reportId: string) {
     return post<{ synced: boolean; weakness_tags_updated: boolean }>(`/agents/reports/sync/${reportId}`)
   },
+  deleteReport(reportId: string) {
+    return del<void>(`/agents/reports/${reportId}`)
+  },
   getAllReports(limit?: number) {
     return get<{ report_id: string; report_type: string; agent_name: string; agent_role: string; weakness_tags: string; tactical_suggestion: string; status: string; created_at: string; period_start: string; period_end: string }[]>(`/agents/reports/all${limit ? `?limit=${limit}` : ""}`)
   },

@@ -73,4 +73,16 @@ public class AgentReportController {
         String userId = SecurityContextHolder.getContext().getAuthentication().getName();
         return ApiResponse.success(agentReportService.getAllReportsWithAgentInfo(userId, limit));
     }
+
+    @Operation(summary = "删除报告", description = "用户删除不准确的报告。")
+    @DeleteMapping("/{reportId}")
+    public ApiResponse<?> deleteReport(@PathVariable String reportId) {
+        String userId = SecurityContextHolder.getContext().getAuthentication().getName();
+        try {
+            agentReportService.deleteReport(reportId, userId);
+            return ApiResponse.success("报告已删除");
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(400, e.getMessage());
+        }
+    }
 }

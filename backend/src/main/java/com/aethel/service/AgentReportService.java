@@ -49,8 +49,12 @@ public class AgentReportService {
         if (agent == null) throw new IllegalArgumentException("Agent 不存在");
 
         // 调用 LLM 生成结构化分析
-        String systemPrompt = """
-                你是一个学习评估助手。请根据用户的对话记录，生成一份结构化能力评估报告。
+        String desc = (agent.getDescription() != null && !agent.getDescription().isBlank())
+                ? "你的专长定位：" + agent.getDescription() + "。\n" : "";
+        String systemPrompt = String.format("""
+                你是「%s」(%s)，这是一个%s。%s
+                请严格基于**你自己的专业领域**来评估用户的能力。
+                只评估属于你专业范围内的技能，不要评估其他学科的能力。
                 只输出 JSON 格式，不要包含其他文字：
 
                 {
@@ -61,14 +65,13 @@ public class AgentReportService {
                     "key_metrics": {"accuracy": 0.65, "avg_time": 120},
                     "tactical_suggestion": "建议..."
                 }
-                """;
+                """, agent.getName(), agent.getRole(), agent.getRole(), desc);
 
         String userMessage = String.format("""
-                Agent 名称：%s
-                Agent 角色：%s
-                报告类型：%s
                 用户对话摘要：%s
-                """, agent.getName(), agent.getRole(), reportType, chatHistory);
+
+                请基于以上对话，评估用户在**%s**方面的能力表现，只评估你的专业领域内的技能。
+                """, chatHistory, agent.getRole());
 
         try {
             String llmResponse = llmService.chatWithSystem(systemPrompt, userMessage);
@@ -293,6 +296,13 @@ public class AgentReportService {
             map.put("created_at", r.getCreatedAt() != null ? r.getCreatedAt().toString() : null);
             return map;
         }).toList();
+    }
+
+    public void deleteReport(String reportId, String userId) {
+        AgentReport report = agentReportMapper.selectById(reportId);
+        if (report == null) throw new IllegalArgumentException("报告不存在");
+        if (!report.getUserId().equals(userId)) throw new IllegalArgumentException("无权操作");
+        agentReportMapper.deleteById(reportId);
     }
 
     public List<Map<String, Object>> getAllReportsWithAgentInfo(String userId, int limit) {
