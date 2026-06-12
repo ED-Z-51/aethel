@@ -308,6 +308,7 @@ export interface ApiAgent {
   user_id: string
   name: string
   role: string
+  description?: string
   type: 'planning' | 'custom'
   linked_to_main_goal: boolean
   status: 'active' | 'inactive'

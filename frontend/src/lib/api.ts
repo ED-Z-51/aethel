@@ -463,11 +463,17 @@ export const agentsApi = {
   list() {
     return get<{ agents: ApiAgent[] }>("/agents")
   },
-  create(data: { name: string; role: string; linked_to_main_goal: boolean }) {
+  create(data: { name: string; role: string; description?: string; linked_to_main_goal: boolean }) {
     return post<ApiAgent>("/agents", data)
   },
   setLinkStatus(agentId: string, linked: boolean) {
     return patch<ApiAgent>(`/agents/${agentId}/link`, { linked_to_main_goal: linked })
+  },
+  update(agentId: string, data: { name?: string; description?: string; linked_to_main_goal?: boolean }) {
+    return put<ApiAgent>(`/agents/${agentId}`, data)
+  },
+  delete(agentId: string) {
+    return del<void>(`/agents/${agentId}`)
   },
   /** v2.0 Phase 3: Agent 简报 */
   generateReport(agentId: string, reportType?: string, chatHistory?: string) {
@@ -482,6 +488,14 @@ export const agentsApi = {
   },
   getRecentReports(limit?: number) {
     return get<{ report_id: string; agent_id: string; report_type: string; tactical_suggestion: string; status: string; created_at: string }[]>(`/agents/reports/recent${limit ? `?limit=${limit}` : ""}`)
+  },
+  /** 与定制 Agent 对话 */
+  chat(agentId: string, message: string, conversationId?: string) {
+    return post<{ reply: string; conversation_id: string; agent_name: string; agent_role: string; agent_description?: string }>(
+      `/agents/${agentId}/chat`,
+      { message, conversation_id: conversationId },
+      120000
+    )
   },
 }
 
