@@ -2,8 +2,8 @@
 
 import { useEffect, useState, useCallback, useRef } from "react"
 import { AppLayout } from "@/components/app-layout"
-import { Brain, BarChart3, TrendingUp, Target, AlertCircle, Sparkles, Check, Info, LoaderCircle, User, X, ThumbsUp, Edit3, ThumbsDown, Download, Upload } from "lucide-react"
-import { memoryApi, reportsApi } from "@/lib/api"
+import { Brain, BarChart3, TrendingUp, Target, AlertCircle, Sparkles, Check, Info, LoaderCircle, User, X, ThumbsUp, Edit3, ThumbsDown, Download, Upload, FileText, ChevronDown } from "lucide-react"
+import { memoryApi, reportsApi, agentsApi } from "@/lib/api"
 import type { ApiUserProfile, ApiDailyReport } from "@/lib/types"
 
 /** 置信度徽章 */
@@ -177,6 +177,94 @@ function AgentCognitionTab({ profile, onCorrected }: { profile: ApiUserProfile |
   )
 }
 
+/** 评估报告中心 Tab */
+function EvaluationReportTab() {
+  const [reports, setReports] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
+  const [expandedId, setExpandedId] = useState<string | null>(null)
+
+  useEffect(() => { loadReports() }, [])
+  const loadReports = async () => {
+    setLoading(true)
+    try {
+      const res = await agentsApi.getAllReports(50)
+      if (res.code === 200 && Array.isArray(res.data)) setReports(res.data)
+    } catch { /* ignore */ } finally { setLoading(false) }
+  }
+
+  if (loading) return <div className="flex justify-center py-16"><LoaderCircle className="h-6 w-6 animate-spin text-muted-foreground" /></div>
+
+  return (
+    <div className="space-y-4">
+      {reports.length === 0 ? (
+        <div className="p-8 text-center text-sm text-muted-foreground border border-border rounded-lg">
+          <FileText className="h-10 w-10 mx-auto mb-3 opacity-30" />
+          <p>暂无能力报告</p>
+          <p className="text-xs mt-1">在定制 Agent 页面生成报告后，点击「同步给 private agent」即可在此查看</p>
+        </div>
+      ) : (
+        reports.map((r) => (
+          <div key={r.report_id} className="rounded-lg border border-border bg-card overflow-hidden">
+            <button
+              onClick={() => setExpandedId(expandedId === r.report_id ? null : r.report_id)}
+              className="w-full flex items-center justify-between p-4 hover:bg-muted/50 transition-colors text-left"
+            >
+              <div className="flex items-center gap-3">
+                <div className={`p-2 rounded-md ${r.status === "synced" ? "bg-green-500/10" : "bg-yellow-500/10"}`}>
+                  <FileText className={`h-4 w-4 ${r.status === "synced" ? "text-green-600" : "text-yellow-600"}`} />
+                </div>
+                <div>
+                  <p className="text-sm font-medium">{r.agent_name} <span className="text-xs text-muted-foreground">({r.agent_role})</span></p>
+                  <p className="text-xs text-muted-foreground">
+                    {r.report_type === "weekly_assessment" ? "周评估" : "能力变化"}报告
+                    {r.created_at && ` · ${new Date(r.created_at).toLocaleDateString()}`}
+                    <span className={`ml-2 px-1.5 py-0.5 rounded text-[10px] ${r.status === "synced" ? "bg-green-500/10 text-green-600" : "bg-yellow-500/10 text-yellow-600"}`}>
+                      {r.status === "synced" ? "已同步" : "待同步"}
+                    </span>
+                  </p>
+                </div>
+              </div>
+              <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${expandedId === r.report_id ? "rotate-180" : ""}`} />
+            </button>
+            {expandedId === r.report_id && (
+              <div className="px-4 pb-4 space-y-2 border-t border-border pt-3">
+                {r.weakness_tags && (() => {
+                  try {
+                    const tags = JSON.parse(r.weakness_tags)
+                    return (
+                      <div>
+                        <p className="text-xs font-medium text-muted-foreground mb-1">待加强项</p>
+                        <div className="flex flex-wrap gap-1.5">
+                          {tags.map((t: any, i: number) => (
+                            <span key={i} className="text-xs px-2 py-0.5 rounded-full bg-yellow-500/10 text-yellow-700 dark:text-yellow-300 border border-yellow-500/20">
+                              {t.tag || t}
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )
+                  } catch { return null }
+                })()}
+                {r.tactical_suggestion && (
+                  <div>
+                    <p className="text-xs font-medium text-muted-foreground mb-1">策略建议</p>
+                    <p className="text-sm text-foreground bg-muted/50 rounded-md p-2">{r.tactical_suggestion}</p>
+                  </div>
+                )}
+                {r.period_start && r.period_end && (
+                  <p className="text-[10px] text-muted-foreground">
+                    评估周期：{r.period_start} ~ {r.period_end}
+                  </p>
+                )}
+              </div>
+            )}
+          </div>
+        ))
+      )}
+    </div>
+  )
+}
+
 /** 数据报告 Tab */
 function DataReportTab() {
   const [report, setReport] = useState<ApiDailyReport | null>(null)
@@ -253,7 +341,7 @@ function DataReportTab() {
 }
 
 export default function ProfilePage() {
-  const [activeTab, setActiveTab] = useState<"cognition" | "report">("cognition")
+  const [activeTab, setActiveTab] = useState<"cognition" | "report" | "evaluation">("cognition")
   const [profile, setProfile] = useState<ApiUserProfile | null>(null)
   const [loading, setLoading] = useState(true)
   const [exporting, setExporting] = useState(false)
@@ -340,14 +428,22 @@ export default function ProfilePage() {
               activeTab === "report" ? "bg-background shadow-sm font-medium" : "text-muted-foreground hover:text-foreground"
             }`}
           ><BarChart3 className="h-4 w-4" /> 数据报告</button>
+          <button
+            onClick={() => setActiveTab("evaluation")}
+            className={`flex items-center gap-1.5 px-4 py-1.5 rounded-md text-sm transition-colors ${
+              activeTab === "evaluation" ? "bg-background shadow-sm font-medium" : "text-muted-foreground hover:text-foreground"
+            }`}
+          ><FileText className="h-4 w-4" /> 评估报告中心</button>
         </div>
 
         {loading ? (
           <div className="flex justify-center py-20"><LoaderCircle className="h-8 w-8 animate-spin text-muted-foreground" /></div>
         ) : activeTab === "cognition" ? (
           <AgentCognitionTab profile={profile} onCorrected={(p) => setProfile(p)} />
-        ) : (
+        ) : activeTab === "report" ? (
           <DataReportTab />
+        ) : (
+          <EvaluationReportTab />
         )}
       </div>
     </AppLayout>

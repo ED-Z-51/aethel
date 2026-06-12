@@ -284,7 +284,7 @@ export default function AgentsPage() {
     try {
       const res = await agentsApi.syncReport(reportId)
       if (res.code === 200) {
-        alert("✅ 已同步到个人中心的待加强项")
+        alert("✅ 已同步给 private agent，可在个人中心「评估报告中心」查看")
         loadReports()
       } else alert(res.message || "同步失败")
     } catch { alert("网络错误") } finally { setSyncing(null) }
@@ -462,7 +462,7 @@ export default function AgentsPage() {
                             disabled={syncing === r.report_id}
                             className="flex items-center gap-1 px-3 py-1 rounded-md bg-primary text-primary-foreground text-xs hover:bg-primary/90 disabled:opacity-50 transition-colors"
                           >
-                            {syncing === r.report_id ? "同步中..." : "同步到画像"}
+                            {syncing === r.report_id ? "同步中..." : "同步给 private agent"}
                           </button>
                         )}
                       </div>

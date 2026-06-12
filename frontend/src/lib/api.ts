@@ -483,6 +483,9 @@ export const agentsApi = {
   syncReport(reportId: string) {
     return post<{ synced: boolean; weakness_tags_updated: boolean }>(`/agents/reports/sync/${reportId}`)
   },
+  getAllReports(limit?: number) {
+    return get<{ report_id: string; report_type: string; agent_name: string; agent_role: string; weakness_tags: string; tactical_suggestion: string; status: string; created_at: string; period_start: string; period_end: string }[]>(`/agents/reports/all${limit ? `?limit=${limit}` : ""}`)
+  },
   getPendingReports() {
     return get<{ report_id: string; agent_id: string; report_type: string; tactical_suggestion: string; status: string; created_at: string }[]>("/agents/reports/pending")
   },
@@ -490,6 +493,9 @@ export const agentsApi = {
     return get<{ report_id: string; agent_id: string; report_type: string; tactical_suggestion: string; status: string; created_at: string }[]>(`/agents/reports/recent${limit ? `?limit=${limit}` : ""}`)
   },
   /** 与定制 Agent 对话 */
+  getGreeting(agentId: string) {
+    return get<{ reply: string }>(`/agents/${agentId}/greeting`)
+  },
   chat(agentId: string, message: string, conversationId?: string) {
     return post<{ reply: string; conversation_id: string; agent_name: string; agent_role: string; agent_description?: string }>(
       `/agents/${agentId}/chat`,
