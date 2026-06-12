@@ -153,13 +153,23 @@ export default function ChatPage() {
       const res = await agentApi.chat(msg, currentId || undefined)
       if (res.data) {
         const reply = res.data.reply
-        // 兼容各种格式：[SAVE_PLAN]{...}[/SAVE_PLAN] 或 **[SAVE_PLAN]**{...} 或 ```json\n[SAVE_PLAN]{...}\n```
-        const saveMatch = reply.match(/\[SAVE_PLAN\][^\{]*(\{[\s\S]*?\})\s*\[\/SAVE_PLAN\]/)
+        // 兼容多种格式：
+        //   [SAVE_PLAN]{...}[/SAVE_PLAN]  — 标准格式（推荐）
+        //   [SAVE_PLAN]{...}               — 无结束标签
+        //   **[SAVE_PLAN]**{...}           — markdown加粗
+        let saveMatch = reply.match(/\[SAVE_PLAN\][^\{]*(\{[\s\S]*?\})\s*\[\/SAVE_PLAN\]/)
+        if (!saveMatch) {
+          saveMatch = reply.match(/\[SAVE_PLAN\][^\{]*(\{[\s\S]*?\})/)
+        }
         if (saveMatch) {
           try {
             const planData = JSON.parse(saveMatch[1])
             setPendingDraft(planData)
-            const cleanReply = reply.replace(/\[SAVE_PLAN\]\s*\{[\s\S]*?\}\s*\[\/SAVE_PLAN\]/, "").trim()
+            // 移除 [SAVE_PLAN]{...}（带或不带 [/SAVE_PLAN]）
+            const cleanReply = reply
+              .replace(/\[SAVE_PLAN\][^\{]*\{[\s\S]*?\}\s*\[\/SAVE_PLAN\]/g, "")
+              .replace(/\[SAVE_PLAN\][^\{]*\{[\s\S]*?\}/g, "")
+              .trim() || "规划草案已生成，请查看下方卡片确认。"
             setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: cleanReply, draft: planData }])
           } catch {
             setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: reply }])
