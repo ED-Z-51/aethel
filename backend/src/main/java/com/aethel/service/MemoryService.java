@@ -31,6 +31,7 @@ import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * 记忆系统业务逻辑
@@ -906,6 +907,17 @@ public class MemoryService {
      * @param conversationId  当前会话 ID
      */
     public void maybeTriggerSelfNote(String userId, String conversationId) {
+        // 异步执行，不阻塞对话响应
+        CompletableFuture.runAsync(() -> {
+            try {
+                innerTriggerSelfNote(userId, conversationId);
+            } catch (Exception e) {
+                log.error("异步自笔记失败: {}", e.getMessage());
+            }
+        });
+    }
+
+    private void innerTriggerSelfNote(String userId, String conversationId) {
         try {
             // 1. 计数
             int count = userMessageCounter.getOrDefault(userId, 0) + 1;
