@@ -318,7 +318,7 @@ import type {
 
 export const agentApi = {
   chat(message: string, conversationId?: string) {
-    return post<ApiChatResponse>("/agent/chat", { message, conversation_id: conversationId }, 120000)
+    return post<ApiChatResponse>("/agent/chat", { message, conversation_id: conversationId }, 200000)
   },
   /** v2.1: 生成规划（带 phases 时直接保存，不调 LLM 重新生成） */
   generatePlan(params: { goal: string; duration_weeks: number; daily_hours: number; current_level?: string; phases?: any[] }) {

@@ -153,23 +153,33 @@ export default function ChatPage() {
       const res = await agentApi.chat(msg, currentId || undefined)
       if (res.data) {
         const reply = res.data.reply
-        // 兼容多种格式：
-        //   [SAVE_PLAN]{...}[/SAVE_PLAN]  — 标准格式（推荐）
-        //   [SAVE_PLAN]{...}               — 无结束标签
-        //   **[SAVE_PLAN]**{...}           — markdown加粗
-        let saveMatch = reply.match(/\[SAVE_PLAN\][^\{]*(\{[\s\S]*?\})\s*\[\/SAVE_PLAN\]/)
-        if (!saveMatch) {
-          saveMatch = reply.match(/\[SAVE_PLAN\][^\{]*(\{[\s\S]*?\})/)
+        // 解析 [SAVE_PLAN]{...}（兼容多行JSON、带或不带 [/SAVE_PLAN]）
+        let planJson: string | null = null
+        // 方式1：有 [/SAVE_PLAN] 结束标签
+        const tagPairMatch = reply.match(/\[SAVE_PLAN\][^\{]*(\{[\s\S]*?\})\s*\[\/SAVE_PLAN\]/)
+        if (tagPairMatch) {
+          planJson = tagPairMatch[1]
+        } else {
+          // 方式2：只有 [SAVE_PLAN] 没结束标签 → 取第一个 { 到最后一个 }
+          const openIdx = reply.indexOf("[SAVE_PLAN]")
+          if (openIdx !== -1) {
+            const afterTag = reply.substring(openIdx + "[SAVE_PLAN]".length)
+            const braceStart = afterTag.indexOf("{")
+            if (braceStart !== -1) {
+              const braceEnd = afterTag.lastIndexOf("}")
+              if (braceEnd > braceStart) {
+                planJson = afterTag.substring(braceStart, braceEnd + 1)
+              }
+            }
+          }
         }
-        if (saveMatch) {
+        if (planJson) {
           try {
-            const planData = JSON.parse(saveMatch[1])
+            // 先替换换行和多余空格，再解析（兼容多行格式化JSON）
+            const normalized = planJson.replace(/\n/g, "").replace(/\s+/g, " ").replace(/,(\s*[}\]])/g, "$1")
+            const planData = JSON.parse(normalized)
             setPendingDraft(planData)
-            // 移除 [SAVE_PLAN]{...}（带或不带 [/SAVE_PLAN]）
-            const cleanReply = reply
-              .replace(/\[SAVE_PLAN\][^\{]*\{[\s\S]*?\}\s*\[\/SAVE_PLAN\]/g, "")
-              .replace(/\[SAVE_PLAN\][^\{]*\{[\s\S]*?\}/g, "")
-              .trim() || "规划草案已生成，请查看下方卡片确认。"
+            const cleanReply = reply.replace(/\[SAVE_PLAN\][\s\S]*?(\[\/SAVE_PLAN\]|$)/, "").trim() || "规划草案已生成，请查看下方卡片确认。"
             setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: cleanReply, draft: planData }])
           } catch {
             setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: reply }])
