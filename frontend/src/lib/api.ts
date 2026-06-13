@@ -332,6 +332,29 @@ export const agentApi = {
   checkDraft(params: { phases: any[] }) {
     return post<{ complete: boolean; message: string; phases: any[]; phase_checks: any[] }>("/agent/check-draft", params)
   },
+  /** 从对话中提取规划草案（供「确认AI规划」按钮使用） */
+  extractPlan(conversationId: string) {
+    return post<{ goal: string; duration_weeks: number; daily_hours: number; phases: any[] }>(
+      "/agent/extract-plan",
+      { conversation_id: conversationId },
+      200000
+    )
+  },
+  /** 总结日报：AI 聚合今日数据生成日报+调整询问 */
+  dailyReview() {
+    return post<{ reply: string; json_data: any; has_report: boolean; fallback?: boolean }>(
+      "/agent/daily-review",
+      {},
+      200000
+    )
+  },
+  /** 日报完成确认：执行 ⑧⑨⑩ */
+  finalizeDailyReview(data: { reply: string; json_data: any; adjustment_summary?: string }) {
+    return post<{ saved: boolean; report_date: string; message: string }>(
+      "/agent/daily-review/finalize",
+      data
+    )
+  },
 }
 
 // ========== 规划管理 API ==========

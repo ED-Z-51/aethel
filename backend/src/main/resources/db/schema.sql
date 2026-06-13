@@ -370,6 +370,29 @@ CREATE TABLE `user_profiles` (
 /*!40101 SET character_set_client = @saved_cs_client */;
 
 --
+-- Table structure for table `daily_reports`
+--
+
+DROP TABLE IF EXISTS `daily_reports`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `daily_reports` (
+  `report_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `user_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `report_date` date NOT NULL,
+  `content` json NOT NULL COMMENT '日报完整内容（JSON：执行详情+调整记录+AI洞察+最终结论）',
+  `ai_insight` text COLLATE utf8mb4_unicode_ci COMMENT 'AI 洞察文本',
+  `adjustment_summary` text COLLATE utf8mb4_unicode_ci COMMENT '调整摘要',
+  `status` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT 'final' COMMENT 'draft / final',
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`report_id`),
+  UNIQUE KEY `uk_user_date` (`user_id`,`report_date`),
+  KEY `idx_report_user_date` (`user_id`,`report_date` DESC),
+  CONSTRAINT `daily_reports_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
 -- Table structure for table `users`
 --
 

@@ -43,4 +43,11 @@ public class ReportsController {
     public ApiResponse<?> getZeroDays() {
         return ApiResponse.success(reportsService.detectZeroDays());
     }
+
+    @Operation(summary = "日报历史（v2.0）", description = "获取用户的历史日报列表，按日期倒序。")
+    @GetMapping("/daily-history")
+    public ApiResponse<?> getDailyHistory(
+            @RequestParam(required = false, defaultValue = "30") int limit) {
+        return ApiResponse.success(reportsService.getDailyHistory(limit));
+    }
 }

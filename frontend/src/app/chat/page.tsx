@@ -2,9 +2,9 @@
 
 import { AppLayout } from "@/components/app-layout"
 import { ConversationList } from "@/components/conversation-list"
-import { Send, MessageSquare, Sparkles, LoaderCircle, ThumbsUp, Edit3 } from "lucide-react"
+import { Send, MessageSquare, Sparkles, LoaderCircle, ThumbsUp, Edit3, ClipboardCheck, BarChart3, CheckCircle2 } from "lucide-react"
 import { useEffect, useState, useRef } from "react"
-import { agentApi, memoryApi } from "@/lib/api"
+import { agentApi, memoryApi, planningApi, reportsApi } from "@/lib/api"
 import { useConversationStore } from "@/lib/store"
 
 type ChatMessage = { id: number; role: "user" | "assistant"; content: string; draft?: any }
@@ -73,6 +73,10 @@ export default function ChatPage() {
   const [pendingDraft, setPendingDraft] = useState<any>(null)
   const [pendingSupplement, setPendingSupplement] = useState<{ draft: any; supplements: any[] } | null>(null)
   const [lastUpdated, setLastUpdated] = useState<string | null>(null)
+  const [extractLoading, setExtractLoading] = useState(false)
+  const [reportLoading, setReportLoading] = useState(false)
+  const [finalizing, setFinalizing] = useState(false)
+  const [dailyReportData, setDailyReportData] = useState<{ reply: string; json_data: any } | null>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const nextId = useRef(1)
   const { currentId, setCurrentId, setConversations, createNewConversation } = useConversationStore()
@@ -262,6 +266,108 @@ export default function ChatPage() {
     setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "好的，你觉得哪里不合适？比如时间太多、阶段划分不合理，或者目标需要调整？" }])
   }
 
+  /** 「确认AI规划」按钮：从对话中提取规划草案（不依赖AI输出[SAVE_PLAN]标签） */
+  const handleExtractPlan = async () => {
+    if (!currentId || extractLoading) return
+    setExtractLoading(true)
+    try {
+      const res = await agentApi.extractPlan(currentId)
+      if (res.code === 200 && res.data) {
+        // 展示规划摘要卡片让用户确认
+        const data = res.data as any
+        // 如果后端返回了 camelCase 字段名，统一转成前端格式
+        const draft = {
+          goal: data.goal || "",
+          duration_weeks: data.duration_weeks || data.durationWeeks || 12,
+          daily_hours: data.daily_hours || data.dailyHours || 3,
+          phases: data.phases || [],
+        }
+        setPendingDraft(draft)
+        setMessages(prev => [...prev, {
+          id: nextId.current++,
+          role: "assistant" as const,
+          content: "已根据对话内容生成规划草案，请确认下方规划是否合适：",
+          draft,
+        }])
+      } else {
+        setMessages(prev => [...prev, {
+          id: nextId.current++,
+          role: "assistant",
+          content: "提取规划失败：" + (res.message || "请稍后再试"),
+        }])
+      }
+    } catch {
+      setMessages(prev => [...prev, {
+        id: nextId.current++,
+        role: "assistant",
+        content: "网络连接失败，请检查网络后重试。",
+      }])
+    } finally { setExtractLoading(false) }
+  }
+
+  /** 「总结日报」按钮：AI 驱动生成日报+调整询问 */
+  const handleDailyReport = async () => {
+    if (reportLoading) return
+    setReportLoading(true)
+    try {
+      const res = await agentApi.dailyReview()
+      if (res.code === 200 && res.data) {
+        const data = res.data as any
+        const reply = data.reply || "已生成日报。"
+        const jsonData = data.json_data || {}
+
+        // 保存日报数据，供 finalize 使用
+        setDailyReportData({ reply, json_data: jsonData })
+
+        // 添加 AI 的日报消息到聊天
+        setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: reply }])
+
+        // 如果有 fallback 标记，显示一个提示
+        if (data.fallback) {
+          const fallbackLines = ["（AI 洞察暂不可用，显示原始数据）"]
+          if (jsonData.pomodoro_count !== undefined) {
+            fallbackLines.push(`🍅 番茄钟：${jsonData.pomodoro_count} 个（${jsonData.pomodoro_minutes}min）`)
+          }
+          if (jsonData.todo_total !== undefined) {
+            fallbackLines.push(`📋 待办：${jsonData.todo_completed}/${jsonData.todo_total}`)
+          }
+          setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: fallbackLines.join("\n") }])
+        }
+
+        // 添加日报确认提示
+        setMessages(prev => [...prev, {
+          id: nextId.current++, role: "assistant",
+          content: "以上就是今日日报。如果你有调整需求，可以直接告诉我，调整完成后点击「确认AI规划」；如果没有调整需求，请点击「确认日报」保存。"
+        }])
+      } else {
+        setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "暂无今日报告数据。" }])
+      }
+    } catch {
+      setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "获取日报失败，请稍后再试。" }])
+    } finally { setReportLoading(false) }
+  }
+
+  /** 「确认日报」按钮：执行 ⑧⑨⑩（保存日报+更新画像+清除Agent报告） */
+  const handleFinalizeDailyReport = async () => {
+    if (!dailyReportData || finalizing) return
+    setFinalizing(true)
+    try {
+      const res = await agentApi.finalizeDailyReview({
+        reply: dailyReportData.reply,
+        json_data: dailyReportData.json_data,
+        adjustment_summary: "",
+      })
+      if (res.code === 200 && res.data?.saved) {
+        setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "✅ 日报已保存！个人档案已更新。" }])
+        setDailyReportData(null)
+      } else {
+        setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "保存日报失败，请稍后再试。" }])
+      }
+    } catch {
+      setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "保存日报失败，请稍后再试。" }])
+    } finally { setFinalizing(false) }
+  }
+
   const handleNewConversation = () => { createNewConversation(); setMessages([]); setPendingDraft(null) }
   const handleSelectConversation = (id: string) => { if (id !== currentId) setCurrentId(id) }
 
@@ -332,8 +438,34 @@ export default function ChatPage() {
               )}
             </div>
           </div>
-          <div className="p-4 border-t border-border flex-shrink-0">
+          <div className="p-4 pt-2 border-t border-border flex-shrink-0">
             <div className="max-w-3xl mx-auto">
+              {/* 工具栏：确认AI规划 + 总结日报 */}
+              <div className="flex items-center gap-2 mb-2 px-0.5">
+                {pendingDraft && (
+                  <span className="text-[10px] text-green-600 bg-green-50 dark:bg-green-950/30 px-1.5 py-0.5 rounded-full border border-green-200 dark:border-green-800">
+                    有待确认的规划
+                  </span>
+                )}
+                <div className="flex-1" />
+                <button onClick={handleExtractPlan} disabled={!currentId || extractLoading || sending}
+                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs border border-border hover:bg-muted transition-colors disabled:opacity-30 disabled:cursor-not-allowed">
+                  {extractLoading ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <ClipboardCheck className="h-3.5 w-3.5" />}
+                  确认AI规划
+                </button>
+                <button onClick={handleDailyReport} disabled={reportLoading || sending}
+                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs border border-border hover:bg-muted transition-colors disabled:opacity-30 disabled:cursor-not-allowed">
+                  {reportLoading ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <BarChart3 className="h-3.5 w-3.5" />}
+                  总结日报
+                </button>
+                {dailyReportData && (
+                  <button onClick={handleFinalizeDailyReport} disabled={finalizing}
+                    className="flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs bg-green-600 text-white hover:bg-green-700 transition-colors disabled:opacity-50">
+                    {finalizing ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                    确认日报
+                  </button>
+                )}
+              </div>
               <div className="flex gap-2">
                 <input type="text" value={input} onChange={(e) => setInput(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleSend()}
                   placeholder={hasProfile ? "输入你的问题..." : "输入你的目标，或直接提问..."} disabled={sending}

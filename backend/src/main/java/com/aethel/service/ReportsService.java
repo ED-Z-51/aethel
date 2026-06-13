@@ -2,6 +2,7 @@ package com.aethel.service;
 
 import com.aethel.entity.Adjustment;
 import com.aethel.mapper.AdjustmentMapper;
+import com.aethel.mapper.DailyReportMapper;
 import com.aethel.mapper.PomodoroRecordMapper;
 import com.aethel.mapper.TaskCompletionMapper;
 import com.aethel.mapper.TodoMapper;
@@ -24,6 +25,7 @@ public class ReportsService {
     private final AdjustmentMapper adjustmentMapper;
     private final TaskCompletionMapper taskCompletionMapper;
     private final LLMService llmService;
+    private final DailyReportMapper dailyReportMapper;
 
     public Map<String, Object> getDailyReport(String dateStr) {
         String userId = getCurrentUserId();
@@ -425,5 +427,36 @@ public class ReportsService {
 
     private String getCurrentUserId() {
         return SecurityContextHolder.getContext().getAuthentication().getName();
+    }
+
+    // ============================================================
+    // 日报历史（Batch 3）：查看历史日报
+    // ============================================================
+
+    /**
+     * 获取用户的历史日报列表（按日期倒序）。
+     *
+     * @param limit 返回条数，默认 30
+     * @return 日报列表（含 date / ai_insight / adjustment_summary / created_at）
+     */
+    public List<Map<String, Object>> getDailyHistory(int limit) {
+        String userId = getCurrentUserId();
+        List<Map<String, Object>> result = new ArrayList<>();
+        try {
+            var reports = dailyReportMapper.findRecentByUserId(userId, Math.min(limit, 100));
+            for (var r : reports) {
+                Map<String, Object> item = new LinkedHashMap<>();
+                item.put("report_id", r.getReportId());
+                item.put("report_date", r.getReportDate() != null ? r.getReportDate().toString() : null);
+                item.put("ai_insight", r.getAiInsight());
+                item.put("adjustment_summary", r.getAdjustmentSummary());
+                item.put("status", r.getStatus());
+                item.put("created_at", r.getCreatedAt() != null ? r.getCreatedAt().toString() : null);
+                result.add(item);
+            }
+        } catch (Exception e) {
+            log.warn("获取日报历史失败: {}", e.getMessage());
+        }
+        return result;
     }
 }

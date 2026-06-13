@@ -2,8 +2,10 @@ package com.aethel.service;
 
 import com.aethel.entity.Adjustment;
 import com.aethel.entity.ChatMessage;
+import com.aethel.entity.DailyReport;
 import com.aethel.entity.Plan;
 import com.aethel.entity.PlanPhase;
+import com.aethel.entity.PomodoroRecord;
 import com.aethel.entity.PlanTask;
 import com.aethel.entity.TaskChangeLog;
 import com.aethel.entity.TaskCompletion;
@@ -13,6 +15,7 @@ import com.aethel.mapper.AdjustmentMapper;
 import com.aethel.mapper.AgentMapper;
 import com.aethel.mapper.AgentReportMapper;
 import com.aethel.mapper.ChatMessageMapper;
+import com.aethel.mapper.DailyReportMapper;
 import com.aethel.mapper.PlanMapper;
 import com.aethel.mapper.PlanPhaseMapper;
 import com.aethel.mapper.PlanTaskMapper;
@@ -60,6 +63,7 @@ public class MemoryService {
     private final PomodoroRecordMapper pomodoroRecordMapper;
     private final AgentReportMapper agentReportMapper;
     private final AgentMapper agentMapper;
+    private final DailyReportMapper dailyReportMapper;
     private final LLMService llmService;
 
     // ── 自笔记机制（Fix 8）：消息计数与上次触发时间 ──
@@ -1037,7 +1041,221 @@ public class MemoryService {
     /**
      * 构建画像摘要文本（供 LLM 自笔记调用时参考）。
      */
-    private String buildProfileSummary(UserProfile profile) {
+    /**
+     * 组装日报总结 Prompt（Skill 模式：按需加载，不影响正常对话的 System Prompt）。
+     * <p>开头复用 assembleSystemPrompt() 保持一致，中间插入今日数据，
+     * 结尾加日报总结指令。只用于 daily-review 端点，不污染主 System Prompt。</p>
+     *
+     * @param userId 用户 ID
+     * @return 完整的日报总结 prompt
+     */
+    public String assembleDailyReviewPrompt(String userId) {
+        // 1. 基础 System Prompt（保持一致）
+        String basePrompt = assembleSystemPrompt(userId);
+
+        // 2. 今日执行数据聚合
+        LocalDate today = LocalDate.now();
+        StringBuilder dataSb = new StringBuilder();
+
+        // 2a. 番茄钟今日详情
+        try {
+            List<PomodoroRecord> todayPomodoros = safeList(
+                    pomodoroRecordMapper.findTodayByUserId(userId));
+            if (!todayPomodoros.isEmpty()) {
+                long totalSec = todayPomodoros.stream()
+                        .filter(r -> "completed".equals(r.getStatus()))
+                        .mapToLong(r -> r.getDurationSeconds() != null ? r.getDurationSeconds() : 0)
+                        .sum();
+                dataSb.append("【今日番茄钟】\n");
+                dataSb.append("- 完成次数：").append(todayPomodoros.size()).append("\n");
+                dataSb.append("- 专注总时长：").append(totalSec / 60).append(" 分钟\n");
+                for (PomodoroRecord r : todayPomodoros) {
+                    dataSb.append("  · ").append(nullToEmpty(r.getTaskName()))
+                            .append(" (").append(r.getDurationSeconds() != null ? r.getDurationSeconds() / 60 : 0).append("min)");
+                    if (r.getTag() != null) dataSb.append(" [").append(r.getTag()).append("]");
+                    dataSb.append("\n");
+                }
+                dataSb.append("\n");
+            }
+        } catch (Exception e) {
+            log.warn("聚合番茄钟数据失败: {}", e.getMessage());
+        }
+
+        // 2b. CRUD 变更汇总（今日）
+        try {
+            List<TaskChangeLog> todayChanges = taskChangeLogService.getRecentChanges(userId);
+            if (!todayChanges.isEmpty()) {
+                dataSb.append("【今日用户操作】\n");
+                for (TaskChangeLog ch : todayChanges) {
+                    dataSb.append("- ").append(nullToEmpty(ch.getSummary()))
+                            .append(" | 来源：").append(nullToEmpty(ch.getSource()))
+                            .append("\n");
+                }
+                dataSb.append("\n");
+            }
+        } catch (Exception e) {
+            log.warn("聚合CRUD变更失败: {}", e.getMessage());
+        }
+
+        // 2c. 待处理的 Agent 报告
+        try {
+            var reports = safeList(agentReportMapper.findRecentByUserId(userId, 5));
+            var pendingReports = reports.stream()
+                    .filter(r -> "pending".equals(r.getStatus()))
+                    .toList();
+            if (!pendingReports.isEmpty()) {
+                dataSb.append("【待处理Agent报告】\n");
+                for (var r : pendingReports) {
+                    String agentName = "未知";
+                    try {
+                        var agent = agentMapper.selectById(r.getAgentId());
+                        if (agent != null) agentName = agent.getName();
+                    } catch (Exception ignored) {}
+                    dataSb.append("- Agent：").append(agentName)
+                            .append(" | ").append(nullToEmpty(r.getReportType()))
+                            .append("\n");
+                    if (r.getTacticalSuggestion() != null && !r.getTacticalSuggestion().isBlank()) {
+                        dataSb.append("  建议：").append(r.getTacticalSuggestion()).append("\n");
+                    }
+                }
+                dataSb.append("\n");
+            }
+        } catch (Exception e) {
+            log.warn("聚合Agent报告失败: {}", e.getMessage());
+        }
+
+        // 3. 日报总结指令
+        String dailyReviewInstruction =
+                "\n\n=== 日报总结指令（仅本次调用生效）===\n"
+                + "请基于以上所有信息（用户画像 + 规划 + 执行数据 + 变更记录 + Agent报告），"
+                + "执行以下任务：\n\n"
+                + "第一步：输出今日执行详情摘要——\n"
+                + "  番茄钟完成情况、任务完成率、与昨日/上周对比\n\n"
+                + "第二步：询问用户是否有调整需求——\n"
+                + "  - 如有 CRUD 变更记录，询问用户变更原因\n"
+                + "  - 如无变更，询问「今天感觉怎么样？需要调整吗？」\n\n"
+                + "第三步：如有待处理 Agent 报告——\n"
+                + "  - 判断报告中的建议是否需要纳入规划调整\n"
+                + "  - 如需调整，输出 [SAVE_PLAN] 格式的调整方案\n\n"
+                + "第四步：最终输出两份内容——\n"
+                + "  ① 一段用户可读的日报总结（自然语言）\n"
+                + "  ② 用 ===DAILY_REPORT_JSON=== 包裹的 JSON（含字段：date, summary, pomodoro_count, pomodoro_minutes, completion_rate, ai_insight, adjustment_needed, adjustment_reason）\n\n"
+                + "规则：\n"
+                + "- 先输出日报总结文字，再输出 ===DAILY_REPORT_JSON=== JSON\n"
+                + "- JSON 只包在 ===DAILY_REPORT_JSON=== ... ===/DAILY_REPORT_JSON=== 之间\n"
+                + "- 不要使用 [SAVE_PLAN] 标签，那不是日报用的";
+
+        return basePrompt + "\n" + dataSb + dailyReviewInstruction;
+    }
+
+    /**
+     * 保存日报到 daily_reports 表（⑧）。
+     */
+    public void saveDailyReport(String userId, LocalDate date, String content,
+                                 String aiInsight, String adjustmentSummary) {
+        try {
+            DailyReport existing = dailyReportMapper.findByUserIdAndDate(userId, date);
+            if (existing != null) {
+                existing.setContent(content);
+                existing.setAiInsight(aiInsight);
+                existing.setAdjustmentSummary(adjustmentSummary);
+                existing.setStatus("final");
+                dailyReportMapper.updateById(existing);
+            } else {
+                DailyReport report = new DailyReport();
+                report.setUserId(userId);
+                report.setReportDate(date);
+                report.setContent(content);
+                report.setAiInsight(aiInsight);
+                report.setAdjustmentSummary(adjustmentSummary);
+                report.setStatus("final");
+                dailyReportMapper.insert(report);
+            }
+        } catch (Exception e) {
+            log.error("保存日报失败 user={}: {}", userId, e.getMessage());
+        }
+    }
+
+    /**
+     * 更新信息包（⑨）：合并日报结论到 user_profiles。
+     */
+    public void updateProfileFromDailyReport(String userId, String aiInsight) {
+        try {
+            UserProfile profile = userProfileMapper.findByUserId(userId);
+            if (profile == null) return;
+            // 将日报 AI 洞察追加到 summary 末尾
+            String summary = profile.getSummary();
+            if (summary == null) summary = "";
+            String todayStr = LocalDate.now().toString();
+            String newSummary = summary + "\n\n【" + todayStr + " 日报】\n" + aiInsight;
+            if (newSummary.length() > 5000) {
+                newSummary = "…（截断）" + newSummary.substring(newSummary.length() - 4500);
+            }
+            profile.setSummary(newSummary);
+            profile.setLastUpdated(LocalDateTime.now());
+            profile.setVersion(incrementVersion(profile.getVersion() != null ? profile.getVersion() : "v1.0"));
+            userProfileMapper.updateById(profile);
+        } catch (Exception e) {
+            log.error("更新画像失败 user={}: {}", userId, e.getMessage());
+        }
+    }
+
+    /**
+     * 清除已同步的 Agent 报告（⑩）：将 pending 报告标记为 synced。
+     */
+    public void clearSyncedAgentReports(String userId) {
+        try {
+            var reports = safeList(agentReportMapper.findRecentByUserId(userId, 20));
+            for (var r : reports) {
+                if ("pending".equals(r.getStatus())) {
+                    r.setStatus("synced");
+                    r.setSyncedAt(LocalDateTime.now());
+                    agentReportMapper.updateById(r);
+                }
+            }
+            log.info("已清除用户 {} 的待处理 Agent 报告", userId);
+        } catch (Exception e) {
+            log.warn("清除Agent报告失败: {}", e.getMessage());
+        }
+    }
+
+    /**
+     * 降级方案：LLM 调用失败时聚合原始数据返回。
+     */
+    public Map<String, Object> buildFallbackDailyReport(String userId) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        LocalDate today = LocalDate.now();
+        result.put("date", today.toString());
+        result.put("fallback", true);
+        result.put("message", "AI 洞察暂时不可用，以下为今日原始数据概览");
+
+        try {
+            List<PomodoroRecord> pomodoros = safeList(pomodoroRecordMapper.findTodayByUserId(userId));
+            long totalSec = pomodoros.stream()
+                    .filter(r -> "completed".equals(r.getStatus()))
+                    .mapToLong(r -> r.getDurationSeconds() != null ? r.getDurationSeconds() : 0)
+                    .sum();
+            result.put("pomodoro_count", pomodoros.size());
+            result.put("pomodoro_minutes", totalSec / 60);
+        } catch (Exception ignored) {}
+
+        try {
+            List<Todo> todos = safeList(todoMapper.findByUserIdAndDueDateBetween(userId, today, today));
+            long done = todos.stream().filter(t -> "completed".equals(t.getStatus())).count();
+            result.put("todo_total", todos.size());
+            result.put("todo_completed", done);
+        } catch (Exception ignored) {}
+
+        return result;
+    }
+
+    public boolean hasDailyReportToday(String userId) {
+        try {
+            return dailyReportMapper.findByUserIdAndDate(userId, LocalDate.now()) != null;
+        } catch (Exception e) {
+            return false;
+        }
+    }private String buildProfileSummary(UserProfile profile) {
         StringBuilder sb = new StringBuilder();
         sb.append("目标：").append(nullToEmpty(profile.getGoal())).append("\n");
         sb.append("当前阶段：").append(nullToEmpty(profile.getCurrentPhase())).append("\n");

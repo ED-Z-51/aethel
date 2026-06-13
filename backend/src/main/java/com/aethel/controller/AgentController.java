@@ -86,6 +86,117 @@ public class AgentController {
         }
     }
 
+    @Operation(summary = "从对话中提取规划草案", description = "基于当前对话历史和用户画像，让AI提取/生成一份规划草案（纯JSON，无标签）。用于前端「确认AI规划」按钮。")
+    @PostMapping("/extract-plan")
+    public ApiResponse<?> extractPlan(@RequestBody Map<String, Object> request) {
+        try {
+            String userId = SecurityContextHolder.getContext().getAuthentication().getName();
+            String conversationId = (String) request.get("conversation_id");
+            if (conversationId == null || conversationId.isBlank()) {
+                return ApiResponse.error("conversation_id 不能为空");
+            }
+
+            // 1. 加载 private agent 的完整 System Prompt（用户画像 + 规划 + 执行数据 + 调整记录）
+            String systemPrompt = memoryService.assembleSystemPrompt(userId);
+
+            // 2. 读取该会话的历史消息
+            List<ChatMessage> history = memoryService.getConversationMessages(conversationId, userId);
+            StringBuilder conversationText = new StringBuilder();
+            for (ChatMessage msg : history) {
+                conversationText.append(msg.getRole()).append(": ").append(msg.getContent()).append("\n");
+            }
+            if (conversationText.isEmpty()) {
+                return ApiResponse.error("对话历史为空，无法提取规划");
+            }
+
+            // 3. 构造提取指令：纯 JSON，无 [SAVE_PLAN] 标签，后端直接解析
+            String extractPrompt = systemPrompt + "\n\n"
+                    + "【提取规划指令】\n"
+                    + "请根据以上用户信息（画像+规划+执行数据）以及下面的对话历史，提取或生成一份完整的学习规划草案。\n\n"
+                    + "规则：\n"
+                    + "1. 如果对话中已明确规划内容，直接提取；如果还不明确，根据用户目标合理规划\n"
+                    + "2. 每个阶段必须包含三类内容：goals（阶段目标）、daily_tasks（每日任务）、milestones（里程碑事件）\n"
+                    + "3. 三个数组都不能为空\n\n"
+                    + "【输出要求——严格遵循】\n"
+                    + "只输出纯 JSON，不要加任何其他文字、不要加 markdown 代码块、不要加 [SAVE_PLAN] 或 [/SAVE_PLAN] 标签。\n"
+                    + "JSON 格式：\n"
+                    + "{\n"
+                    + "  \"goal\": \"用户终极目标\",\n"
+                    + "  \"duration_weeks\": 数字,\n"
+                    + "  \"daily_hours\": 数字,\n"
+                    + "  \"phases\": [\n"
+                    + "    {\n"
+                    + "      \"name\": \"阶段名称\",\n"
+                    + "      \"description\": \"阶段描述\",\n"
+                    + "      \"week_start\": 1,\n"
+                    + "      \"week_end\": 4,\n"
+                    + "      \"goals\": [{\"title\": \"科目\", \"target\": \"达成的程度\"}],\n"
+                    + "      \"daily_tasks\": [{\"title\": \"具体任务\", \"estimated_minutes\": 30}],\n"
+                    + "      \"milestones\": [{\"date\": \"YYYY-MM-DD\", \"title\": \"事件名\"}]\n"
+                    + "    }\n"
+                    + "  ]\n"
+                    + "}\n\n"
+                    + "对话历史：\n" + conversationText;
+
+            // 4. 调用 LLM（与 private agent 同模型、同 System Prompt）
+            String llmReply = llmService.chatWithSystem(userId, extractPrompt, "请根据以上信息生成规划草案");
+
+            // 5. 清理响应：移除可能的 markdown 代码块或多余字符
+            String cleanJson = llmReply;
+            if (cleanJson.contains("```")) {
+                cleanJson = cleanJson.replaceAll("(?s)```(?:json)?\\s*", "").trim();
+            }
+            // 尝试找到第一个 { 和最后一个 }
+            int braceStart = cleanJson.indexOf("{");
+            int braceEnd = cleanJson.lastIndexOf("}");
+            if (braceStart != -1 && braceEnd > braceStart) {
+                cleanJson = cleanJson.substring(braceStart, braceEnd + 1);
+            }
+
+            // 6. 解析 JSON，失败则重试一次
+            Map<String, Object> planDraft = null;
+            try {
+                planDraft = objectMapper.readValue(cleanJson, LinkedHashMap.class);
+            } catch (Exception e1) {
+                log.warn("extract-plan 首次解析失败，重试一次: {}", e1.getMessage());
+                // 重试：更严格的 prompt，只要求输出 JSON
+                String retryPrompt = "你是一个 JSON 生成器。根据以下对话历史，输出一个完整的规划草案 JSON。"
+                        + "只输出 JSON，不要有任何其他文字。\n\n对话历史：\n" + conversationText
+                        + "\n\nJSON 格式：{\"goal\":\"...\",\"duration_weeks\":数字,\"daily_hours\":数字,\"phases\":[{\"name\":\"...\",\"description\":\"...\",\"week_start\":1,\"week_end\":4,\"goals\":[{\"title\":\"...\",\"target\":\"...\"}],\"daily_tasks\":[{\"title\":\"...\",\"estimated_minutes\":30}],\"milestones\":[{\"date\":\"YYYY-MM-DD\",\"title\":\"...\"}]}]}";
+                String retryReply = llmService.chatWithSystem(retryPrompt, "生成 JSON");
+                String retryClean = retryReply;
+                if (retryClean.contains("```")) {
+                    retryClean = retryClean.replaceAll("(?s)```(?:json)?\\s*", "").trim();
+                }
+                int rs = retryClean.indexOf("{");
+                int re = retryClean.lastIndexOf("}");
+                if (rs != -1 && re > rs) {
+                    retryClean = retryClean.substring(rs, re + 1);
+                }
+                try {
+                    planDraft = objectMapper.readValue(retryClean, LinkedHashMap.class);
+                } catch (Exception e2) {
+                    log.error("extract-plan 重试解析也失败: {}", e2.getMessage());
+                    return ApiResponse.error("AI 生成的规划格式有误，请稍后再试或重新描述目标");
+                }
+            }
+
+            // 7. 确保 phases 不为空
+            if (planDraft != null) {
+                List<?> phases = (List<?>) planDraft.getOrDefault("phases", List.of());
+                if (phases.isEmpty()) {
+                    return ApiResponse.error("AI 未能生成有效的规划内容，请重新描述目标");
+                }
+            }
+
+            return ApiResponse.success(planDraft);
+
+        } catch (Exception e) {
+            log.error("extract-plan 失败: {}", e.getMessage(), e);
+            return ApiResponse.error("提取规划失败: " + e.getMessage());
+        }
+    }
+
     @Operation(summary = "检查规划草案分类（不保存）", description = "检查AI输出的规划是否覆盖三类，补齐缺失维度，返回给用户确认后再保存。")
     @PostMapping("/check-draft")
     public ApiResponse<?> checkDraft(@RequestBody Map<String, Object> request) {
@@ -166,4 +277,143 @@ public class AgentController {
             return ApiResponse.error("分类检查失败: " + e.getMessage());
         }
     }
+
+    @Operation(summary = "总结日报", description = "AI 聚合今日数据生成日报 + 调整询问。首批实现的核心闭环端点。")
+    @PostMapping("/daily-review")
+    public ApiResponse<?> dailyReview() {
+        try {
+            String userId = SecurityContextHolder.getContext().getAuthentication().getName();
+            String userKey = "dr_" + userId;
+
+            // 防止重复点击（多次点击只触发一次 LLM）
+            if (dailyReviewLocks.containsKey(userKey) && dailyReviewLocks.get(userKey)) {
+                return ApiResponse.error("正在生成日报，请稍候");
+            }
+            dailyReviewLocks.put(userKey, true);
+
+            try {
+                // 1. 组装完整 prompt（System Prompt + 今日数据 + 日报指令）
+                String reviewPrompt = memoryService.assembleDailyReviewPrompt(userId);
+
+                // 2. 调 LLM（200s 超时，跟 chat 端点一致）
+                String llmReply = llmService.chatWithSystem(userId, reviewPrompt,
+                        "请生成今日日报总结");
+
+                // 3. 解析 LLM 响应
+                String cleanReply = llmReply;
+                // 提取 ===DAILY_REPORT_JSON=== 包裹的 JSON
+                String reportJson = null;
+                int jsonStart = llmReply.indexOf("===DAILY_REPORT_JSON===");
+                if (jsonStart != -1) {
+                    int contentStart = jsonStart + "===DAILY_REPORT_JSON===".length();
+                    int jsonEnd = llmReply.indexOf("===/DAILY_REPORT_JSON===", contentStart);
+                    if (jsonEnd == -1) jsonEnd = llmReply.length();
+                    reportJson = llmReply.substring(contentStart, jsonEnd).trim();
+                    // 去掉日报 JSON 部分，只保留自然语言日报文本
+                    cleanReply = llmReply.substring(0, jsonStart).trim();
+                }
+
+                // 4. 解析 JSON
+                Map<String, Object> jsonData = new LinkedHashMap<>();
+                if (reportJson != null) {
+                    // 清理可能的 markdown 代码块
+                    if (reportJson.contains("```")) {
+                        reportJson = reportJson.replaceAll("(?s)```(?:json)?\\s*", "").trim();
+                    }
+                    // 只取第一个 { 到最后一个 }
+                    int bs = reportJson.indexOf("{");
+                    int be = reportJson.lastIndexOf("}");
+                    if (bs != -1 && be > bs) {
+                        reportJson = reportJson.substring(bs, be + 1);
+                    }
+                    try {
+                        jsonData = objectMapper.readValue(reportJson, LinkedHashMap.class);
+                    } catch (Exception e) {
+                        log.warn("解析日报JSON失败: {}", e.getMessage());
+                        jsonData = new LinkedHashMap<>();
+                        jsonData.put("date", LocalDate.now().toString());
+                    }
+                }
+
+                // 5. 返回给前端
+                Map<String, Object> result = new LinkedHashMap<>();
+                result.put("reply", cleanReply);
+                result.put("json_data", jsonData);
+                result.put("has_report", true);
+
+                return ApiResponse.success(result);
+
+            } finally {
+                dailyReviewLocks.put(userKey, false);
+            }
+
+        } catch (IOException e) {
+            log.error("daily-review LLM调用失败: {}", e.getMessage());
+            // 降级：返回原始聚合数据
+            Map<String, Object> fallback = memoryService.buildFallbackDailyReport(
+                    SecurityContextHolder.getContext().getAuthentication().getName());
+            return ApiResponse.success(Map.of(
+                    "reply", "AI 洞察暂时不可用，以下为今日数据概览：",
+                    "json_data", fallback,
+                    "has_report", true,
+                    "fallback", true
+            ));
+        } catch (Exception e) {
+            log.error("daily-review 失败: {}", e.getMessage(), e);
+            return ApiResponse.error("生成日报失败: " + e.getMessage());
+        }
+    }
+
+    @Operation(summary = "日报完成确认", description = "用户确认日报后，执行 ⑧⑨⑩：保存日报 + 更新信息包 + 清除Agent报告")
+    @PostMapping("/daily-review/finalize")
+    public ApiResponse<?> finalizeDailyReview(@RequestBody Map<String, Object> request) {
+        try {
+            String userId = SecurityContextHolder.getContext().getAuthentication().getName();
+            LocalDate today = LocalDate.now();
+
+            // 从请求中获取日报数据
+            String reply = (String) request.getOrDefault("reply", "");
+            @SuppressWarnings("unchecked")
+            Map<String, Object> jsonData = (Map<String, Object>) request.getOrDefault("json_data", Map.of());
+
+            String aiInsight = (String) jsonData.getOrDefault("ai_insight", reply);
+            if (aiInsight == null || aiInsight.isBlank()) aiInsight = reply;
+
+            String adjustmentSummary = (String) request.getOrDefault("adjustment_summary", "");
+
+            // 防止重复 finalize
+            if (memoryService.hasDailyReportToday(userId)) {
+                return ApiResponse.success(Map.of("already_finalized", true, "message", "今日日报已保存"));
+            }
+
+            // ⑧ 保存日报到 daily_reports 表
+            String contentJson = objectMapper.writeValueAsString(Map.of(
+                    "reply", reply,
+                    "json_data", jsonData
+            ));
+            memoryService.saveDailyReport(userId, today, contentJson, aiInsight, adjustmentSummary);
+
+            // ⑨ 更新信息包（user_profiles）
+            memoryService.updateProfileFromDailyReport(userId, aiInsight);
+
+            // ⑩ 清除已同步的 Agent 报告
+            memoryService.clearSyncedAgentReports(userId);
+
+            log.info("用户 {} 日报 finalize 完成（⑧⑨⑩）", userId);
+
+            return ApiResponse.success(Map.of(
+                    "saved", true,
+                    "report_date", today.toString(),
+                    "message", "日报已保存"
+            ));
+
+        } catch (Exception e) {
+            log.error("finalize 日报失败: {}", e.getMessage(), e);
+            return ApiResponse.error("保存日报失败: " + e.getMessage());
+        }
+    }
+
+    /** 防重复点击锁：daily-review 锁 Map */
+    private final java.util.concurrent.ConcurrentMap<String, Boolean> dailyReviewLocks =
+            new java.util.concurrent.ConcurrentHashMap<>();
 }

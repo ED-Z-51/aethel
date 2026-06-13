@@ -779,3 +779,43 @@ f186716 refactor: 统一plan_tasks.type→task_category，废弃type字段
 ```
 （待提交—见下方）
 ```
+
+---
+
+## 2026-06-13 Session 15 — 日报总结流程（完整决策树 + 分三批首批实现）
+
+### 做了什么
+- **文档同步**：
+  - `docs/版本2.0优化方案.md` — 新增「日报总结流程」完整方案（6分支决策树 + 分三批实现 + 用户5问决定 + Prompt Skill设计 + 兜底策略）
+  - 版本升级 v2.0 → v2.1
+- **数据库**：`schema.sql` + `migration.sql` 新增 `daily_reports` 表
+- **后端实体+Mapper**：新建 `DailyReport` 实体 + `DailyReportMapper`
+- **后端 Service**：`MemoryService` 新增 `assembleDailyReviewPrompt()` / `saveDailyReport()` / `updateProfileFromDailyReport()` / `clearSyncedAgentReports()` / `buildFallbackDailyReport()` — 完整 ⑧⑨⑩ 逻辑
+- **后端 Controller**：`AgentController` 新增 `POST /api/agent/daily-review`（AI生成日报）+ `POST /api/agent/daily-review/finalize`（⑧⑨⑩）+ 防重复点击锁
+- **后端 Reports**：`ReportsController` 新增 `GET /api/reports/daily-history`（日报历史列表端点）
+- **前端 api.ts**：新增 `agentApi.dailyReview()` + `agentApi.finalizeDailyReview()`
+- **前端 chat/page.tsx**：
+  - 替换旧的 `handleDailyReport`（静态数据）为 AI 驱动的新流程
+  - 新增 `handleFinalizeDailyReport()` + 状态管理
+  - 新增「确认日报」绿色按钮（日报生成后出现）
+  - 与已有的「确认AI规划」按钮联动（用户调整后确认规划→再确认日报）
+
+### 决策记录
+- **Skill Prompt 模式**：日报 prompt 按需组装（`assembleSystemPrompt` + 今日数据 + 日报指令），不塞入主 System Prompt | 原因：不影响正常对话的 prompt 长度
+- **首批只做两条主干路径**：跳过"AI判断更好方案"和"多报告冲突"的复杂分支 | 原因：覆盖 90% 场景，复杂分支后续迭代
+- **防重复点击锁**：ConcurrentMap 做 daily-review 的幂等控制 | 原因：LLM 调用耗时，防止用户多次点击触发多次 LLM
+
+### 当前进度
+- Batch 1 日报核心闭环：✅ 已实现（数据库+后端+前端+LLM组装+兜底）
+- Batch 2 自动触发：⏳ 待实现
+- Batch 3 日报历史 UI：⏳ 待实现（后端已就绪，前端个人中心 tab 待做）
+
+### 编译状态
+- ✅ Maven compile 通过
+- ✅ TypeScript tsc --noEmit 通过
+
+### 下次开始前要了解的事
+1. Batch 1 的全部代码已到位：后端 daily-review + finalize 端点、前端「总结日报」「确认日报」按钮
+2. 日报采用 Skill Prompt 模式：不影响正常对话的 System Prompt
+3. 兜底策略已实现：LLM 超时时返回聚合原始数据
+4. 后续批次：Batch 2（自动触发⑧⑨⑩）、Batch 3（个人中心日报历史 tab）
