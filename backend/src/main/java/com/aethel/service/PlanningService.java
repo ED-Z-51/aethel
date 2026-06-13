@@ -433,8 +433,9 @@ public class PlanningService {
         String planId;
         LocalDate psd = LocalDate.now();
 
+        Map<String, PlanPhase> existingPhaseMap = new LinkedHashMap<>();
         if (!existingActive.isEmpty()) {
-            // 复用已有规划，清空旧阶段+任务重新写入
+            // 复用已有规划
             plan = existingActive.get(0);
             planId = plan.getPlanId();
             plan.setGoal(request.getGoal());
@@ -442,24 +443,36 @@ public class PlanningService {
             plan.setDailyHours(request.getDailyHours() != null ? BigDecimal.valueOf(request.getDailyHours()) : null);
             plan.setCurrentLevel(request.getCurrentLevel());
             plan.setUpdatedAt(LocalDateTime.now());
-            // 清空所有旧阶段和任务（先删 task_completions 避免 FK 约束）
+
+            // 按名称索引现有阶段
             List<PlanPhase> oldPhases = planPhaseMapper.findByPlanId(planId);
-            for (PlanPhase oldPhase : oldPhases) {
-                List<PlanTask> oldTasks = planTaskMapper.findByPhaseId(oldPhase.getPhaseId());
-                for (PlanTask ot : oldTasks) {
-                    try {
-                        // 先删关联的 task_completions（FK 约束：task_completions.plan_task_id → plan_tasks.task_id）
-                        taskCompletionMapper.delete(
-                            new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<com.aethel.entity.TaskCompletion>()
-                                .eq(com.aethel.entity.TaskCompletion::getPlanTaskId, ot.getTaskId()));
-                    } catch (Exception ignored) {}
-                    planTaskMapper.deleteById(ot.getTaskId());
+            for (PlanPhase op : oldPhases) {
+                existingPhaseMap.put(op.getName(), op);
+            }
+            // 收集新请求中所有阶段名
+            Set<String> newPhaseNames = new HashSet<>();
+            for (Map<String, Object> pd : request.getPhases()) {
+                String name = (String) pd.getOrDefault("name", "");
+                if (!name.isEmpty()) newPhaseNames.add(name);
+            }
+            // 删除不在新请求中的旧阶段（用户可能主动删除了某阶段）
+            for (PlanPhase op : oldPhases) {
+                if (!newPhaseNames.contains(op.getName())) {
+                    List<PlanTask> oldTasks = planTaskMapper.findByPhaseId(op.getPhaseId());
+                    for (PlanTask ot : oldTasks) {
+                        try {
+                            taskCompletionMapper.delete(
+                                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<com.aethel.entity.TaskCompletion>()
+                                    .eq(com.aethel.entity.TaskCompletion::getPlanTaskId, ot.getTaskId()));
+                        } catch (Exception ignored) {}
+                        planTaskMapper.deleteById(ot.getTaskId());
+                    }
+                    planPhaseMapper.deleteById(op.getPhaseId());
                 }
-                planPhaseMapper.deleteById(oldPhase.getPhaseId());
             }
 
             planMapper.updateById(plan);
-            log.info("原地更新规划 {}（版本 {})", planId, plan.getVersion());
+            log.info("原地更新规划 {}（版本 {})，合并阶段", planId, plan.getVersion());
         } else {
             // 新建规划
             plan = new Plan();
@@ -475,17 +488,38 @@ public class PlanningService {
 
         List<Map<String, Object>> phaseList = new ArrayList<>();
         for (Map<String, Object> pd : request.getPhases()) {
-            PlanPhase phase = new PlanPhase();
-            phase.setPlanId(planId);
-            phase.setName((String) pd.getOrDefault("name", "阶段"));
-            phase.setDescription((String) pd.getOrDefault("description", ""));
+            String phaseName = (String) pd.getOrDefault("name", "阶段");
             int ws = ((Number) pd.getOrDefault("week_start", 1)).intValue();
             int we = ((Number) pd.getOrDefault("week_end", 4)).intValue();
+
+            // 合并模式：检查同名阶段是否已存在
+            PlanPhase phase = existingPhaseMap != null ? existingPhaseMap.get(phaseName) : null;
+            boolean isNew = (phase == null);
+            if (isNew) {
+                phase = new PlanPhase();
+                phase.setPlanId(planId);
+                phase.setName(phaseName);
+            }
+            phase.setDescription((String) pd.getOrDefault("description", ""));
             phase.setWeekStart(ws); phase.setWeekEnd(we);
             phase.setStartDate(psd.plusWeeks(ws - 1));
             phase.setEndDate(psd.plusWeeks(we).minusDays(1));
-            phase.setProgress(BigDecimal.ZERO);
-            planPhaseMapper.insert(phase);
+            if (isNew) {
+                phase.setProgress(BigDecimal.ZERO);
+                planPhaseMapper.insert(phase);
+            } else {
+                planPhaseMapper.updateById(phase);
+                // 清空该阶段的旧任务，准备重新写入
+                List<PlanTask> oldTasks = planTaskMapper.findByPhaseId(phase.getPhaseId());
+                for (PlanTask ot : oldTasks) {
+                    try {
+                        taskCompletionMapper.delete(
+                            new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<com.aethel.entity.TaskCompletion>()
+                                .eq(com.aethel.entity.TaskCompletion::getPlanTaskId, ot.getTaskId()));
+                    } catch (Exception ignored) {}
+                    planTaskMapper.deleteById(ot.getTaskId());
+                }
+            }
             String pid = phase.getPhaseId();
 
             // v2.2: 解析三段结构 — goals / daily_tasks / milestones
