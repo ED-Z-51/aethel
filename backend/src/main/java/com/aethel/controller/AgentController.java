@@ -335,7 +335,24 @@ public class AgentController {
                     }
                 }
 
-                // 5. 返回给前端
+                // 5. 存储日报上下文（供 process 端点使用）
+                boolean hasReportSuggestions = false;
+                String reportSuggestionSummary = "";
+                if (jsonData.containsKey("has_report_suggestions")) {
+                    Object hrs = jsonData.get("has_report_suggestions");
+                    hasReportSuggestions = hrs instanceof Boolean ? (Boolean) hrs : "true".equals(String.valueOf(hrs));
+                }
+                if (jsonData.containsKey("report_suggestion_summary")) {
+                    reportSuggestionSummary = String.valueOf(jsonData.getOrDefault("report_suggestion_summary", ""));
+                }
+                Map<String, Object> context = new LinkedHashMap<>();
+                context.put("has_report_suggestions", hasReportSuggestions);
+                context.put("report_suggestion_summary", reportSuggestionSummary);
+                context.put("daily_reply", cleanReply);
+                context.put("daily_json", jsonData);
+                dailyReviewContexts.put(userId, context);
+
+                // 6. 返回给前端
                 Map<String, Object> result = new LinkedHashMap<>();
                 result.put("reply", cleanReply);
                 result.put("json_data", jsonData);
@@ -361,6 +378,112 @@ public class AgentController {
         } catch (Exception e) {
             log.error("daily-review 失败: {}", e.getMessage(), e);
             return ApiResponse.error("生成日报失败: " + e.getMessage());
+        }
+    }
+
+    @Operation(summary = "处理用户对日报调整询问的回复", description = "完整决策树：用户回复后走对应分支（A-1/A-2/B-1-a/B-1-b/B-2-a/B-2-b），返回 action 和可选的调整方案。")
+    @PostMapping("/daily-review/process")
+    public ApiResponse<?> processDailyReview(@RequestBody Map<String, Object> request) {
+        try {
+            String userId = SecurityContextHolder.getContext().getAuthentication().getName();
+            String userResponse = (String) request.getOrDefault("user_response", "");
+            if (userResponse.isBlank()) {
+                return ApiResponse.error("user_response 不能为空");
+            }
+
+            // 获取之前存储的日报上下文
+            Map<String, Object> context = dailyReviewContexts.getOrDefault(userId, Map.of());
+            boolean hasReportSuggestions = (boolean) context.getOrDefault("has_report_suggestions", false);
+            String reportSuggestionSummary = (String) context.getOrDefault("report_suggestion_summary", "");
+
+            // 1. 组装决策树 prompt
+            String processPrompt = memoryService.assembleDailyProcessPrompt(
+                    userId, userResponse, hasReportSuggestions, reportSuggestionSummary);
+
+            // 2. 调 LLM（200s 超时）
+            String llmReply = llmService.chatWithSystem(userId, processPrompt,
+                    "请根据用户回复走对应决策树分支");
+
+            // 3. 解析结果
+            String cleanReply = llmReply;
+
+            // 提取 [SAVE_PLAN] 规划（如果有）
+            String planJson = null;
+            int spStart = llmReply.indexOf("[SAVE_PLAN]");
+            if (spStart != -1) {
+                int closeTag = llmReply.indexOf("[/SAVE_PLAN]", spStart);
+                int contentStart = spStart + "[SAVE_PLAN]".length();
+                if (closeTag != -1) {
+                    planJson = llmReply.substring(contentStart, closeTag).trim();
+                } else {
+                    // 无结束标签
+                    int braceStart = llmReply.indexOf("{", contentStart);
+                    int braceEnd = llmReply.lastIndexOf("}");
+                    if (braceStart != -1 && braceEnd > braceStart) {
+                        planJson = llmReply.substring(braceStart, braceEnd + 1).trim();
+                    }
+                }
+                // 从回复中移除 [SAVE_PLAN] 部分（前端已有卡片展示逻辑）
+                cleanReply = llmReply.substring(0, spStart).trim();
+            }
+
+            // 提取 ===PROCESS_RESULT===
+            String action = "finalize";
+            String reasoning = "";
+            int prStart = llmReply.indexOf("===PROCESS_RESULT===");
+            if (prStart != -1) {
+                int contentStart = prStart + "===PROCESS_RESULT===".length();
+                int prEnd = llmReply.indexOf("===/PROCESS_RESULT===", contentStart);
+                if (prEnd == -1) prEnd = llmReply.length();
+                String prJson = llmReply.substring(contentStart, prEnd).trim();
+                if (prJson.contains("```")) {
+                    prJson = prJson.replaceAll("(?s)```(?:json)?\\s*", "").trim();
+                }
+                int bs = prJson.indexOf("{");
+                int be = prJson.lastIndexOf("}");
+                if (bs != -1 && be > bs) {
+                    prJson = prJson.substring(bs, be + 1);
+                }
+                try {
+                    Map<String, Object> prData = objectMapper.readValue(prJson, LinkedHashMap.class);
+                    action = (String) prData.getOrDefault("action", "finalize");
+                    reasoning = (String) prData.getOrDefault("reasoning", "");
+                } catch (Exception e) {
+                    log.warn("解析 PROCESS_RESULT 失败: {}", e.getMessage());
+                }
+                // 从回复中移除 PROCESS_RESULT 标签
+                cleanReply = cleanReply.replaceAll("===PROCESS_RESULT===[\\s\\S]*?===/PROCESS_RESULT===", "").trim();
+            }
+
+            // 4. 构建返回
+            Map<String, Object> result = new LinkedHashMap<>();
+            result.put("reply", cleanReply);
+            result.put("action", action); // finalize / show_plan / user_adjust
+            result.put("reasoning", reasoning);
+            result.put("has_report_suggestions", hasReportSuggestions);
+
+            // 如果有规划草案，解析并返回
+            if (planJson != null && !planJson.isBlank()) {
+                try {
+                    String normalized = planJson.replace("\n", "").replaceAll("\\s+", " ")
+                            .replaceAll(",\\s*([}\\]])", "$1");
+                    Object planDraft = objectMapper.readValue(normalized, Object.class);
+                    result.put("plan_draft", planDraft);
+                } catch (Exception e) {
+                    log.warn("解析 decision tree SAVE_PLAN 失败: {}", e.getMessage());
+                    // 返回原始 JSON 文本，前端可以尝试解析
+                    result.put("plan_draft_raw", planJson);
+                }
+            }
+
+            return ApiResponse.success(result);
+
+        } catch (IOException e) {
+            log.error("daily-review/process LLM调用失败: {}", e.getMessage());
+            return ApiResponse.error("AI 处理失败，请重试或直接确认日报: " + e.getMessage());
+        } catch (Exception e) {
+            log.error("daily-review/process 失败: {}", e.getMessage(), e);
+            return ApiResponse.error("处理回复失败: " + e.getMessage());
         }
     }
 
@@ -415,5 +538,9 @@ public class AgentController {
 
     /** 防重复点击锁：daily-review 锁 Map */
     private final java.util.concurrent.ConcurrentMap<String, Boolean> dailyReviewLocks =
+            new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** 日报上下文存储：供 process 端点获取 daily-review 生成的上下文 */
+    private final java.util.concurrent.ConcurrentMap<String, Map<String, Object>> dailyReviewContexts =
             new java.util.concurrent.ConcurrentHashMap<>();
 }

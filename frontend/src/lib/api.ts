@@ -348,6 +348,14 @@ export const agentApi = {
       200000
     )
   },
+  /** 处理用户对日报调整询问的回复（完整决策树） */
+  processDailyReview(data: { user_response: string }) {
+    return post<{ reply: string; action: string; reasoning: string; plan_draft?: any; has_report_suggestions: boolean }>(
+      "/agent/daily-review/process",
+      data,
+      200000
+    )
+  },
   /** 日报完成确认：执行 ⑧⑨⑩ */
   finalizeDailyReview(data: { reply: string; json_data: any; adjustment_summary?: string }) {
     return post<{ saved: boolean; report_date: string; message: string }>(

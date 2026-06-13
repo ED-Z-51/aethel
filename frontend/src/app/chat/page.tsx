@@ -76,6 +76,12 @@ export default function ChatPage() {
   const [extractLoading, setExtractLoading] = useState(false)
   const [reportLoading, setReportLoading] = useState(false)
   const [finalizing, setFinalizing] = useState(false)
+  const [dailyReviewActive, setDailyReviewActive] = useState(false)
+  const [dailyReviewStep, setDailyReviewStep] = useState<"initial" | "waiting_response" | "processing" | "done" | null>(null)
+  const [dailyReviewAction, setDailyReviewAction] = useState<"finalize" | "show_plan" | "user_adjust" | null>(null)
+  const [dailyProcessLoading, setDailyProcessLoading] = useState(false)
+  const [dailyShowAdjustInput, setDailyShowAdjustInput] = useState(false)
+  const [dailyAdjustmentInput, setDailyAdjustmentInput] = useState("")
   const [dailyReportData, setDailyReportData] = useState<{ reply: string; json_data: any } | null>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const nextId = useRef(1)
@@ -309,6 +315,11 @@ export default function ChatPage() {
   const handleDailyReport = async () => {
     if (reportLoading) return
     setReportLoading(true)
+    setDailyReviewActive(true)
+    setDailyReviewStep("waiting_response")
+    setDailyReviewAction(null)
+    setDailyShowAdjustInput(false)
+    setDailyAdjustmentInput("")
     try {
       const res = await agentApi.dailyReview()
       if (res.code === 200 && res.data) {
@@ -316,38 +327,116 @@ export default function ChatPage() {
         const reply = data.reply || "已生成日报。"
         const jsonData = data.json_data || {}
 
-        // 保存日报数据，供 finalize 使用
         setDailyReportData({ reply, json_data: jsonData })
 
         // 添加 AI 的日报消息到聊天
         setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: reply }])
 
-        // 如果有 fallback 标记，显示一个提示
+        // 如果有 fallback，显示原始数据
         if (data.fallback) {
-          const fallbackLines = ["（AI 洞察暂不可用，显示原始数据）"]
-          if (jsonData.pomodoro_count !== undefined) {
-            fallbackLines.push(`🍅 番茄钟：${jsonData.pomodoro_count} 个（${jsonData.pomodoro_minutes}min）`)
-          }
-          if (jsonData.todo_total !== undefined) {
-            fallbackLines.push(`📋 待办：${jsonData.todo_completed}/${jsonData.todo_total}`)
-          }
-          setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: fallbackLines.join("\n") }])
+          const fb: string[] = ["（AI 洞察暂不可用，显示原始数据）"]
+          if (jsonData.pomodoro_count !== undefined) fb.push(`🍅 番茄钟：${jsonData.pomodoro_count} 个（${jsonData.pomodoro_minutes}min）`)
+          if (jsonData.todo_total !== undefined) fb.push(`📋 待办：${jsonData.todo_completed}/${jsonData.todo_total}`)
+          setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: fb.join("\n") }])
+          // fallback 时直接允许确认
+          setDailyReviewStep("done")
+          setDailyReviewAction("finalize")
         }
-
-        // 添加日报确认提示
-        setMessages(prev => [...prev, {
-          id: nextId.current++, role: "assistant",
-          content: "以上就是今日日报。如果你有调整需求，可以直接告诉我，调整完成后点击「确认AI规划」；如果没有调整需求，请点击「确认日报」保存。"
-        }])
       } else {
         setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "暂无今日报告数据。" }])
+        setDailyReviewActive(false)
+        setDailyReviewStep(null)
       }
     } catch {
       setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "获取日报失败，请稍后再试。" }])
+      setDailyReviewActive(false)
+      setDailyReviewStep(null)
     } finally { setReportLoading(false) }
   }
 
-  /** 「确认日报」按钮：执行 ⑧⑨⑩（保存日报+更新画像+清除Agent报告） */
+  /** 用户选择「没有调整」 */
+  const handleNoAdjustment = async () => {
+    if (dailyProcessLoading) return
+    setDailyProcessLoading(true)
+    setDailyReviewStep("processing")
+    try {
+      const res = await agentApi.processDailyReview({ user_response: "没有调整，今天感觉良好" })
+      if (res.code === 200 && res.data) {
+        const data = res.data as any
+        const reply = data.reply || ""
+        const action = data.action as string
+
+        setDailyReviewAction(action as any)
+
+        if (reply) {
+          setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: reply }])
+        }
+
+        if (action === "show_plan" && data.plan_draft) {
+          // A-1: Agent报告建议调整 → 展示规划卡片
+          const draft = data.plan_draft
+          setPendingDraft(draft)
+          setMessages(prev => [...prev, {
+            id: nextId.current++, role: "assistant",
+            content: "根据 Agent 报告建议，AI 生成了以下调整方案：",
+            draft,
+          }])
+          setDailyReviewStep("waiting_response") // 等用户确认规划后再确认日报
+        } else if (action === "finalize") {
+          // A-2: 直接确认日报
+          setDailyReviewStep("done")
+          setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "📋 没有需要调整的，可以点击「确认日报」保存。" }])
+        }
+      }
+    } catch {
+      setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "处理失败，请稍后再试。" }])
+      setDailyReviewStep("waiting_response")
+    } finally { setDailyProcessLoading(false) }
+  }
+
+  /** 用户选择「需要调整」→ 提交调整原因 */
+  const handleAdjustmentReason = async () => {
+    const reason = dailyAdjustmentInput.trim()
+    if (!reason || dailyProcessLoading) return
+    setDailyProcessLoading(true)
+    setDailyReviewStep("processing")
+    setDailyShowAdjustInput(false)
+    try {
+      const res = await agentApi.processDailyReview({ user_response: reason })
+      if (res.code === 200 && res.data) {
+        const data = res.data as any
+        const reply = data.reply || ""
+        const action = data.action as string
+
+        setDailyReviewAction(action as any)
+
+        if (reply) {
+          setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: reply }])
+        }
+
+        if (action === "show_plan" && data.plan_draft) {
+          // B-1-a / B-1-b / B-2-a: AI 输出调整方案
+          const draft = data.plan_draft
+          setPendingDraft(draft)
+          setMessages(prev => [...prev, {
+            id: nextId.current++, role: "assistant",
+            content: "AI 已评估你的调整需求，以下是调整方案：",
+            draft,
+          }])
+          setDailyReviewStep("waiting_response") // 等用户确认规划
+        } else if (action === "user_adjust") {
+          // B-2-b: AI 接受用户方案
+          setDailyReviewStep("done")
+          setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "你的调整方案可行，可以直接修改规划。修改完成后点击「确认日报」保存。" }])
+        }
+      }
+    } catch {
+      setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "处理失败，请稍后再试。" }])
+      setDailyReviewStep("waiting_response")
+    } finally { setDailyProcessLoading(false) }
+  }
+
+  /** 「确认日报」按钮：执行 ⑧⑨⑩ */
   const handleFinalizeDailyReport = async () => {
     if (!dailyReportData || finalizing) return
     setFinalizing(true)
@@ -355,11 +444,13 @@ export default function ChatPage() {
       const res = await agentApi.finalizeDailyReview({
         reply: dailyReportData.reply,
         json_data: dailyReportData.json_data,
-        adjustment_summary: "",
+        adjustment_summary: dailyReviewAction === "user_adjust" ? "用户自行调整" : "",
       })
       if (res.code === 200 && res.data?.saved) {
         setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "✅ 日报已保存！个人档案已更新。" }])
         setDailyReportData(null)
+        setDailyReviewActive(false)
+        setDailyReviewStep(null)
       } else {
         setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "保存日报失败，请稍后再试。" }])
       }
@@ -436,6 +527,47 @@ export default function ChatPage() {
                   </div>
                 </div>
               )}
+
+              {/* 日报决策树响应面板 */}
+              {dailyReviewActive && dailyReviewStep === "waiting_response" && !reportLoading && (
+                <div className="max-w-3xl mx-auto mt-2">
+                  {!dailyShowAdjustInput ? (
+                    <div className="border border-border rounded-lg p-3 bg-card space-y-2">
+                      <p className="text-xs text-muted-foreground">📋 今日日报已生成，你需要调整规划吗？</p>
+                      <div className="flex gap-2">
+                        <button onClick={handleNoAdjustment} disabled={dailyProcessLoading}
+                          className="flex-1 px-3 py-2 rounded-md bg-green-600 text-white text-xs hover:bg-green-700 disabled:opacity-50 transition-colors">
+                          {dailyProcessLoading ? <LoaderCircle className="h-3 w-3 animate-spin inline mr-1" /> : null}
+                          没有调整，直接确认
+                        </button>
+                        <button onClick={() => setDailyShowAdjustInput(true)} disabled={dailyProcessLoading}
+                          className="flex-1 px-3 py-2 rounded-md border border-border text-xs text-muted-foreground hover:bg-muted transition-colors">
+                          需要调整
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="border border-border rounded-lg p-3 bg-card space-y-2">
+                      <p className="text-xs text-muted-foreground">请告诉我你想怎么调整：</p>
+                      <div className="flex gap-2">
+                        <input type="text" value={dailyAdjustmentInput}
+                          onChange={(e) => setDailyAdjustmentInput(e.target.value)}
+                          onKeyDown={(e) => e.key === "Enter" && handleAdjustmentReason()}
+                          placeholder="比如：每天学习时间改为6小时..."
+                          className="flex-1 px-3 py-2 rounded-md border border-input bg-background text-xs focus:outline-none focus:ring-2 focus:ring-ring" />
+                        <button onClick={handleAdjustmentReason} disabled={dailyProcessLoading || !dailyAdjustmentInput.trim()}
+                          className="px-3 py-2 rounded-md bg-primary text-primary-foreground text-xs hover:bg-primary/90 disabled:opacity-50 transition-colors">
+                          {dailyProcessLoading ? <LoaderCircle className="h-3 w-3 animate-spin" /> : "提交"}
+                        </button>
+                      </div>
+                      <button onClick={() => setDailyShowAdjustInput(false)}
+                        className="text-[10px] text-muted-foreground hover:underline">
+                        ← 返回
+                      </button>
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           </div>
           <div className="p-4 pt-2 border-t border-border flex-shrink-0">
@@ -453,12 +585,14 @@ export default function ChatPage() {
                   {extractLoading ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <ClipboardCheck className="h-3.5 w-3.5" />}
                   确认AI规划
                 </button>
-                <button onClick={handleDailyReport} disabled={reportLoading || sending}
-                  className="flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs border border-border hover:bg-muted transition-colors disabled:opacity-30 disabled:cursor-not-allowed">
-                  {reportLoading ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <BarChart3 className="h-3.5 w-3.5" />}
-                  总结日报
-                </button>
-                {dailyReportData && (
+                {!dailyReviewActive && (
+                  <button onClick={handleDailyReport} disabled={reportLoading || sending}
+                    className="flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs border border-border hover:bg-muted transition-colors disabled:opacity-30 disabled:cursor-not-allowed">
+                    {reportLoading ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <BarChart3 className="h-3.5 w-3.5" />}
+                    总结日报
+                  </button>
+                )}
+                {(dailyReviewStep === "done" || dailyReviewAction === "finalize") && dailyReportData && (
                   <button onClick={handleFinalizeDailyReport} disabled={finalizing}
                     className="flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs bg-green-600 text-white hover:bg-green-700 transition-colors disabled:opacity-50">
                     {finalizing ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}

@@ -1124,28 +1124,105 @@ public class MemoryService {
             log.warn("聚合Agent报告失败: {}", e.getMessage());
         }
 
-        // 3. 日报总结指令
+        // 3. 日报总结指令（完整决策树）
         String dailyReviewInstruction =
-                "\n\n=== 日报总结指令（仅本次调用生效）===\n"
+                "\n\n=== 日报总结指令（完整决策树）===\n"
                 + "请基于以上所有信息（用户画像 + 规划 + 执行数据 + 变更记录 + Agent报告），"
                 + "执行以下任务：\n\n"
-                + "第一步：输出今日执行详情摘要——\n"
+                + "【第一步：输出今日执行详情摘要】\n"
                 + "  番茄钟完成情况、任务完成率、与昨日/上周对比\n\n"
-                + "第二步：询问用户是否有调整需求——\n"
+                + "【第二步：询问用户是否有调整需求】\n"
                 + "  - 如有 CRUD 变更记录，询问用户变更原因\n"
                 + "  - 如无变更，询问「今天感觉怎么样？需要调整吗？」\n\n"
-                + "第三步：如有待处理 Agent 报告——\n"
-                + "  - 判断报告中的建议是否需要纳入规划调整\n"
-                + "  - 如需调整，输出 [SAVE_PLAN] 格式的调整方案\n\n"
-                + "第四步：最终输出两份内容——\n"
-                + "  ① 一段用户可读的日报总结（自然语言）\n"
-                + "  ② 用 ===DAILY_REPORT_JSON=== 包裹的 JSON（含字段：date, summary, pomodoro_count, pomodoro_minutes, completion_rate, ai_insight, adjustment_needed, adjustment_reason）\n\n"
+                + "【第三步：检测Agent报告】\n"
+                + "  检查是否有待处理的 Agent 报告。\n"
+                + "  - 如有报告且报告建议调整 → has_report_suggestions = true\n"
+                + "  - 如无报告或报告不涉及调整 → has_report_suggestions = false\n\n"
+                + "【第四步：最终输出】\n"
+                + "先输出一段用户可读的日报总结（自然语言，含执行摘要和调整询问）。\n"
+                + "然后用 ===DAILY_REPORT_JSON=== 包裹以下 JSON：\n"
+                + "{\n"
+                + "  \"date\": \"YYYY-MM-DD\",\n"
+                + "  \"summary\": \"一句话日报摘要\",\n"
+                + "  \"pomodoro_count\": 数字,\n"
+                + "  \"pomodoro_minutes\": 数字,\n"
+                + "  \"completion_rate\": 数字(百分比),\n"
+                + "  \"ai_insight\": \"AI 核心洞察\",\n"
+                + "  \"has_report_suggestions\": true/false,\n"
+                + "  \"report_suggestion_summary\": \"有建议时的内容摘要\",\n"
+                + "  \"adjustment_asked\": true\n"
+                + "}\n\n"
                 + "规则：\n"
                 + "- 先输出日报总结文字，再输出 ===DAILY_REPORT_JSON=== JSON\n"
                 + "- JSON 只包在 ===DAILY_REPORT_JSON=== ... ===/DAILY_REPORT_JSON=== 之间\n"
-                + "- 不要使用 [SAVE_PLAN] 标签，那不是日报用的";
+                + "- 不要使用 [SAVE_PLAN] 标签（那是在对话中调整规划时用的）";
 
         return basePrompt + "\n" + dataSb + dailyReviewInstruction;
+    }
+
+    /**
+     * 组装决策树处理 Prompt：用户回复后的完整决策树逻辑。
+     */
+    public String assembleDailyProcessPrompt(String userId, String userResponse,
+                                              boolean hasAgentReportSuggestions,
+                                              String reportSuggestionSummary) {
+        String basePrompt = assembleSystemPrompt(userId);
+
+        StringBuilder dataSb = new StringBuilder();
+        dataSb.append("\n【用户对日报调整询问的回复】\n").append(userResponse).append("\n\n");
+
+        dataSb.append("【Agent报告状态】\n");
+        if (hasAgentReportSuggestions) {
+            dataSb.append("存在待处理 Agent 报告，建议内容：").append(reportSuggestionSummary).append("\n");
+        } else {
+            dataSb.append("无待处理 Agent 报告或报告不涉及调整。\n");
+        }
+        dataSb.append("\n");
+
+        String decisionTreeInstruction =
+                "=== 决策树处理指令（根据用户回复走对应分支）===\n\n"
+                + "请根据用户对「今天感觉怎么样？需要调整吗？」的回复，走以下对应分支：\n\n"
+                + "────────────────────────────────────────────\n"
+                + "分支 A：用户没调整（用户表示不需要调整、感觉良好、没有要改的等）\n"
+                + "────────────────────────────────────────────\n"
+                + "  A-1：有 Agent 报告 + 报告建议调整\n"
+                + "    → 输出基于报告的调整方案\n"
+                + "    → 先自然语言说明，然后输出 [SAVE_PLAN]...[/SAVE_PLAN]\n"
+                + "    → action = show_plan\n"
+                + "  A-2：无报告 / 报告不调整\n"
+                + "    → 直接告知日报已完成\n"
+                + "    → action = finalize\n\n"
+                + "────────────────────────────────────────────\n"
+                + "分支 B：用户说明了调整原因\n"
+                + "────────────────────────────────────────────\n"
+                + "  第一步：AI 判断是否有比用户方案更好的方案\n"
+                + "  B-1：AI 有更好的方案\n"
+                + "    B-1-a：有报告 + 报告建议调整\n"
+                + "      → 结合「AI 更好方案」+「报告建议」输出综合方案\n"
+                + "      → [SAVE_PLAN]...[/SAVE_PLAN], action = show_plan\n"
+                + "    B-1-b：无报告 / 报告不调整\n"
+                + "      → 直接输出「AI 更好方案」\n"
+                + "      → [SAVE_PLAN]...[/SAVE_PLAN], action = show_plan\n"
+                + "  B-2：AI 没有更好的方案\n"
+                + "    B-2-a：有报告 + 报告建议调整\n"
+                + "      → 输出基于报告的调整方案\n"
+                + "      → [SAVE_PLAN]...[/SAVE_PLAN], action = show_plan\n"
+                + "    B-2-b：无报告 / 报告不调整\n"
+                + "      → 接受用户方案，告知用户可以调整\n"
+                + "      → action = user_adjust\n\n"
+                + "【输出格式】\n"
+                + "先输出一段自然语言（向用户说明判断结果），然后输出：\n"
+                + "===PROCESS_RESULT===\n"
+                + "{\n"
+                + "  \"action\": \"finalize\" | \"show_plan\" | \"user_adjust\",\n"
+                + "  \"reasoning\": \"走了哪条分支及原因\"\n"
+                + "}\n"
+                + "===/PROCESS_RESULT===\n\n"
+                + "如果 action = show_plan，必须在自然语言之后、PROCESS_RESULT 之前输出 [SAVE_PLAN]...[/SAVE_PLAN]。\n"
+                + "如果 action = finalize，告诉用户「没有需要调整的，可以确认日报了」。\n"
+                + "如果 action = user_adjust，告诉用户「你的调整方案可行，可以直接修改规划」。";
+
+        return basePrompt + "\n" + dataSb + decisionTreeInstruction;
     }
 
     /**
