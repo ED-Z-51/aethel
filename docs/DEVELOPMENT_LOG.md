@@ -819,3 +819,50 @@ f186716 refactor: 统一plan_tasks.type→task_category，废弃type字段
 2. 日报采用 Skill Prompt 模式：不影响正常对话的 System Prompt
 3. 兜底策略已实现：LLM 超时时返回聚合原始数据
 4. 后续批次：Batch 2（自动触发⑧⑨⑩）、Batch 3（个人中心日报历史 tab）
+
+---
+
+## 2026-06-13 Session 16 — 完整决策树6分支+规划合并修复+数据库迁移
+
+### 做了什么
+- **完整决策树 6 分支实现**：
+  - 后端 `POST /api/agent/daily-review/process` — 处理用户回复，走完整决策树
+  - 后端 `MemoryService.assembleDailyProcessPrompt()` — 含 A-1/A-2/B-1-a/B-1-b/B-2-a/B-2-b 全部逻辑
+  - 后端 `daily-review` 端点增加 `has_report_suggestions` 标记 + 上下文存储
+  - 前端日报决策面板：「没有调整，直接确认」/「需要调整」+ 原因输入框
+  - 前端 process 结果处理：finalize / show_plan(PlanSummaryCard) / user_adjust
+
+- **Fix A：规划合并保存（修复部分调整覆盖完整规划）**
+  - `PlanningService.savePlanFromConversation()` 改为按阶段名合并
+  - 同名阶段 → 更新字段+清空旧任务重新写入；新阶段名 → 新建；被删除阶段 → 清理
+
+- **Fix B：日报模式不自动弹出 PlanSummaryCard**
+  - `handleSend` 增加 `!dailyReviewActive` 守卫，日报期间 `[SAVE_PLAN]` 不触发卡片
+  - 日报的调整方案改由 process 端点的 `plan_draft` 结构化数据触发
+
+- **数据库迁移**：在真实 MySQL 中执行 `CREATE TABLE daily_reports`
+
+### 决策记录
+- **规划合并策略**：按阶段名匹配，不全删重建 | 原因：AI 调整方案可能只涉及部分阶段，其他阶段应保留
+- **前端守卫**：`dailyReviewActive` 标志控制 `[SAVE_PLAN]` 解析 | 原因：日报模式下的调整由 process 端点管理，不依赖标签解析
+
+### 当前分支
+- 分支名：`feature`
+- 提交：`191d8cb fix(plan): 规划合并保存+日报模式不自动触发卡片`
+
+### 本次 git log
+```
+44a3dfd feat(daily-review): 完整决策树6分支+process端点+前端面板
+191d8cb fix(plan): 规划合并保存+日报模式不自动触发卡片
+```
+
+### 编译状态
+- ✅ Maven compile 通过
+- ✅ TypeScript tsc --noEmit 通过
+
+### 下次开始前要了解的事
+1. 日报总结流程已全部实现：daily-review → 决策面板 → process(6分支) → finalize(⑧⑨⑩)
+2. 规划合并保存：AI 部分调整不会覆盖完整规划，同名阶段合并
+3. `daily_reports` 表已在真实数据库中创建
+4. Batch 2（自动触发⑧⑨⑩）、Batch 3（个人中心日报历史 tab）待实现
+5. 当前分支 `feature`，有未提交的新建 文本文档.md
