@@ -866,3 +866,58 @@ f186716 refactor: 统一plan_tasks.type→task_category，废弃type字段
 3. `daily_reports` 表已在真实数据库中创建
 4. Batch 2（自动触发⑧⑨⑩）、Batch 3（个人中心日报历史 tab）待实现
 5. 当前分支 `feature`，有未提交的新建 文本文档.md
+
+---
+
+## 2026-06-14 Session 17 — 问题总结修复（根据 test2 数据排查 + 用户反馈）
+
+### 做了什么
+- **全量数据排查**: 检查 test2 用户的 16 张表数据，识别 10 项问题（规划周数不一致、画像滞后、无审计记录、前端"网络连接失败"假错误等）
+- **修复 5 项**：
+
+**Commit 1 — OkHttp readTimeout 200s→120s**
+- `LLMService.java`: `.readTimeout(200→120, TimeUnit.SECONDS)`
+- 与文档一致，确保后端 LLM 超时 < 前端超时，消除竞态条件
+
+**Commit 2 — 前端 catch 诊断 + 错误类型区分**
+- `chat/page.tsx handleSend`: 加 `console.error("[ChatError]", err?.name, err?.message, err)`
+- 新增 SyntaxError 分支 → 显示"服务器返回了异常格式，数据已保存"
+- `handleExtractPlan`: catch 加 error 参数，区分 AbortError → "提取规划超时" vs 其他 → "提取规划失败"
+
+**Commit 3 — duration_weeks 自动修正**
+- `PlanningService.generatePlan()`: 新增阶段周数一致性检查，`duration_weeks` 自动取 `max(week_end)`
+- `PlanningService.savePlanFromConversation()`: 同样逻辑
+- 修复 test2 已有数据：`UPDATE plans SET duration_weeks=27`（原来是 24，但阶段到 27）
+
+**Commit 4 — 画像同步 + 审计日志**
+- `syncProfileWithPlan()`: daily_capacity 变化时在 summary 追加变更记录
+- `savePlanFromConversation()`: 新增 `taskChangeLogService.record("plan", ...)` 记录规划确认审计
+
+**Commit 5 — 同步测试文档**
+- 提交 7 个测试文档（集成测试方案 v3.1 + 执行报告）
+
+### 决策记录
+- **前端"网络连接失败"根因待确认**: 加了诊断日志，等用户复现后看 console 输出
+- **duration_weeks 自动修正而非告警**: 与其让用户看到不一致的数据，不如静默修正并记录日志
+- **画像变更追加到 summary 而非全量重生成**: 避免不必要的 LLM 调用
+
+### 当前进度
+- 第一阶段：✅ 100%
+- 第二阶段：✅ ~95%
+- 第三阶段：⏳ ~10%
+- 修复项进度：5/7 项已提交代码，2 项（前端根因确认 + 番茄钟文案）待后续
+
+### 未完成/待复现
+- [ ] **P0**: 前端"网络连接失败"根因确认 — 需复现后看 console `[ChatError]` 输出
+  - 如果 SyntaxError → 后端序列化问题（LLM 回复含特殊字符）
+  - 如果 TypeError → 网络/代理连接中断
+- [ ] 🟡 番茄钟日报文案（elapsed vs duration 展示优化）
+
+### 本次 git log
+```
+ebb4b2c fix(backend): OkHttp readTimeout 200s→120s
+2ad9cda fix(chat): handleSend 诊断 + SyntaxError + extractPlan catch 细化
+4a8b4b0 fix(plan): 自动修正 duration_weeks 为阶段 max(week_end)
+dd61a01 feat(plan): syncProfileWithPlan 追加变更记录 + 审计日志
+17e42f8 docs: 同步端到端集成测试方案及执行报告
+```
