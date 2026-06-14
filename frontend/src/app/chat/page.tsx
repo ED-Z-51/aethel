@@ -208,8 +208,11 @@ export default function ChatPage() {
         setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: res.message || "抱歉，我暂时无法回复。" }])
       }
     } catch (err: any) {
+      console.error("[ChatError]", err?.name, err?.message, err)
       if (err?.name === "AbortError" || err?.name === "TimeoutError") {
         setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "请求超时，回复可能已保存，刷新页面查看最新消息。" }])
+      } else if (err?.name === "SyntaxError") {
+        setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "服务器返回了异常格式，数据已保存，刷新页面可查看最新回复。" }])
       } else if (err?.message && (err.message.includes("400") || err.message.includes("500") || err.message.includes("401"))) {
         setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: err.message }])
       } else {
@@ -317,11 +320,15 @@ export default function ChatPage() {
           content: "提取规划失败：" + (res.message || "请稍后再试"),
         }])
       }
-    } catch {
+    } catch (err: any) {
+      console.error("[ExtractPlanError]", err?.name, err?.message)
+      const errMsg = err?.name === "AbortError"
+        ? "提取规划超时，AI生成的内容仍在对话中，可刷新后重试。"
+        : "提取规划失败，请稍后再试。"
       setMessages(prev => [...prev, {
         id: nextId.current++,
         role: "assistant",
-        content: "网络连接失败，请检查网络后重试。",
+        content: errMsg,
       }])
     } finally { setExtractLoading(false) }
   }
