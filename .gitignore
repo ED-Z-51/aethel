@@ -86,5 +86,11 @@ Thumbs.db
 *.temp
 *.bak
 
+# Test documentation (local only, not for distribution)
+docs/test_results_*.txt
+docs/端到端集成测试方案*.md
+docs/集成测试执行报告*
+docs/集成测试结果*
+
 # Build cache
 *.tsbuildinfo
