@@ -29,8 +29,12 @@ public class TodoController {
     @Operation(summary = "创建待办", description = "创建一个新的待办事项。支持设置优先级、阶段、来源等。")
     @PostMapping
     public ApiResponse<?> createTodo(@RequestBody Map<String, String> request) {
+        String title = request.get("title");
+        if (title == null || title.isBlank()) {
+            return ApiResponse.error("待办标题不能为空");
+        }
         return todoService.createTodo(
-            request.get("title"),
+            title,
             request.get("priority"),
             request.get("stage"),
             request.get("source"),

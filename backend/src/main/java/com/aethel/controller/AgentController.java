@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.*;
 import java.io.IOException;
 import java.time.LocalDate;
 import java.util.*;
+import java.util.UUID;
 
 @Slf4j
 @Tag(name = "规划Agent", description = "AI 规划助手相关接口")
@@ -38,10 +39,10 @@ public class AgentController {
         try {
             String userId = SecurityContextHolder.getContext().getAuthentication().getName();
 
-            // 使用前端传入的 conversationId，没有则按日生成
+            // 使用前端传入的 conversationId，没有则自动生成 UUID
             String conversationId = request.getConversationId();
             if (conversationId == null || conversationId.isBlank()) {
-                conversationId = "chat_" + userId + "_" + LocalDate.now();
+                conversationId = UUID.randomUUID().toString();
             }
 
             // v2.1: 加载该会话的历史消息
@@ -91,7 +92,11 @@ public class AgentController {
     public ApiResponse<?> extractPlan(@RequestBody Map<String, Object> request) {
         try {
             String userId = SecurityContextHolder.getContext().getAuthentication().getName();
+            // 同时支持 snake_case 和 camelCase
             String conversationId = (String) request.get("conversation_id");
+            if (conversationId == null || conversationId.isBlank()) {
+                conversationId = (String) request.get("conversationId");
+            }
             if (conversationId == null || conversationId.isBlank()) {
                 return ApiResponse.error("conversation_id 不能为空");
             }
@@ -136,6 +141,7 @@ public class AgentController {
                     + "    }\n"
                     + "  ]\n"
                     + "}\n\n"
+                    + "【重要：当前日期为 " + java.time.LocalDate.now() + "，所有里程碑日期必须使用当前日期之后的日期】\n\n"
                     + "对话历史：\n" + conversationText;
 
             // 4. 调用 LLM（与 private agent 同模型、同 System Prompt）
@@ -162,7 +168,8 @@ public class AgentController {
                 // 重试：更严格的 prompt，只要求输出 JSON
                 String retryPrompt = "你是一个 JSON 生成器。根据以下对话历史，输出一个完整的规划草案 JSON。"
                         + "只输出 JSON，不要有任何其他文字。\n\n对话历史：\n" + conversationText
-                        + "\n\nJSON 格式：{\"goal\":\"...\",\"duration_weeks\":数字,\"daily_hours\":数字,\"phases\":[{\"name\":\"...\",\"description\":\"...\",\"week_start\":1,\"week_end\":4,\"goals\":[{\"title\":\"...\",\"target\":\"...\"}],\"daily_tasks\":[{\"title\":\"...\",\"estimated_minutes\":30}],\"milestones\":[{\"date\":\"YYYY-MM-DD\",\"title\":\"...\"}]}]}";
+                        + "\n\nJSON 格式：{\"goal\":\"...\",\"duration_weeks\":数字,\"daily_hours\":数字,\"phases\":[{\"name\":\"...\",\"description\":\"...\",\"week_start\":1,\"week_end\":4,\"goals\":[{\"title\":\"...\",\"target\":\"...\"}],\"daily_tasks\":[{\"title\":\"...\",\"estimated_minutes\":30}],\"milestones\":[{\"date\":\"YYYY-MM-DD\",\"title\":\"...\"}]}]}"
+                        + "（当前日期 " + java.time.LocalDate.now() + "，所有里程碑日期必须使用当前日期之后的日期）";
                 String retryReply = llmService.chatWithSystem(retryPrompt, "生成 JSON");
                 String retryClean = retryReply;
                 if (retryClean.contains("```")) {
@@ -386,7 +393,11 @@ public class AgentController {
     public ApiResponse<?> processDailyReview(@RequestBody Map<String, Object> request) {
         try {
             String userId = SecurityContextHolder.getContext().getAuthentication().getName();
+            // 同时支持 snake_case 和 camelCase
             String userResponse = (String) request.getOrDefault("user_response", "");
+            if (userResponse.isBlank()) {
+                userResponse = (String) request.getOrDefault("userResponse", "");
+            }
             if (userResponse.isBlank()) {
                 return ApiResponse.error("user_response 不能为空");
             }
@@ -489,7 +500,7 @@ public class AgentController {
 
     @Operation(summary = "日报完成确认", description = "用户确认日报后，执行 ⑧⑨⑩：保存日报 + 更新信息包 + 清除Agent报告")
     @PostMapping("/daily-review/finalize")
-    public ApiResponse<?> finalizeDailyReview(@RequestBody Map<String, Object> request) {
+    public ApiResponse<?> finalizeDailyReview(@RequestBody(required = false) Map<String, Object> request) {
         try {
             String userId = SecurityContextHolder.getContext().getAuthentication().getName();
             LocalDate today = LocalDate.now();

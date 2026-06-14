@@ -52,9 +52,9 @@ public class CalendarController {
                 ? LocalDate.parse(dateStr) : LocalDate.now();
         boolean completed = completedStr == null || Boolean.parseBoolean(completedStr);
 
-        int count = taskCompletionMapper.countAnyByUserAndTaskAndDate(userId, planTaskId, date);
-        if (completed && count == 0) {
-            // 新建完成记录
+        // 先清理同天所有已有记录，避免忽略+完成切换时唯一约束冲突
+        taskCompletionMapper.deleteByUserAndTaskAndDate(userId, planTaskId, date);
+        if (completed) {
             TaskCompletion tc = new TaskCompletion();
             tc.setUserId(userId);
             tc.setPlanTaskId(planTaskId);
@@ -62,9 +62,6 @@ public class CalendarController {
             tc.setCompleted(true);
             tc.setCompletedAt(LocalDateTime.now());
             taskCompletionMapper.insert(tc);
-        } else if (!completed && count > 0) {
-            // 取消完成
-            taskCompletionMapper.deleteByUserAndTaskAndDate(userId, planTaskId, date);
         }
 
         return ApiResponse.success(Map.of(

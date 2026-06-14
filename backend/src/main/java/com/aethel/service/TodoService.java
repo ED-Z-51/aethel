@@ -186,10 +186,13 @@ public class TodoService {
                         "取消每日任务完成: " + planTaskId, "todo");
                 return ApiResponse.success(Map.of("undo", true));
             } else {
+                // 先清理同天的忽略记录（completed=false），避免唯一约束冲突
+                taskCompletionMapper.deleteIgnoredByUserAndTaskAndDate(userId, planTaskId, today);
                 TaskCompletion tc = new TaskCompletion();
                 tc.setUserId(userId);
                 tc.setPlanTaskId(planTaskId);
                 tc.setCompletionDate(today);
+                tc.setCompleted(true);
                 tc.setCompletedAt(LocalDateTime.now());
                 taskCompletionMapper.insert(tc);
                 taskChangeLogService.record("task", planTaskId, "complete", null,

@@ -105,6 +105,9 @@ public class TimerService {
      */
     @Transactional
     public ApiResponse<?> pauseTimer(String timerId) {
+        if (timerId == null || timerId.isBlank()) {
+            return ApiResponse.error("timer_id 不能为空");
+        }
         Timer timer = getOwnedTimer(timerId);
         if (timer == null) {
             return ApiResponse.error("番茄钟不存在");
@@ -139,6 +142,9 @@ public class TimerService {
      */
     @Transactional
     public ApiResponse<?> resumeTimer(String timerId) {
+        if (timerId == null || timerId.isBlank()) {
+            return ApiResponse.error("timer_id 不能为空");
+        }
         Timer timer = getOwnedTimer(timerId);
         if (timer == null) {
             return ApiResponse.error("番茄钟不存在");
@@ -174,6 +180,9 @@ public class TimerService {
      */
     @Transactional
     public ApiResponse<?> completeTimer(String timerId) {
+        if (timerId == null || timerId.isBlank()) {
+            return ApiResponse.error("timer_id 不能为空");
+        }
         Timer timer = getOwnedTimer(timerId);
         if (timer == null) {
             return ApiResponse.error("番茄钟不存在");

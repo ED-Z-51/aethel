@@ -624,6 +624,28 @@ public class MemoryService {
         // Part 5: 风险
         infoPackage.put("part5_risk_factors", profile.getRiskFactors());
 
+        // Part 5b: 里程碑（测试报告发现缺失）
+        try {
+            List<Plan> activePlans = safeList(planMapper.findByUserIdAndStatus(userId, "active"));
+            if (!activePlans.isEmpty()) {
+                List<PlanTask> allTasks = safeList(planTaskMapper.findByPlanId(activePlans.get(0).getPlanId()));
+                List<Map<String, Object>> milestones = allTasks.stream()
+                        .filter(t -> "milestone".equals(t.getTaskCategory()))
+                        .map(t -> {
+                            Map<String, Object> m = new LinkedHashMap<>();
+                            m.put("title", t.getTitle());
+                            m.put("date", t.getMilestoneDate() != null ? t.getMilestoneDate().toString() : null);
+                            return m;
+                        })
+                        .toList();
+                if (!milestones.isEmpty()) {
+                    infoPackage.put("part5_milestones", milestones);
+                }
+            }
+        } catch (Exception e) {
+            log.warn("获取里程碑数据失败: {}", e.getMessage());
+        }
+
         return infoPackage;
     }
 
@@ -1219,6 +1241,8 @@ public class MemoryService {
                 + "}\n"
                 + "===/PROCESS_RESULT===\n\n"
                 + "如果 action = show_plan，必须在自然语言之后、PROCESS_RESULT 之前输出 [SAVE_PLAN]...[/SAVE_PLAN]。\n"
+                + "⚠️ 重要：输出的 SAVE_PLAN 必须包含用户当前规划的**全部阶段**（不能只输出被调整的阶段），"
+                + "且必须包含 goal / duration_weeks / daily_hours / phases 所有顶层字段，不允许使用回退默认值。\n"
                 + "如果 action = finalize，告诉用户「没有需要调整的，可以确认日报了」。\n"
                 + "如果 action = user_adjust，告诉用户「你的调整方案可行，可以直接修改规划」。";
 

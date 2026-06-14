@@ -401,9 +401,13 @@ public class ReportsService {
                 zeroStreak++;
             } else {
                 if (zeroStreak >= 2) {
+                    // 连续零日的起始日 = 当前检查日期的后一天（前一个无活动日的开始）
+                    // 连续零日的结束日 = 起始日 + (zeroStreak - 1) 天
+                    LocalDate streakStart = date.plusDays(1);
+                    LocalDate streakEnd = streakStart.plusDays(zeroStreak - 1);
                     Map<String, Object> warning = new LinkedHashMap<>();
-                    warning.put("start_date", date.plusDays(1).toString());
-                    warning.put("end_date", date.plusDays(zeroStreak - 1).toString());
+                    warning.put("start_date", streakStart.toString());
+                    warning.put("end_date", streakEnd.toString());
                     warning.put("streak_days", zeroStreak);
                     warning.put("message", "连续 " + zeroStreak + " 天无学习记录，是否遇到什么困难？");
                     warnings.add(warning);
@@ -414,9 +418,11 @@ public class ReportsService {
 
         // 如果一直连续到最远（7天前）
         if (zeroStreak >= 2) {
+            LocalDate streakStart = today.minusDays(6);
+            LocalDate streakEnd = streakStart.plusDays(zeroStreak - 1);
             Map<String, Object> warning = new LinkedHashMap<>();
-            warning.put("start_date", today.minusDays(6).toString());
-            warning.put("end_date", today.minusDays(6 + zeroStreak - 1).toString());
+            warning.put("start_date", streakStart.toString());
+            warning.put("end_date", streakEnd.toString());
             warning.put("streak_days", zeroStreak);
             warning.put("message", "最近 " + zeroStreak + " 天无学习记录，是否调整了计划？");
             warnings.add(warning);

@@ -1,6 +1,7 @@
 package com.aethel.service;
 
 import com.aethel.mapper.AdjustmentMapper;
+import com.aethel.mapper.DailyReportMapper;
 import com.aethel.mapper.PomodoroRecordMapper;
 import com.aethel.mapper.TaskCompletionMapper;
 import com.aethel.mapper.TodoMapper;
@@ -32,13 +33,14 @@ class ReportsServiceTest {
     @Mock private AdjustmentMapper adjustmentMapper;
     @Mock private TaskCompletionMapper taskCompletionMapper;
     @Mock private LLMService llmService;
+    @Mock private DailyReportMapper dailyReportMapper;
 
     private ReportsService reportsService;
 
     @BeforeEach
     void setUp() {
         reportsService = new ReportsService(todoMapper, pomodoroRecordMapper,
-                adjustmentMapper, taskCompletionMapper, llmService);
+                adjustmentMapper, taskCompletionMapper, llmService, dailyReportMapper);
 
         Authentication auth = mock(Authentication.class);
         when(auth.getName()).thenReturn("user-001");
