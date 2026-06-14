@@ -60,28 +60,39 @@ async function request<T>(
     headers["Authorization"] = `Bearer ${token}`
   }
 
-  // 可选的超时控制（默认无超时）
-  const fetchOptions: RequestInit & { signal?: AbortSignal } = {
+  // 超时控制：用 AbortController + setTimeout，收到响应后清除超时
+  // 避免 AbortSignal.timeout() 在 res.json() 阶段误杀（后端已保存但前端显示失败）
+  const controller = new AbortController()
+  let timeoutId: ReturnType<typeof setTimeout> | null = null
+  if (timeoutMs) {
+    timeoutId = setTimeout(() => controller.abort(), timeoutMs)
+  }
+
+  const fetchOptions: RequestInit = {
     method,
     headers,
     body: body ? JSON.stringify(body) : undefined,
-  }
-  if (timeoutMs && typeof AbortSignal.timeout === "function") {
-    fetchOptions.signal = AbortSignal.timeout(timeoutMs)
+    signal: controller.signal,
   }
 
-  const res = await fetch(`${BASE_URL}${path}`, fetchOptions)
+  try {
+    const res = await fetch(`${BASE_URL}${path}`, fetchOptions)
+    // 收到响应后清除超时，res.json() 不受超时影响
+    if (timeoutId) clearTimeout(timeoutId)
 
-  if (res.status === 401) {
-    clearToken()
-    // 重定向到登录页（如果不在登录页）
-    if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
-      window.location.href = "/login"
+    if (res.status === 401) {
+      clearToken()
+      if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
+        window.location.href = "/login"
+      }
     }
-  }
 
-  const json: ApiResponse<T> = await res.json()
-  return json
+    const json: ApiResponse<T> = await res.json()
+    return json
+  } catch (err) {
+    if (timeoutId) clearTimeout(timeoutId)
+    throw err
+  }
 }
 
 async function get<T>(path: string): Promise<ApiResponse<T>> {

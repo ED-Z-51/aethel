@@ -158,9 +158,11 @@ export default function ChatPage() {
     }
 
     setMessages(prev => [...prev, { id: nextId.current++, role: "user", content: msg }])
-    setInput(""); setSending(true)
+    setSending(true)
     try {
       const res = await agentApi.chat(msg, currentId || undefined)
+      // 发送成功后清空输入框（失败后保留用户输入，避免重打全文）
+      setInput("")
       if (res.data) {
         const reply = res.data.reply
         // 日报模式下不自动解析 [SAVE_PLAN]（由 process 端点通过 structured data 返回）
@@ -205,8 +207,14 @@ export default function ChatPage() {
       } else {
         setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: res.message || "抱歉，我暂时无法回复。" }])
       }
-    } catch {
-      setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "网络连接失败，请检查网络后重试。" }])
+    } catch (err: any) {
+      if (err?.name === "AbortError" || err?.name === "TimeoutError") {
+        setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "请求超时，回复可能已保存，刷新页面查看最新消息。" }])
+      } else if (err?.message && (err.message.includes("400") || err.message.includes("500") || err.message.includes("401"))) {
+        setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: err.message }])
+      } else {
+        setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "网络连接失败，请检查网络后重试。" }])
+      }
     } finally { setSending(false) }
   }
 
@@ -256,10 +264,14 @@ export default function ChatPage() {
 
   /** 实际保存规划到后端 */
   const savePlan = async (draft: any) => {
+    if (!draft.goal || !draft.duration_weeks || !draft.daily_hours) {
+      setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "⚠️ 规划数据不完整，缺少必要字段（目标/周数/每日时长），请重新确认。" }])
+      return
+    }
     const res = await agentApi.generatePlan({
-      goal: draft.goal || "学习规划",
-      duration_weeks: draft.duration_weeks || 12,
-      daily_hours: draft.daily_hours || 3,
+      goal: draft.goal,
+      duration_weeks: draft.duration_weeks,
+      daily_hours: draft.daily_hours,
       phases: draft.phases,
     })
     if (res.code === 200) {
