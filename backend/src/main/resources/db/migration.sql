@@ -8,6 +8,9 @@
 -- 注：若已存在则报错 "Duplicate column"，可忽略
 ALTER TABLE agents ADD COLUMN description TEXT COMMENT '用户自定义描述，注入 Agent System Prompt';
 
+-- 2026-06-14: user_api_keys 表补充 provider 列（实体映射需要）
+ALTER TABLE user_api_keys ADD COLUMN provider VARCHAR(50) DEFAULT 'custom' COMMENT 'API 提供商' AFTER user_id;
+
 -- ============================================================
 -- daily_reports 表：日报历史
 -- ============================================================

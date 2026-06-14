@@ -9,4 +9,7 @@ import org.apache.ibatis.annotations.Select;
 public interface UserApiKeyMapper extends BaseMapper<UserApiKey> {
     @Select("SELECT * FROM user_api_keys WHERE user_id = #{userId} AND is_active = TRUE")
     UserApiKey findActiveByUserId(String userId);
+
+    @Select("SELECT * FROM user_api_keys WHERE user_id = #{userId} LIMIT 1")
+    UserApiKey findByUserId(String userId);
 }

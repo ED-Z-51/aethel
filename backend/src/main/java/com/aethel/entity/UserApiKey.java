@@ -10,8 +10,8 @@ import java.time.LocalDateTime;
 @Data
 @TableName("user_api_keys")
 public class UserApiKey {
-    @TableId(type = IdType.ASSIGN_UUID)
-    private String id;
+    @TableId(value = "key_id", type = IdType.ASSIGN_UUID)
+    private String keyId;
     private String userId;
     private String provider;
     private String apiKey;
