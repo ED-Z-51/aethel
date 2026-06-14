@@ -631,6 +631,16 @@ public class PlanningService {
             planMapper.updateById(plan);
         }
 
+        // 记录规划确认/更新审计日志
+        if (planId != null) {
+            String action = existingActive.isEmpty() ? "创建规划" : "更新规划";
+            String detail = action + ": " + plan.getGoal()
+                    + "（" + phaseList.size() + "阶段, " + maxWeekEnd + "周, " + plan.getDailyHours() + "h/天）";
+            taskChangeLogService.record("plan", planId, existingActive.isEmpty() ? "create" : "update",
+                    null, detail, "plan_confirm");
+            log.info("规划审计: {}", detail);
+        }
+
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("plan_id", planId); result.put("goal", plan.getGoal());
         result.put("status", plan.getStatus()); result.put("phases", phaseList);
@@ -1540,6 +1550,15 @@ public class PlanningService {
             // 已有画像：同步 goal 和 currentPhase，保持与规划一致
             existing.setGoal(plan.getGoal());
             if (plan.getDailyHours() != null) {
+                // 如果 daily_capacity 发生变化，在 summary 末尾追加记录
+                if (existing.getDailyCapacity() != null
+                        && existing.getDailyCapacity().compareTo(plan.getDailyHours()) != 0) {
+                    String note = "\n\n【系统记录】每日学习时长已更新: "
+                            + existing.getDailyCapacity() + "h → " + plan.getDailyHours()
+                            + "h（" + LocalDate.now() + "）";
+                    String oldSummary = existing.getSummary();
+                    existing.setSummary(oldSummary != null ? oldSummary + note : note);
+                }
                 existing.setDailyCapacity(plan.getDailyHours());
             }
             // 取第一阶段名称作为 currentPhase
