@@ -398,6 +398,17 @@ public class PlanningService {
                 phaseList.add(phaseMap);
             }
 
+            // 自动修正 duration_weeks：取所有阶段的 max(week_end)，而非用户传入的值
+            int maxWeekEnd = phaseList.stream()
+                    .mapToInt(pm -> ((Number) pm.get("week_end")).intValue())
+                    .max().orElse(plan.getDurationWeeks() != null ? plan.getDurationWeeks() : 1);
+            if (!Objects.equals(plan.getDurationWeeks(), maxWeekEnd)) {
+                log.info("自动修正 duration_weeks: {} → {}（来自阶段周数）", plan.getDurationWeeks(), maxWeekEnd);
+                plan.setDurationWeeks(maxWeekEnd);
+                plan.setUpdatedAt(LocalDateTime.now());
+                planMapper.updateById(plan);
+            }
+
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("plan_id", planId);
             result.put("goal", plan.getGoal());
@@ -607,6 +618,17 @@ public class PlanningService {
             } catch (Exception e) {
                 log.warn("对话规划 {} 分类失败: {}", planId, e.getMessage());
             }
+        }
+
+        // 自动修正 duration_weeks：取所有阶段的 max(week_end)
+        int maxWeekEnd = phaseList.stream()
+                .mapToInt(pm -> ((Number) pm.get("week_end")).intValue())
+                .max().orElse(plan.getDurationWeeks() != null ? plan.getDurationWeeks() : 1);
+        if (!Objects.equals(plan.getDurationWeeks(), maxWeekEnd)) {
+            log.info("自动修正 duration_weeks: {} → {}（来自阶段周数）", plan.getDurationWeeks(), maxWeekEnd);
+            plan.setDurationWeeks(maxWeekEnd);
+            plan.setUpdatedAt(LocalDateTime.now());
+            planMapper.updateById(plan);
         }
 
         Map<String, Object> result = new LinkedHashMap<>();
