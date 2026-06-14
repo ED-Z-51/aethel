@@ -94,10 +94,17 @@ public class AgentReportService {
                 """, agent.getRole(), conversationLog.toString());
 
         try {
-            String llmResponse = llmService.chatWithSystem(systemPrompt, userMessage);
+            String llmResponse = llmService.chatWithSystem(userId, systemPrompt, userMessage);
             String json = llmResponse;
             if (json.contains("```")) {
                 json = json.replaceAll("(?s)```(?:json)?\\s*", "").trim();
+            }
+
+            // 尝试提取 JSON 对象（从第一个 { 到最后一个 }）
+            int braceStart = json.indexOf("{");
+            int braceEnd = json.lastIndexOf("}");
+            if (braceStart != -1 && braceEnd > braceStart) {
+                json = json.substring(braceStart, braceEnd + 1);
             }
 
             var root = objectMapper.readTree(json);
@@ -323,6 +330,16 @@ public class AgentReportService {
         if (report == null) throw new IllegalArgumentException("报告不存在");
         if (!report.getUserId().equals(userId)) throw new IllegalArgumentException("无权操作");
         agentReportMapper.deleteById(reportId);
+    }
+
+    /**
+     * 检查 Agent 是否存在且返回 Agent 信息（供Controller验证关联状态）。
+     */
+    public Agent checkAgentLinked(String agentId, String userId) {
+        Agent agent = agentMapper.selectById(agentId);
+        if (agent == null) throw new IllegalArgumentException("Agent 不存在");
+        if (!agent.getUserId().equals(userId)) throw new IllegalArgumentException("无权操作");
+        return agent;
     }
 
     public List<Map<String, Object>> getAllReportsWithAgentInfo(String userId, int limit) {

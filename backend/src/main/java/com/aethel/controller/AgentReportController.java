@@ -5,10 +5,13 @@ import com.aethel.service.AgentReportService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
+
+@Slf4j
 
 /**
  * Agent 简报控制器
@@ -25,16 +28,24 @@ public class AgentReportController {
 
     private final AgentReportService agentReportService;
 
-    @Operation(summary = "生成 Agent 简报", description = "基于 Agent 与用户的真实对话记录，由 Agent 自身生成能力评估报告。")
+    @Operation(summary = "生成 Agent 简报", description = "基于 Agent 与用户的真实对话记录，由 Agent 自身生成能力评估报告。仅关联主目标的Agent可生成。")
     @PostMapping("/generate/{agentId}")
     public ApiResponse<?> generateReport(@PathVariable String agentId,
                                          @RequestParam(defaultValue = "weekly_assessment") String reportType) {
         String userId = SecurityContextHolder.getContext().getAuthentication().getName();
         try {
+            // 检查 Agent 是否关联主目标
+            var agent = agentReportService.checkAgentLinked(agentId, userId);
+            if (agent.getLinkedToMainGoal() == null || !agent.getLinkedToMainGoal()) {
+                return ApiResponse.error(400, "未关联主目标的 Agent 无法生成能力报告");
+            }
             var report = agentReportService.generateReport(agentId, userId, reportType);
             return ApiResponse.success("报告已生成", report);
+        } catch (IllegalArgumentException e) {
+            return ApiResponse.error(400, e.getMessage());
         } catch (RuntimeException e) {
-            return ApiResponse.error(500, e.getMessage());
+            log.error("生成报告失败: agentId={}, userId={}, error={}", agentId, userId, e.getMessage());
+            return ApiResponse.error(500, "报告生成失败: " + e.getMessage());
         }
     }
 

@@ -380,6 +380,7 @@ export default function AgentsPage() {
                             对话
                           </Link>
                           <span className="text-muted-foreground/30">|</span>
+                          {agent.linked_to_main_goal && (
                           <button
                             onClick={() => handleGenerateReport(agent.agent_id)}
                             disabled={generating === agent.agent_id}
@@ -391,6 +392,7 @@ export default function AgentsPage() {
                             }
                             生成能力报告
                           </button>
+                          )}
                         </div>
                       </div>
                     )
