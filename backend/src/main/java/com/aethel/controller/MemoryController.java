@@ -58,19 +58,28 @@ public class MemoryController {
         return ApiResponse.success(infoPackage);
     }
 
-    @Operation(summary = "导入 Agent 信息包（v2.0 Phase 4）", description = "上传信息包 JSON 恢复用户画像。")
+    @Operation(summary = "导入 Agent 信息包（v2.0 Phase 4）", description = "上传信息包 JSON 恢复用户画像。支持 info_package 为纯文本JSON字符串或嵌套JSON对象两种格式。")
     @PostMapping("/info-package/import")
-    public ApiResponse<?> importInfoPackage(@RequestBody Map<String, String> body) {
+    public ApiResponse<?> importInfoPackage(@RequestBody Map<String, Object> body) {
         String userId = SecurityContextHolder.getContext().getAuthentication().getName();
-        String jsonContent = body.get("info_package");
-        if (jsonContent == null || jsonContent.isBlank()) {
+        Object infoPackageObj = body.get("info_package");
+        if (infoPackageObj == null) {
             return ApiResponse.error("info_package 不能为空");
         }
         try {
+            String jsonContent;
+            if (infoPackageObj instanceof String) {
+                jsonContent = (String) infoPackageObj;
+            } else {
+                jsonContent = new com.fasterxml.jackson.databind.ObjectMapper()
+                        .writeValueAsString(infoPackageObj);
+            }
             var profile = memoryService.importAgentInfoPackage(userId, jsonContent);
             return ApiResponse.success("信息包导入成功", profile);
         } catch (RuntimeException e) {
             return ApiResponse.error(400, e.getMessage());
+        } catch (Exception e) {
+            return ApiResponse.error(400, "信息包格式解析失败: " + e.getMessage());
         }
     }
 
