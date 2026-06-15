@@ -286,9 +286,14 @@ public class AgentController {
                     Map<String, Object> original = phases.get(i);
                     com.fasterxml.jackson.databind.JsonNode filled = filledPhases.get(i);
                     Map<String, Object> merged = new LinkedHashMap<>(original);
-                    if (filled.has("goals")) merged.put("goals", objectMapper.treeToValue(filled.get("goals"), List.class));
-                    if (filled.has("daily_tasks")) merged.put("daily_tasks", objectMapper.treeToValue(filled.get("daily_tasks"), List.class));
-                    if (filled.has("milestones")) merged.put("milestones", objectMapper.treeToValue(filled.get("milestones"), List.class));
+                    // 仅替换原本缺失的分类，已有内容保持不动
+                    Map<String, Object> check = i < phaseChecks.size() ? phaseChecks.get(i) : Map.of();
+                    if (Boolean.FALSE.equals(check.get("has_goals")) && filled.has("goals"))
+                        merged.put("goals", objectMapper.treeToValue(filled.get("goals"), List.class));
+                    if (Boolean.FALSE.equals(check.get("has_daily_tasks")) && filled.has("daily_tasks"))
+                        merged.put("daily_tasks", objectMapper.treeToValue(filled.get("daily_tasks"), List.class));
+                    if (Boolean.FALSE.equals(check.get("has_milestones")) && filled.has("milestones"))
+                        merged.put("milestones", objectMapper.treeToValue(filled.get("milestones"), List.class));
                     mergedPhases.add(merged);
                 }
             }
