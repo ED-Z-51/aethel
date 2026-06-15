@@ -150,6 +150,8 @@ public class AgentManageController {
                         }
                     }
                 } catch (Exception ignored) {}
+            } else {
+                systemPrompt += "\n（未关联主目标，作为独立助手进行对话）";
             }
 
             messages.add(Map.of("role", "system", "content", systemPrompt));
@@ -238,22 +240,33 @@ public class AgentManageController {
                 sb.append("3. 可量化要求：给出的改进方案必须有具体数字、时限或可验证的标准\n");
                 sb.append("4. 不评判性格：你评价的是执行结果和进度状态，不是用户的个人特质\n\n");
                 break;
+            case "自定义":
+                // DIY 模式：不使用角色模板，完全由用户描述定义行为
+                if (description != null && !description.isBlank()) {
+                    sb.append(description).append("\n\n");
+                }
+                break;
             default:
                 sb.append("【角色定位】以").append(role).append("的身份与用户对话，提供该领域的专业建议。\n\n");
+                // 非模板角色也追加用户描述
+                if (description != null && !description.isBlank()) {
+                    sb.append("【用户补充描述】\n").append(description).append("\n\n");
+                }
                 break;
         }
 
-        // 用户自定义描述（追加，不替换角色模板）
-        if (description != null && !description.isBlank()) {
-            sb.append("【用户补充描述】\n").append(description).append("\n\n");
+        // 行为边界（DIY 模式不限制领域，仅防止越界做规划 Agent）
+        if ("自定义".equals(role)) {
+            sb.append("【行为规则】\n");
+            sb.append("1. 不要帮用户制定整体学习计划或调整规划——那是 private agent 的工作。\n");
+            sb.append("2. 如果用户要求你做超出你能力范围的事，礼貌拒绝并引导他去和 private agent 对话。\n");
+        } else {
+            sb.append("【行为规则】\n");
+            sb.append("1. 你只回答「").append(role).append("」专业领域内的问题。\n");
+            sb.append("2. 用户问及其他学科或整体学习规划时，回答：\"这个问题超出了我的专业范围，建议你和 private agent 讨论。\"\n");
+            sb.append("3. 不要帮用户制定整体学习计划或调整规划——那是 private agent 的工作。\n");
+            sb.append("4. 如果用户要求你做超出角色范围的事，礼貌拒绝并引导他去和 private agent 对话。\n");
         }
-
-        // 行为边界（防止越界做规划 Agent 的工作）
-        sb.append("【行为规则】\n");
-        sb.append("1. 你只回答「").append(role).append("」专业领域内的问题。\n");
-        sb.append("2. 用户问及其他学科或整体学习规划时，回答：\"这个问题超出了我的专业范围，建议你和 private agent 讨论。\"\n");
-        sb.append("3. 不要帮用户制定整体学习计划或调整规划——那是 private agent 的工作。\n");
-        sb.append("4. 如果用户要求你做超出角色范围的事，礼貌拒绝并引导他去和 private agent 对话。\n");
 
         return sb.toString();
     }
