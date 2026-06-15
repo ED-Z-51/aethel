@@ -276,13 +276,13 @@ public class MemoryService {
                 sb.append("【用户信息包】\n").append(profile.getSummary()).append("\n\n");
             }
 
-            // ── Part 4: 认知标签 ──
+            // ── Part 4: 认知标签（v2.3 优化：JSON → 自然语言格式化） ──
             sb.append("【认知标签】\n");
             if (profile.getStrengthTags() != null && !profile.getStrengthTags().isBlank()) {
-                sb.append("- 优势：").append(profile.getStrengthTags()).append("\n");
+                sb.append("- 优势：").append(formatTagJson(profile.getStrengthTags())).append("\n");
             }
             if (profile.getWeaknessTags() != null && !profile.getWeaknessTags().isBlank()) {
-                sb.append("- 待加强：").append(profile.getWeaknessTags()).append("\n");
+                sb.append("- 待加强：").append(formatTagJson(profile.getWeaknessTags())).append("\n");
             }
             sb.append("\n");
 
@@ -1362,10 +1362,10 @@ public class MemoryService {
         sb.append("当前阶段：").append(nullToEmpty(profile.getCurrentPhase())).append("\n");
         sb.append("每日可用：").append(profile.getDailyCapacity() != null ? profile.getDailyCapacity() + "h" : "未设定").append("\n");
         if (profile.getStrengthTags() != null && !profile.getStrengthTags().isBlank()) {
-            sb.append("优势：").append(profile.getStrengthTags()).append("\n");
+            sb.append("优势：").append(formatTagJson(profile.getStrengthTags())).append("\n");
         }
         if (profile.getWeaknessTags() != null && !profile.getWeaknessTags().isBlank()) {
-            sb.append("待加强：").append(profile.getWeaknessTags()).append("\n");
+            sb.append("待加强：").append(formatTagJson(profile.getWeaknessTags())).append("\n");
         }
         if (profile.getStrategyNotes() != null && !profile.getStrategyNotes().isBlank()) {
             sb.append("策略：").append(profile.getStrategyNotes()).append("\n");
@@ -1377,6 +1377,44 @@ public class MemoryService {
             sb.append("摘要：").append(profile.getSummary()).append("\n");
         }
         return sb.toString();
+    }
+
+    /**
+     * 将 JSON 标签数组格式化为自然语言文本。
+     * 输入: [{"tag":"执行力强","confidence":"high","reason":"基于12次交互验证"}]
+     * 输出: 执行力强（置信度：高，依据：基于12次交互验证）
+     */
+    private String formatTagJson(String jsonTags) {
+        if (jsonTags == null || jsonTags.isBlank()) return "";
+        try {
+            var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+            JsonNode arr = mapper.readTree(jsonTags);
+            if (!arr.isArray() || arr.isEmpty()) return jsonTags;
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < arr.size(); i++) {
+                JsonNode tag = arr.get(i);
+                if (i > 0) sb.append("；");
+                sb.append(nullToEmpty(tag.has("tag") ? tag.get("tag").asText() : ""));
+                String confidence = tag.has("confidence") ? tag.get("confidence").asText("") : "";
+                if (!confidence.isBlank()) {
+                    String label = switch (confidence) {
+                        case "high" -> "高";
+                        case "medium" -> "中";
+                        case "low" -> "低";
+                        default -> confidence;
+                    };
+                    sb.append("（置信度：").append(label);
+                    if (tag.has("reason") && !tag.get("reason").asText("").isBlank()) {
+                        sb.append("，依据：").append(tag.get("reason").asText());
+                    }
+                    sb.append("）");
+                }
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            log.warn("格式化标签JSON失败，使用原始文本: {}", e.getMessage());
+            return jsonTags;
+        }
     }
 
 }
