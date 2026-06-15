@@ -279,10 +279,24 @@ public class AgentController {
             com.fasterxml.jackson.databind.JsonNode root = objectMapper.readTree(cleanJson);
             com.fasterxml.jackson.databind.JsonNode filledPhases = root.get("phases");
 
+            // 合并：只将 AI 补齐的分类内容写回原始 phases，保留原有字段
+            List<Map<String, Object>> mergedPhases = new ArrayList<>();
+            if (filledPhases != null && filledPhases.isArray()) {
+                for (int i = 0; i < filledPhases.size() && i < phases.size(); i++) {
+                    Map<String, Object> original = phases.get(i);
+                    com.fasterxml.jackson.databind.JsonNode filled = filledPhases.get(i);
+                    Map<String, Object> merged = new LinkedHashMap<>(original);
+                    if (filled.has("goals")) merged.put("goals", objectMapper.treeToValue(filled.get("goals"), List.class));
+                    if (filled.has("daily_tasks")) merged.put("daily_tasks", objectMapper.treeToValue(filled.get("daily_tasks"), List.class));
+                    if (filled.has("milestones")) merged.put("milestones", objectMapper.treeToValue(filled.get("milestones"), List.class));
+                    mergedPhases.add(merged);
+                }
+            }
+
             return ApiResponse.success(Map.of(
                     "complete", false,
                     "message", "已补齐缺失维度，请确认",
-                    "phases", objectMapper.treeToValue(filledPhases, List.class),
+                    "phases", mergedPhases.isEmpty() ? objectMapper.treeToValue(filledPhases, List.class) : mergedPhases,
                     "phase_checks", phaseChecks
             ));
 
