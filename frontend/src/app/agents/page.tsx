@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react"
 import { AppLayout } from "@/components/app-layout"
-import { Users, Brain, Heart, Zap, LoaderCircle, FileText, CheckCircle, AlertCircle, ChevronDown, X, Info, MessageSquare } from "lucide-react"
+import { Users, Brain, Heart, Zap, User, LoaderCircle, FileText, CheckCircle, AlertCircle, ChevronDown, X, Info, MessageSquare } from "lucide-react"
 import { agentsApi } from "@/lib/api"
 import type { ApiAgent } from "@/lib/types"
 import Link from "next/link"
@@ -11,12 +11,14 @@ const ROLE_ICONS: Record<string, typeof Brain> = {
   "知识教练型": Brain,
   "心理陪伴型": Heart,
   "效率监督型": Zap,
+  "自定义": User,
 }
 
 const ROLE_COLORS: Record<string, string> = {
   "知识教练型": "bg-blue-500/10 text-blue-600",
   "心理陪伴型": "bg-pink-500/10 text-pink-600",
   "效率监督型": "bg-orange-500/10 text-orange-600",
+  "自定义": "bg-purple-500/10 text-purple-600",
 }
 
 interface ReportItem {
@@ -171,7 +173,7 @@ function CreateAgentModal({
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder={`给我的 ${templateRole} 起个名字...`}
+              placeholder={templateRole === "自定义" ? "给自定义 Agent 起个名字..." : `给我的 ${templateRole} 起个名字...`}
               autoFocus
               className="w-full px-3 py-2 rounded-lg border border-border bg-background text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary"
             />
@@ -183,7 +185,7 @@ function CreateAgentModal({
             <textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder={`描述这个 ${templateRole} 的专长和定位...`}
+              placeholder={templateRole === "自定义" ? "输入这个 Agent 的完整角色定义和行为方式，它完全按你描述的来工作..." : `描述这个 ${templateRole} 的专长和定位...`}
               rows={3}
               className="w-full px-3 py-2 rounded-lg border border-border bg-background text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary resize-none"
             />
@@ -314,6 +316,7 @@ export default function AgentsPage() {
     { icon: Brain, title: "知识教练型", description: "专业的学科辅导，提供结构化学习建议", color: "bg-blue-500/10 text-blue-600" },
     { icon: Heart, title: "心理陪伴型", description: "情绪支持与心理健康关怀", color: "bg-pink-500/10 text-pink-600" },
     { icon: Zap, title: "效率监督型", description: "督促执行，提供时间管理建议", color: "bg-orange-500/10 text-orange-600" },
+    { icon: User, title: "自定义", description: "完全由你自己定义角色的行为方式", color: "bg-purple-500/10 text-purple-600" },
   ]
 
   return (
