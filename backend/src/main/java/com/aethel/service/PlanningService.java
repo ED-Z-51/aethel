@@ -775,6 +775,8 @@ public class PlanningService {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("plan_id", plan.getPlanId());
         result.put("goal", plan.getGoal());
+        result.put("duration_weeks", plan.getDurationWeeks());
+        result.put("daily_hours", plan.getDailyHours());
         result.put("status", plan.getStatus());
         result.put("phases", phaseList);
         result.put("current_phase", currentPhaseMap);
