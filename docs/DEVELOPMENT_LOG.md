@@ -913,10 +913,61 @@ f186716 refactor: 统一plan_tasks.type→task_category，废弃type字段
   - 如果 TypeError → 网络/代理连接中断
 - [ ] 🟡 番茄钟日报文案（elapsed vs duration 展示优化）
 
+---
+## 2026-06-15 Session 18 — 全面 E2E 集成测试执行（19 方面全覆盖）
+
+> **测试方案**: `docs/端到端集成测试方案_v3_综合版.md`
+> **测试结果**: `docs/集成测试执行报告.md`
+
+### 执行概要
+- **19 个测试方面全部执行完毕**，覆盖 65+ API 端点、16 张数据表、22 种用户行为模式
+- 总测试步骤 ~130+，数据完整性检查 C1-C8 全部通过
+- **总体通过率: ~80%**，核心功能完整
+
+### 测试结果亮点
+
+| 方面 | 通过率 | 关键状态 |
+|:----:|:------:|:---------|
+| 番茄钟生命周期 | 11/11 (100%) | start→pause→resume→complete 全流程 ✅ |
+| 报告系统+零封 | 8/8 (100%) | 日报/周报/月报/零封/跨周期全部正常 ✅ |
+| API Key 切换 | 4/4 (100%) | CRUD 全部通过 ✅ |
+| 跨天数据 | 3/3 (100%) | 跨天完成/忽略/恢复正常 ✅ |
+| 偏科保护 | 4/4 (100%) | phases 数不被覆盖 ✅ |
+| 全链路场景 | 15/15 (100%) | 变更传播矩阵全部验证通过 ✅ |
+| 日历边界 | 4/4 (100%) | 1月/2月/闰年/跨年全部正常 ✅ |
+| 认证系统 | ✅ | 无Token→401(已修复)，无效Token→401 ✅ |
+| 月报类型 | ✅ | 返回 period=monthly(之前返回weekly，已修复) ✅ |
+| 信息包 | ✅ | 含 milestones(之前缺失，已修复) ✅ |
+
+### 发现的问题
+
+**🟡 P1 问题 (3项):**
+1. Agent 报告生成需关联主目标，但关联后仍返回 400 — 需检查链路逻辑
+2. `POST /api/plans/adjust` 返回 400 — 参数格式需确认
+3. 前端 `setInput("")` 在 `await` 前执行，发送失败后输入内容丢失
+
+**🔵 P2 问题 (2项):**
+1. `pendingDraft` 是 React state，导航后丢失
+2. API 字段 snake_case/camelCase 混用
+
+### 当前进度
+- 第一阶段：✅ 100%
+- 第二阶段：✅ ~95%
+- 第三阶段：⏳ ~10%
+- 集成测试：✅ 19方面全覆盖
+
+### 下次开始前要了解的事
+1. 完整测试结果见 `docs/集成测试执行报告.md`，包含所有 19 方面详细记录
+2. 5 个待修复项中，P1 的 Agent 报告链路和 adjust 参数是核心
+3. 前端输入丢失修复：将 `setInput("")` 移到 await 成功分支内
+4. 当前分支 `feature`，工作区干净（仅 docs/答辩文档.md 未跟踪）
+
 ### 本次 git log
 ```
-ebb4b2c fix(backend): OkHttp readTimeout 200s→120s
-2ad9cda fix(chat): handleSend 诊断 + SyntaxError + extractPlan catch 细化
+（尚未提交 — 测试执行报告已写入 docs/集成测试执行报告.md）
+```
+
+---
 4a8b4b0 fix(plan): 自动修正 duration_weeks 为阶段 max(week_end)
 dd61a01 feat(plan): syncProfileWithPlan 追加变更记录 + 审计日志
 17e42f8 docs: 同步端到端集成测试方案及执行报告
