@@ -1,4 +1,4 @@
-﻿"use client"
+"use client"
 
 import { AppLayout } from "@/components/app-layout"
 import { ConversationList } from "@/components/conversation-list"
@@ -32,7 +32,7 @@ function PlanSummaryCard({ draft, onConfirm, onAdjust, saving }: { draft: any; o
           <div key={i} className="p-2 rounded-md border border-border bg-background/50">
             <p className="text-xs font-medium">{ph.name}</p>
             {ph.description && <p className="text-[10px] text-muted-foreground mt-0.5">{ph.description}</p>}
-            <p className="text-[10px] text-muted-foreground mt-0.5">第{ph.week_start}-{ph.week_end}周</p>
+            <p className="text-[10px] text-muted-foreground mt-0.5">第{ph.week_start}-{ph.week_end}周{(ph.daily_hours || ph.dailyHours) ? ` · ${ph.daily_hours || ph.dailyHours}h/天` : ""}</p>
             {hasNewFormat ? (
               <div className="mt-1 space-y-0.5">
                 {goals.length > 0 && <p className="text-[10px] text-blue-600">📌 目标：{goals.map((g: any) => g.title + (g.target ? '→' + g.target : '')).join('、')}</p>}

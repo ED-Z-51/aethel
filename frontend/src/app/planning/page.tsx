@@ -35,6 +35,7 @@ interface StageDisplay {
   name: string
   startDate: string
   endDate: string
+  dailyHours?: number
   progress: number
   status: "completed" | "active" | "pending"
   goals: GoalItem[]
@@ -81,6 +82,7 @@ export default function PlanningPage() {
           endDate: phase.endDate || "",
           progress: phase.progress || 0,
           status: phase.status || "pending",
+          dailyHours: phase.daily_hours || phase.dailyHours || undefined,
           goals: (phase.goals || []).map((g: any) => ({
             taskId: g.taskId || g.task_id || "",
             title: g.title || "",
@@ -192,9 +194,9 @@ export default function PlanningPage() {
     try { const res = await planningApi.deleteTask(taskId); if (res.code !== 200) { alert(res.message || "删除任务失败"); return }; await loadPlan() } catch { alert("删除任务失败") }
   }
 
-  const handleSavePhaseEdit = async (phaseId: string, name: string, startDate: string, endDate: string, status?: string) => {
+  const handleSavePhaseEdit = async (phaseId: string, name: string, startDate: string, endDate: string, status?: string, dailyHours?: number) => {
     try {
-      const res = await planningApi.updatePhase({ phaseId, name: name || undefined, startDate: startDate || undefined, endDate: endDate || undefined, status })
+      const res = await planningApi.updatePhase({ phaseId, name: name || undefined, startDate: startDate || undefined, endDate: endDate || undefined, status, dailyHours })
       if (res.code !== 200) throw new Error(res.message)
     } catch { /* 静默 */ }
   }
@@ -377,6 +379,14 @@ export default function PlanningPage() {
                           onChange={(e) => { const ns = [...stages]; ns[stageIndex] = { ...ns[stageIndex], endDate: e.target.value }; setStages(ns) }}
                           onBlur={() => handleSavePhaseEdit(stage.phaseId, stage.name, stage.startDate, stage.endDate, stage.status)}
                           className="text-xs flex-1 px-1.5 py-0.5 rounded border border-border bg-background focus:outline-none" />
+                        <span className="text-xs text-muted-foreground">每日</span>
+                        <input type="number" min="0" max="24" step="1"
+                          value={stage.dailyHours ?? ""}
+                          onChange={(e) => { const ns = [...stages]; ns[stageIndex] = { ...ns[stageIndex], dailyHours: e.target.value ? Number(e.target.value) : undefined }; setStages(ns) }}
+                          onBlur={(e) => handleSavePhaseEdit(stage.phaseId, stage.name, stage.startDate, stage.endDate, stage.status, e.target.value ? Number(e.target.value) : undefined)}
+                          placeholder="h"
+                          className="w-14 text-xs px-1.5 py-0.5 rounded border border-border bg-background focus:outline-none" />
+                        <span className="text-xs text-muted-foreground">h</span>
                       </div>
                     </div>
                   ) : (
@@ -389,6 +399,7 @@ export default function PlanningPage() {
                       </h2>
                       <p className="text-xs text-muted-foreground">
                         {stage.startDate && stage.endDate ? `${formatDate(stage.startDate)} - ${formatDate(stage.endDate)}` : ""}
+                        {stage.dailyHours ? ` · ${stage.dailyHours}h/天` : ""}
                       </p>
                     </>
                   )}

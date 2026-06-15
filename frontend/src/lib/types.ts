@@ -188,6 +188,7 @@ export interface ApiPlanPhase {
   description?: string
   week_start: number
   week_end: number
+  daily_hours?: number
   start_date?: string
   end_date?: string
   progress: number

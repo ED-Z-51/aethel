@@ -229,7 +229,7 @@ public class MemoryService {
                 + "6. 即使只是微调，也要输出完整的 JSON\n\n"
                 + "正确格式示例：\n"
                 + "规划已确认并保存，以下是详细内容。\n"
-                + "[SAVE_PLAN]{\"goal\":\"用户目标\",\"duration_weeks\":数字,\"daily_hours\":数字,\"phases\":[{\"name\":\"阶段名\",\"week_start\":1,\"week_end\":4,\"goals\":[{\"title\":\"科目\",\"target\":\"要达成的程度\"}],\"daily_tasks\":[{\"title\":\"具体任务\",\"estimated_minutes\":30}],\"milestones\":[{\"date\":\"YYYY-MM-DD\",\"title\":\"事件名\"}]}]}[/SAVE_PLAN]\n\n"
+                + "[SAVE_PLAN]{\"goal\":\"用户目标\",\"duration_weeks\":数字,\"daily_hours\":数字,\"phases\":[{\"name\":\"阶段名\",\"week_start\":1,\"week_end\":4,\"daily_hours\":8,\"goals\":[{\"title\":\"科目\",\"target\":\"要达成的程度\"}],\"daily_tasks\":[{\"title\":\"具体任务\",\"estimated_minutes\":30}],\"milestones\":[{\"date\":\"YYYY-MM-DD\",\"title\":\"事件名\"}]}]}[/SAVE_PLAN]\n\n"
                 + "每个阶段包含三类内容——goals（阶段目标）、daily_tasks（每日任务）、milestones（里程碑事件）。";
     }
 
@@ -567,8 +567,9 @@ public class MemoryService {
             sb.append("6. 即使只是微调，也要输出完整的 JSON\n\n");
             sb.append("正确格式示例：\n");
             sb.append("规划已确认并保存，以下是详细内容。\n");
-            sb.append("[SAVE_PLAN]{\"goal\":\"用户目标\",\"duration_weeks\":数字,\"daily_hours\":数字,\"phases\":[{\"name\":\"阶段名\",\"week_start\":1,\"week_end\":4,\"goals\":[{\"title\":\"科目\",\"target\":\"要达成的程度\"}],\"daily_tasks\":[{\"title\":\"具体任务\",\"estimated_minutes\":30}],\"milestones\":[{\"date\":\"YYYY-MM-DD\",\"title\":\"事件名\"}]}]}[/SAVE_PLAN]\n\n");
-            sb.append("每个阶段包含三类内容——goals（阶段目标，描述程度）、daily_tasks（每日具体动作）、milestones（具体日期的事件）。");
+            sb.append("[SAVE_PLAN]{\"goal\":\"用户目标\",\"duration_weeks\":数字,\"daily_hours\":数字,\"phases\":[{\"name\":\"阶段名\",\"week_start\":1,\"week_end\":4,\"daily_hours\":8,\"goals\":[{\"title\":\"科目\",\"target\":\"要达成的程度\"}],\"daily_tasks\":[{\"title\":\"具体任务\",\"estimated_minutes\":30}],\"milestones\":[{\"date\":\"YYYY-MM-DD\",\"title\":\"事件名\"}]}]}[/SAVE_PLAN]\n\n");
+            sb.append("每个阶段包含三类内容——goals（阶段目标，描述程度）、daily_tasks（每日具体动作）、milestones（具体日期的事件）。\n");
+            sb.append("⚠️ 每个阶段可以有不同的 daily_hours（每日可用小时数），如果某个阶段不填则默认与顶层的 daily_hours 一致。\n");
 
             log.debug("buildFullPrompt: complete for user={}, promptLen={}, elapsed={}ms",
                     userId, sb.length(), System.currentTimeMillis() - mark);
@@ -870,14 +871,26 @@ public class MemoryService {
     public void generateProfileFromConversation(String userId, Plan plan) {
         UserProfile profile = new UserProfile();
         profile.setGoal(plan.getGoal());
-        profile.setDailyCapacity(plan.getDailyHours());
+
+        // 优先用第一个阶段的 daily_hours，没有则用规划全局值
+        java.math.BigDecimal effectiveHours = plan.getDailyHours();
+        String phaseName = null;
         try {
             List<PlanPhase> phases = planPhaseMapper.findByPlanId(plan.getPlanId());
-            if (!phases.isEmpty()) profile.setCurrentPhase(phases.get(0).getName());
+            if (!phases.isEmpty()) {
+                phaseName = phases.get(0).getName();
+                if (phases.get(0).getDailyHours() != null) {
+                    effectiveHours = phases.get(0).getDailyHours();
+                }
+            }
         } catch (Exception ignored) {}
+        profile.setDailyCapacity(effectiveHours);
+        if (phaseName != null) profile.setCurrentPhase(phaseName);
+
         if (profile.getCurrentPhase() == null) profile.setCurrentPhase(plan.getGoal());
+        String hoursText = effectiveHours != null ? effectiveHours + "h" : "未设定";
         profile.setSummary("用户目标：" + nullToEmpty(plan.getGoal())
-                + "。每日可用：" + (plan.getDailyHours() != null ? plan.getDailyHours() + "h" : "未设定")
+                + "。每日可用：" + hoursText
                 + "。已制定分阶段学习规划。");
         try {
             List<String> recentConvIds = chatMessageMapper.findRecentConversations(userId, 3);
@@ -1242,7 +1255,7 @@ public class MemoryService {
                 + "===/PROCESS_RESULT===\n\n"
                 + "如果 action = show_plan，必须在自然语言之后、PROCESS_RESULT 之前输出 [SAVE_PLAN]...[/SAVE_PLAN]。\n"
                 + "⚠️ 重要：输出的 SAVE_PLAN 必须包含用户当前规划的**全部阶段**（不能只输出被调整的阶段），"
-                + "且必须包含 goal / duration_weeks / daily_hours / phases 所有顶层字段，不允许使用回退默认值。\n"
+                + "且必须包含 goal / duration_weeks / daily_hours / phases 所有顶层字段，phases 中每个阶段可带 daily_hours，不允许使用回退默认值。\n"
                 + "如果 action = finalize，告诉用户「没有需要调整的，可以确认日报了」。\n"
                 + "如果 action = user_adjust，告诉用户「你的调整方案可行，可以直接修改规划」。";
 

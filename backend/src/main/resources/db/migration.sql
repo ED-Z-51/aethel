@@ -11,6 +11,10 @@ ALTER TABLE agents ADD COLUMN description TEXT COMMENT '用户自定义描述，
 -- 2026-06-14: user_api_keys 表补充 provider 列（实体映射需要）
 ALTER TABLE user_api_keys ADD COLUMN provider VARCHAR(50) DEFAULT 'custom' COMMENT 'API 提供商' AFTER user_id;
 
+-- 2026-06-15: plan_phases 表新增 daily_hours 列（各阶段独立每日可用小时）
+-- NULL 表示沿用 plans.daily_hours 全局默认值
+ALTER TABLE plan_phases ADD COLUMN daily_hours DECIMAL(4,1) DEFAULT NULL COMMENT '本阶段每日可用小时数，NULL表示沿用规划的全局默认值';
+
 -- ============================================================
 -- daily_reports 表：日报历史
 -- ============================================================

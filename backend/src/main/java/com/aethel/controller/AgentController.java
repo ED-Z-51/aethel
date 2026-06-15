@@ -117,7 +117,7 @@ public class AgentController {
             // 3. 构造提取指令：用 JSON 生成器角色，避免与私人 Agent 角色冲突
             String extractPrompt = "你是一个 JSON 生成器。根据以下对话历史，输出一个完整的规划草案 JSON。"
                     + "只输出 JSON，不要有任何其他文字。\n\n对话历史：\n" + conversationText
-                    + "\n\nJSON 格式：{\"goal\":\"...\",\"duration_weeks\":数字,\"daily_hours\":数字,\"phases\":[{\"name\":\"...\",\"description\":\"...\",\"week_start\":1,\"week_end\":4,\"goals\":[{\"title\":\"...\",\"target\":\"...\"}],\"daily_tasks\":[{\"title\":\"...\",\"estimated_minutes\":30}],\"milestones\":[{\"date\":\"YYYY-MM-DD\",\"title\":\"...\"}]}]}"
+                    + "\n\nJSON 格式：{\"goal\":\"...\",\"duration_weeks\":数字,\"daily_hours\":数字,\"phases\":[{\"name\":\"...\",\"description\":\"...\",\"week_start\":1,\"week_end\":4,\"daily_hours\":数字,\"goals\":[{\"title\":\"...\",\"target\":\"...\"}],\"daily_tasks\":[{\"title\":\"...\",\"estimated_minutes\":30}],\"milestones\":[{\"date\":\"YYYY-MM-DD\",\"title\":\"...\"}]}]}"
                     + "（当前日期 " + java.time.LocalDate.now() + "，所有里程碑日期必须使用当前日期之后的日期）";
 
             // 4. 调用 LLM（纯 JSON 角色，不含私人 Agent 的 System Prompt）
@@ -162,6 +162,7 @@ public class AgentController {
                         + "      \"description\": \"阶段描述\",\n"
                         + "      \"week_start\": 1,\n"
                         + "      \"week_end\": 4,\n"
+                        + "      \"daily_hours\": 数字,\n"
                         + "      \"goals\": [{\"title\": \"科目\", \"target\": \"达成的程度\"}],\n"
                         + "      \"daily_tasks\": [{\"title\": \"具体任务\", \"estimated_minutes\": 30}],\n"
                         + "      \"milestones\": [{\"date\": \"YYYY-MM-DD\", \"title\": \"事件名\"}]\n"

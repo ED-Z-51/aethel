@@ -59,6 +59,7 @@ public class PlanningService {
                 + "      \"description\": \"阶段描述\",\n"
                 + "      \"week_start\": 1,\n"
                 + "      \"week_end\": 4,\n"
+                + "      \"daily_hours\": 8,\n"
                 + "      \"goals\": [\n"
                 + "        {\"title\": \"科目名\", \"target\": \"该阶段结束要达成的程度\"}\n"
                 + "      ],\n"
@@ -71,6 +72,7 @@ public class PlanningService {
                 + "    }\n"
                 + "  ]\n"
                 + "}\n"
+                + "每个阶段可以有不同的 daily_hours（每日可用小时数），如果某个阶段不填则默认与顶层的 daily_hours 一致。\n"
                 + "goals 描述程度（如'掌握2000词'），不是动作。\n"
                 + "daily_tasks 是每天能执行的具体动作。\n"
                 + "milestones 必须含具体日期。\n"
@@ -99,6 +101,9 @@ public class PlanningService {
                 phaseMap.put("description", phaseNode.has("description") ? phaseNode.get("description").asText() : "");
                 phaseMap.put("week_start", phaseNode.get("week_start").asInt());
                 phaseMap.put("week_end", phaseNode.get("week_end").asInt());
+                if (phaseNode.has("daily_hours") && !phaseNode.get("daily_hours").isNull()) {
+                    phaseMap.put("daily_hours", phaseNode.get("daily_hours").asDouble());
+                }
 
                 // v2.2: 解析三段结构
                 List<Map<String, Object>> goalList = new ArrayList<>();
@@ -206,7 +211,8 @@ public class PlanningService {
                 + "- 错误的例子：'数学二：高等数学系统巩固' → 这是阶段描述，不是每日任务\n"
                 + "- 正确的例子：'看武忠祥基础篇视频1节+做对应660题20道' → 这是每天能做的具体动作\n"
                 + "- goals 描述要达成的程度，不是动作本身\n"
-                + "- milestones 必须含具体日期\n\n"
+                + "- milestones 必须含具体日期\n"
+                + "- 每个阶段可以有不同的 daily_hours（每日可用小时数），如果某个阶段不填则默认与顶层的 daily_hours 一致。\n\n"
                 + "只输出 JSON，不要包含其他文字说明。JSON 格式：\n"
                 + "{\n"
                 + "  \"phases\": [\n"
@@ -215,6 +221,7 @@ public class PlanningService {
                 + "      \"description\": \"阶段描述\",\n"
                 + "      \"week_start\": 1,\n"
                 + "      \"week_end\": 4,\n"
+                + "      \"daily_hours\": 8,\n"
                 + "      \"start_date\": \"YYYY-MM-DD\",\n"
                 + "      \"end_date\": \"YYYY-MM-DD\",\n"
                 + "      \"goals\": [\n"
@@ -283,6 +290,9 @@ public class PlanningService {
                         ? phaseNode.get("description").asText() : null);
                 phase.setWeekStart(phaseNode.get("week_start").asInt());
                 phase.setWeekEnd(phaseNode.get("week_end").asInt());
+                if (phaseNode.has("daily_hours") && !phaseNode.get("daily_hours").isNull()) {
+                    phase.setDailyHours(java.math.BigDecimal.valueOf(phaseNode.get("daily_hours").asDouble()));
+                }
 
                 // 计算阶段起止日期
                 LocalDate phaseStart = planStartDate.plusWeeks(phase.getWeekStart() - 1);
@@ -513,6 +523,9 @@ public class PlanningService {
             }
             phase.setDescription((String) pd.getOrDefault("description", ""));
             phase.setWeekStart(ws); phase.setWeekEnd(we);
+            if (pd.containsKey("daily_hours") && pd.get("daily_hours") != null) {
+                phase.setDailyHours(java.math.BigDecimal.valueOf(((Number) pd.get("daily_hours")).doubleValue()));
+            }
             phase.setStartDate(psd.plusWeeks(ws - 1));
             phase.setEndDate(psd.plusWeeks(we).minusDays(1));
             if (isNew) {
@@ -748,6 +761,7 @@ public class PlanningService {
             phaseMap.put("week_end", phase.getWeekEnd());
             phaseMap.put("start_date", phase.getStartDate() != null ? phase.getStartDate().toString() : null);
             phaseMap.put("end_date", phase.getEndDate() != null ? phase.getEndDate().toString() : null);
+            phaseMap.put("daily_hours", phase.getDailyHours());
             phaseMap.put("description", phase.getDescription());
             phaseMap.put("progress", realProgress);
             phaseMap.put("status", phaseStatus);
@@ -1102,6 +1116,7 @@ public class PlanningService {
         phase.setWeekEnd(request.getWeekEnd());
         phase.setStartDate(request.getStartDate());
         phase.setEndDate(request.getEndDate());
+        phase.setDailyHours(request.getDailyHours());
         phase.setProgress(BigDecimal.ZERO);
         planPhaseMapper.insert(phase);
 
@@ -1133,6 +1148,7 @@ public class PlanningService {
         if (request.getStartDate() != null) { changes.add(Map.of("field", "start_date", "old", phase.getStartDate() != null ? phase.getStartDate().toString() : "", "new", request.getStartDate().toString())); phase.setStartDate(request.getStartDate()); }
         if (request.getEndDate() != null) { changes.add(Map.of("field", "end_date", "old", phase.getEndDate() != null ? phase.getEndDate().toString() : "", "new", request.getEndDate().toString())); phase.setEndDate(request.getEndDate()); }
         if (request.getStatus() != null) { changes.add(Map.of("field", "status", "old", phase.getStatus() != null ? phase.getStatus() : "", "new", request.getStatus())); phase.setStatus(request.getStatus()); }
+        if (request.getDailyHours() != null) { changes.add(Map.of("field", "daily_hours", "old", phase.getDailyHours() != null ? phase.getDailyHours().toString() : "null", "new", request.getDailyHours().toString())); phase.setDailyHours(request.getDailyHours()); }
         planPhaseMapper.updateById(phase);
 
         String desc = changes.isEmpty() ? "更新阶段: " + phase.getName()
@@ -1551,31 +1567,58 @@ public class PlanningService {
         } else {
             // 已有画像：同步 goal 和 currentPhase，保持与规划一致
             existing.setGoal(plan.getGoal());
-            if (plan.getDailyHours() != null) {
-                // 如果 daily_capacity 发生变化，在 summary 末尾追加记录
+
+            // 取当前活跃阶段的 daily_hours 同步到画像；若无活跃阶段则用规划的全局默认值
+            java.math.BigDecimal phaseDailyHours = null;
+            String phaseName = null;
+            try {
+                List<PlanPhase> phases = planPhaseMapper.findByPlanId(plan.getPlanId());
+                if (!phases.isEmpty()) {
+                    // 找当前活跃阶段
+                    LocalDate today = LocalDate.now();
+                    for (PlanPhase p : phases) {
+                        if (p.getStartDate() != null && p.getEndDate() != null
+                                && !today.isBefore(p.getStartDate()) && !today.isAfter(p.getEndDate())) {
+                            if (p.getDailyHours() != null) {
+                                phaseDailyHours = p.getDailyHours();
+                            }
+                            phaseName = p.getName();
+                            break;
+                        }
+                    }
+                    // 没找到活跃阶段则取第一个阶段
+                    if (phaseName == null) {
+                        phaseName = phases.get(0).getName();
+                        if (phases.get(0).getDailyHours() != null) {
+                            phaseDailyHours = phases.get(0).getDailyHours();
+                        }
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("同步画像阶段信息失败: {}", e.getMessage());
+            }
+
+            java.math.BigDecimal effectiveHours = phaseDailyHours != null ? phaseDailyHours : plan.getDailyHours();
+            if (effectiveHours != null) {
                 if (existing.getDailyCapacity() != null
-                        && existing.getDailyCapacity().compareTo(plan.getDailyHours()) != 0) {
+                        && existing.getDailyCapacity().compareTo(effectiveHours) != 0) {
                     String note = "\n\n【系统记录】每日学习时长已更新: "
-                            + existing.getDailyCapacity() + "h → " + plan.getDailyHours()
+                            + existing.getDailyCapacity() + "h → " + effectiveHours
                             + "h（" + LocalDate.now() + "）";
                     String oldSummary = existing.getSummary();
                     existing.setSummary(oldSummary != null ? oldSummary + note : note);
                 }
-                existing.setDailyCapacity(plan.getDailyHours());
+                existing.setDailyCapacity(effectiveHours);
             }
-            // 取第一阶段名称作为 currentPhase
-            try {
-                List<PlanPhase> phases = planPhaseMapper.findByPlanId(plan.getPlanId());
-                if (!phases.isEmpty()) {
-                    existing.setCurrentPhase(phases.get(0).getName());
-                }
-            } catch (Exception e) {
-                log.warn("同步画像阶段名失败: {}", e.getMessage());
+
+            if (phaseName != null) {
+                existing.setCurrentPhase(phaseName);
             }
+
             existing.setLastUpdated(LocalDateTime.now());
             userProfileMapper.updateById(existing);
-            log.info("用户 {} 画像已同步规划: goal={}, phase={}",
-                    userId, plan.getGoal(), existing.getCurrentPhase());
+            log.info("用户 {} 画像已同步规划: goal={}, phase={}, daily_hours={}",
+                    userId, plan.getGoal(), existing.getCurrentPhase(), effectiveHours);
         }
     }
 

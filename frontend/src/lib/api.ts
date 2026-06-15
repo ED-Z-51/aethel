@@ -401,7 +401,7 @@ export const planningApi = {
     return post<void>("/plans/adjust/reject", { adjustment_id: adjustmentId })
   },
   // v2.0: 手动编辑 CRUD（注意：后端 Jackson 使用 SNAKE_CASE，字段名必须用下划线）
-  createPhase(data: { planId: string; name: string; description?: string; weekStart: number; weekEnd: number; startDate?: string; endDate?: string }) {
+  createPhase(data: { planId: string; name: string; description?: string; weekStart: number; weekEnd: number; startDate?: string; endDate?: string; dailyHours?: number }) {
     return post<{ phase_id: string; name: string }>("/plans/phases", {
       plan_id: data.planId,
       name: data.name,
@@ -410,9 +410,10 @@ export const planningApi = {
       week_end: data.weekEnd,
       start_date: data.startDate,
       end_date: data.endDate,
+      daily_hours: data.dailyHours,
     })
   },
-  updatePhase(data: { phaseId: string; name?: string; description?: string; weekStart?: number; weekEnd?: number; startDate?: string; endDate?: string; status?: string }) {
+  updatePhase(data: { phaseId: string; name?: string; description?: string; weekStart?: number; weekEnd?: number; startDate?: string; endDate?: string; status?: string; dailyHours?: number }) {
     return put<{ phase_id: string; updated: boolean }>("/plans/phases", {
       phase_id: data.phaseId,
       name: data.name,
@@ -422,6 +423,7 @@ export const planningApi = {
       start_date: data.startDate,
       end_date: data.endDate,
       status: data.status,
+      daily_hours: data.dailyHours,
     })
   },
   deletePhase(phaseId: string) {

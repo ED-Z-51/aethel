@@ -30,4 +30,7 @@ public class UpdatePhaseRequest {
 
     /** 手动状态覆盖（completed / active / pending） */
     private String status;
+
+    /** 本阶段每日可用小时数（NULL 表示沿用规划的全局默认值） */
+    private java.math.BigDecimal dailyHours;
 }

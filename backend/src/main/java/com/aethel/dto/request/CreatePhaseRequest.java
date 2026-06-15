@@ -33,4 +33,7 @@ public class CreatePhaseRequest {
     private LocalDate startDate;
 
     private LocalDate endDate;
+
+    /** 本阶段每日可用小时数（NULL 表示沿用规划的全局默认值） */
+    private java.math.BigDecimal dailyHours;
 }

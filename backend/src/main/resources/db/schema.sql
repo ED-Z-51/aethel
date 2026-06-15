@@ -139,6 +139,7 @@ CREATE TABLE `plan_phases` (
   `end_date` date DEFAULT NULL,
   `progress` decimal(4,3) DEFAULT '0.000',
   `status` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '手动状态覆盖(completed/active/pending)',
+  `daily_hours` decimal(4,1) DEFAULT NULL COMMENT '本阶段每日可用小时数，NULL表示沿用规划的全局默认值',
   PRIMARY KEY (`phase_id`),
   KEY `plan_id` (`plan_id`),
   CONSTRAINT `plan_phases_ibfk_1` FOREIGN KEY (`plan_id`) REFERENCES `plans` (`plan_id`) ON DELETE CASCADE
