@@ -114,38 +114,14 @@ public class AgentController {
                 return ApiResponse.error("对话历史为空，无法提取规划");
             }
 
-            // 3. 构造提取指令：纯 JSON，无 [SAVE_PLAN] 标签，后端直接解析
-            String extractPrompt = systemPrompt + "\n\n"
-                    + "【提取规划指令】\n"
-                    + "请根据以上用户信息（画像+规划+执行数据）以及下面的对话历史，提取或生成一份完整的学习规划草案。\n\n"
-                    + "规则：\n"
-                    + "1. 如果对话中已明确规划内容，直接提取；如果还不明确，根据用户目标合理规划\n"
-                    + "2. 每个阶段必须包含三类内容：goals（阶段目标）、daily_tasks（每日任务）、milestones（里程碑事件）\n"
-                    + "3. 三个数组都不能为空\n\n"
-                    + "【输出要求——严格遵循】\n"
-                    + "只输出纯 JSON，不要加任何其他文字、不要加 markdown 代码块、不要加 [SAVE_PLAN] 或 [/SAVE_PLAN] 标签。\n"
-                    + "JSON 格式：\n"
-                    + "{\n"
-                    + "  \"goal\": \"用户终极目标\",\n"
-                    + "  \"duration_weeks\": 数字,\n"
-                    + "  \"daily_hours\": 数字,\n"
-                    + "  \"phases\": [\n"
-                    + "    {\n"
-                    + "      \"name\": \"阶段名称\",\n"
-                    + "      \"description\": \"阶段描述\",\n"
-                    + "      \"week_start\": 1,\n"
-                    + "      \"week_end\": 4,\n"
-                    + "      \"goals\": [{\"title\": \"科目\", \"target\": \"达成的程度\"}],\n"
-                    + "      \"daily_tasks\": [{\"title\": \"具体任务\", \"estimated_minutes\": 30}],\n"
-                    + "      \"milestones\": [{\"date\": \"YYYY-MM-DD\", \"title\": \"事件名\"}]\n"
-                    + "    }\n"
-                    + "  ]\n"
-                    + "}\n\n"
-                    + "【重要：当前日期为 " + java.time.LocalDate.now() + "，所有里程碑日期必须使用当前日期之后的日期】\n\n"
-                    + "对话历史：\n" + conversationText;
+            // 3. 构造提取指令：用 JSON 生成器角色，避免与私人 Agent 角色冲突
+            String extractPrompt = "你是一个 JSON 生成器。根据以下对话历史，输出一个完整的规划草案 JSON。"
+                    + "只输出 JSON，不要有任何其他文字。\n\n对话历史：\n" + conversationText
+                    + "\n\nJSON 格式：{\"goal\":\"...\",\"duration_weeks\":数字,\"daily_hours\":数字,\"phases\":[{\"name\":\"...\",\"description\":\"...\",\"week_start\":1,\"week_end\":4,\"goals\":[{\"title\":\"...\",\"target\":\"...\"}],\"daily_tasks\":[{\"title\":\"...\",\"estimated_minutes\":30}],\"milestones\":[{\"date\":\"YYYY-MM-DD\",\"title\":\"...\"}]}]}"
+                    + "（当前日期 " + java.time.LocalDate.now() + "，所有里程碑日期必须使用当前日期之后的日期）";
 
-            // 4. 调用 LLM（与 private agent 同模型、同 System Prompt）
-            String llmReply = llmService.chatWithSystem(userId, extractPrompt, "请根据以上信息生成规划草案");
+            // 4. 调用 LLM（纯 JSON 角色，不含私人 Agent 的 System Prompt）
+            String llmReply = llmService.chatWithSystem(extractPrompt, "生成 JSON");
 
             // 5. 清理响应：移除可能的 markdown 代码块或多余字符
             String cleanJson = llmReply;
@@ -159,18 +135,42 @@ public class AgentController {
                 cleanJson = cleanJson.substring(braceStart, braceEnd + 1);
             }
 
-            // 6. 解析 JSON，失败则重试一次
+            // 6. 解析 JSON，失败则重试一次（用带用户画像的完整信息）
             Map<String, Object> planDraft = null;
             try {
                 planDraft = objectMapper.readValue(cleanJson, LinkedHashMap.class);
             } catch (Exception e1) {
                 log.warn("extract-plan 首次解析失败，重试一次: {}", e1.getMessage());
-                // 重试：更严格的 prompt，只要求输出 JSON
-                String retryPrompt = "你是一个 JSON 生成器。根据以下对话历史，输出一个完整的规划草案 JSON。"
-                        + "只输出 JSON，不要有任何其他文字。\n\n对话历史：\n" + conversationText
-                        + "\n\nJSON 格式：{\"goal\":\"...\",\"duration_weeks\":数字,\"daily_hours\":数字,\"phases\":[{\"name\":\"...\",\"description\":\"...\",\"week_start\":1,\"week_end\":4,\"goals\":[{\"title\":\"...\",\"target\":\"...\"}],\"daily_tasks\":[{\"title\":\"...\",\"estimated_minutes\":30}],\"milestones\":[{\"date\":\"YYYY-MM-DD\",\"title\":\"...\"}]}]}"
-                        + "（当前日期 " + java.time.LocalDate.now() + "，所有里程碑日期必须使用当前日期之后的日期）";
-                String retryReply = llmService.chatWithSystem(retryPrompt, "生成 JSON");
+                // 重试：改用完整用户信息辅助提取
+                String retryPrompt = systemPrompt + "\n\n"
+                        + "【提取规划指令】\n"
+                        + "请根据以上用户信息（画像+规划+执行数据）以及下面的对话历史，提取或生成一份完整的学习规划草案。\n\n"
+                        + "规则：\n"
+                        + "1. 如果对话中已明确规划内容，直接提取；如果还不明确，根据用户目标合理规划\n"
+                        + "2. 每个阶段必须包含三类内容：goals（阶段目标）、daily_tasks（每日任务）、milestones（里程碑事件）\n"
+                        + "3. 三个数组都不能为空\n\n"
+                        + "【输出要求——严格遵循】\n"
+                        + "只输出纯 JSON，不要加任何其他文字、不要加 markdown 代码块、不要加 [SAVE_PLAN] 或 [/SAVE_PLAN] 标签。\n"
+                        + "JSON 格式：\n"
+                        + "{\n"
+                        + "  \"goal\": \"用户终极目标\",\n"
+                        + "  \"duration_weeks\": 数字,\n"
+                        + "  \"daily_hours\": 数字,\n"
+                        + "  \"phases\": [\n"
+                        + "    {\n"
+                        + "      \"name\": \"阶段名称\",\n"
+                        + "      \"description\": \"阶段描述\",\n"
+                        + "      \"week_start\": 1,\n"
+                        + "      \"week_end\": 4,\n"
+                        + "      \"goals\": [{\"title\": \"科目\", \"target\": \"达成的程度\"}],\n"
+                        + "      \"daily_tasks\": [{\"title\": \"具体任务\", \"estimated_minutes\": 30}],\n"
+                        + "      \"milestones\": [{\"date\": \"YYYY-MM-DD\", \"title\": \"事件名\"}]\n"
+                        + "    }\n"
+                        + "  ]\n"
+                        + "}\n\n"
+                        + "【重要：当前日期为 " + java.time.LocalDate.now() + "，所有里程碑日期必须使用当前日期之后的日期】\n\n"
+                        + "对话历史：\n" + conversationText;
+                String retryReply = llmService.chatWithSystem(userId, retryPrompt, "请根据以上信息生成规划草案");
                 String retryClean = retryReply;
                 if (retryClean.contains("```")) {
                     retryClean = retryClean.replaceAll("(?s)```(?:json)?\\s*", "").trim();
@@ -249,11 +249,18 @@ public class AgentController {
                     + "  - phase_goal：阶段目标（该阶段结束时要达到的程度）\n"
                     + "  - daily_recurring：每日重复执行的具体任务\n"
                     + "  - milestone：有具体日期的重要事件\n\n"
+                    + "规则：\n"
+                    + "1. 保留每个阶段原有的 description、week_start、week_end 字段不变\n"
+                    + "2. 只补充缺失的 goals、daily_tasks、milestones 内容\n"
+                    + "3. 如果某个维度已有内容，不要重复添加\n\n"
                     + "输出格式（严格 JSON，不要包含 markdown 代码块标记）：\n"
                     + "{\n"
                     + "  \"phases\": [\n"
                     + "    {\n"
                     + "      \"name\": \"阶段名称\",\n"
+                    + "      \"description\": \"阶段描述\",\n"
+                    + "      \"week_start\": 1,\n"
+                    + "      \"week_end\": 4,\n"
                     + "      \"goals\": [{\"title\": \"科目\", \"target\": \"达成的程度\"}],\n"
                     + "      \"daily_tasks\": [{\"title\": \"任务\", \"estimated_minutes\": 数字}],\n"
                     + "      \"milestones\": [{\"date\": \"YYYY-MM-DD\", \"title\": \"事件\"}]\n"
