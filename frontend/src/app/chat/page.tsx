@@ -1,4 +1,4 @@
-"use client"
+﻿"use client"
 
 import { AppLayout } from "@/components/app-layout"
 import { ConversationList } from "@/components/conversation-list"
@@ -100,6 +100,18 @@ export default function ChatPage() {
 
   useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: "smooth" }) }, [messages])
 
+  // ⑥ pendingDraft 持久化：导航后恢复规划草案
+  useEffect(() => {
+    const saved = localStorage.getItem("aethel_pending_draft")
+    if (saved) {
+      try { setPendingDraft(JSON.parse(saved)) } catch { /* ignore corrupt data */ }
+    }
+  }, [])
+  useEffect(() => {
+    if (pendingDraft) localStorage.setItem("aethel_pending_draft", JSON.stringify(pendingDraft))
+    else localStorage.removeItem("aethel_pending_draft")
+  }, [pendingDraft])
+
   const loadConversationList = async () => {
     setConvLoading(true)
     try {
@@ -150,10 +162,14 @@ export default function ChatPage() {
     const msg = (text || input).trim()
     if (!msg || sending) return
 
-    // Bug: 如果用户打字"确认"且有待保存的规划草案，直接保存而非发消息给AI
+    // Fix: 确认规划时先await再清空，防止失败后输入丢失
     if (pendingDraft && (msg === "确认" || msg === "确认规划")) {
-      setInput("")
-      await handleConfirmPlan()
+      try {
+        await handleConfirmPlan()
+        setInput("")
+      } catch {
+        // 失败后保留输入，用户可重试
+      }
       return
     }
 

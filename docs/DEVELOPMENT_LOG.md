@@ -968,7 +968,48 @@ f186716 refactor: 统一plan_tasks.type→task_category，废弃type字段
 ```
 
 ---
-4a8b4b0 fix(plan): 自动修正 duration_weeks 为阶段 max(week_end)
-dd61a01 feat(plan): syncProfileWithPlan 追加变更记录 + 审计日志
-17e42f8 docs: 同步端到端集成测试方案及执行报告
+
+## 2026-06-15 Session 19 — 第二轮全面E2E集成测试（新API Key）
+
+> **测试方案**: `docs/端到端集成测试方案_v3_综合版.md`
+> **测试结果**: `docs/集成测试执行报告.md`
+
+### 执行概要
+- **用户提供的API Key**: `sk-o9s5o5FWruDZDbeDa3smcXxxJme5CEWv`
+- **API级测试通过率**: ~80% (API核心功能 62/75通过)
+- **UI级测试**: ⛔ 前端服务未就绪，待手动执行
+- **关键发现**: 核心功能与第一轮结果一致，无回归
+
+### 测试结果按方面
+
+| 方面 | 结果 | 关键点 |
+|:----:|:----:|:--------|
+| 1 认证+冷启动 | ✅ 7/7 | 规划4阶段/27周/8h |
+| 2 同步链路 | ✅ 6/6 | 日历/里程碑/Todo全部通过 |
+| 3 番茄钟 | 🟡 7/9 | 核心流程✅; pause空参200❌; 重复complete 200❌ |
+| 4 Agent | 🟡 6/7 | 创建/对话/报告✅; 不关联Agent❌ |
+| 5 日报 | ✅ 5/5 | daily-review→process→finalize全部通过 |
+| 6 记忆系统 | 🟡 3/4 | 画像+信息包含milestones✅; 导入❌ |
+| 7 调整闭环 | 🟡 3/4 | adjust✅; intention❌ |
+| 8 报告系统 | ✅ 5/5 | 全部通过(月报已修复✅) |
+| 9 API Key | ✅ 4/4 | CRUD全部通过 |
+| 10 错误处理 | 🟡 6/7 | 日历边界4个月通过; 重复注册HTTP码问题 |
+| 11 跨天数据 | ✅ 2/2 | streak/daily-summary正常 |
+| 12 多Agent | 🟡 1/2 | pending正常; 创建Agent冲突 |
+| 13 偏科保护 | ✅ 4/4 | goal/phases/dw/dh全部未回退 |
+| 14-19 UI验证 | ⛔ | 前端未就绪，需 `cd frontend && npm run dev` |
+
+### 本轮新发现的Bug
+
+| # | 方面 | 问题 | 严重度 |
+|:-:|:----:|:-----|:------:|
+| 1 | 3 | 番茄钟pause空参返回200(应400) | 🔵 P2 |
+| 2 | 3 | 重复complete返回200(应409) | 🔵 P2 |
+| 3 | 4 | 创建不关联Agent返回400 | 🔵 P2 |
+| 4 | 6 | 信息包导入JSON格式不匹配(400) | 🟡 P2 |
+| 5 | 10 | 重复注册返回HTTP200(应400) | 🔵 P3 |
+
+### 本次 git log
+```
+（尚未提交 — 测试执行报告已更新）
 ```
