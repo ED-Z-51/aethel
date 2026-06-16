@@ -94,29 +94,7 @@ export interface Message {
   agentId: string
 }
 
-// ========== 规划调整相关类型 ==========
-
-export type AdjustmentStatus = 'pending' | 'accepted' | 'rejected' | 'modified'
-
-export interface PlanAdjustment {
-  id: string
-  planId: string
-  reason: string
-  suggestedChanges: AdjustmentChange[]
-  aiReasoning: string
-  intentionTag?: string         // AI推测的意图标签
-  intentionConfirmed?: boolean  // 用户是否确认了意图
-  status: AdjustmentStatus
-  createdAt: string
-}
-
-export interface AdjustmentChange {
-  type: 'reduce_task' | 'extend_phase' | 'add_task' | 'reschedule' | 'other'
-  phaseId: string
-  taskId?: string
-  description: string
-  newValue: Record<string, any>
-}
+// ========== 规划调整相关类型（已废弃 — 规划调整为手动模式） ==========
 
 export interface IntentionSuggestion {
   tag: string                    // 意图标签
@@ -133,7 +111,6 @@ export interface DashboardMetrics {
   streakDays: number
   weeklyTrend: { date: string; rate: number }[]
   phaseProgress: { name: string; progress: number; start: string; end: string }
-  recentAdjustments: PlanAdjustment[]
   // 图表相关（由前端转换生成）
   tagsDistribution?: { name: string; value: number }[]
   dailyCompletion30d?: { date: string; rate: number }[]
@@ -221,7 +198,6 @@ export interface ApiDashboardMetrics {
   streak_days: number
   weekly_trend: { date: string; rate: number }[]
   phase_progress: { name: string; progress: number; start: string; end: string }
-  recent_adjustments: ApiAdjustment[]
 }
 
 export interface ApiDailyReport {

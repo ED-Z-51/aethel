@@ -2,7 +2,7 @@
 
 import { useMemo } from "react"
 import { Sparkles, TrendingUp, Clock, CheckSquare, Flame, AlertTriangle, MessageSquare, PieChart, CalendarDays, Layers } from "lucide-react"
-import type { DashboardMetrics, PlanAdjustment } from "@/lib/types"
+import type { DashboardMetrics } from "@/lib/types"
 
 interface DashboardProps {
   metrics: DashboardMetrics
@@ -90,41 +90,6 @@ export function DashboardMetricsPanel({ metrics }: DashboardProps) {
         <GanttCard phases={metrics.phases} />
       </div>
 
-      {/* ── 近期调整动态 ── */}
-      {metrics.recentAdjustments.length > 0 && (
-        <div className="p-4 rounded-lg border border-border bg-card">
-          <div className="flex items-center gap-2 mb-3">
-            <AlertTriangle className="h-4 w-4 text-muted-foreground" />
-            <h3 className="text-sm font-medium">近期调整动态</h3>
-          </div>
-          <div className="space-y-2">
-            {metrics.recentAdjustments.slice(0, 3).map((adj) => (
-              <div key={adj.id} className="flex items-start gap-2 p-2 rounded-md hover:bg-muted/50 transition-colors">
-                <div className={"p-1 rounded " + (
-                  adj.status === 'accepted' ? 'bg-green-500/10 text-green-600' :
-                  adj.status === 'rejected' ? 'bg-red-500/10 text-red-600' :
-                  'bg-yellow-500/10 text-yellow-600'
-                )}>
-                  {adj.status === 'accepted' ? <CheckSquare className="h-3 w-3" /> :
-                   adj.status === 'rejected' ? <AlertTriangle className="h-3 w-3" /> :
-                   <MessageSquare className="h-3 w-3" />}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <p className="text-sm truncate">{adj.reason}</p>
-                  <div className="flex items-center gap-2 mt-0.5">
-                    <span className="text-[10px] text-muted-foreground">{adj.createdAt?.substring(0, 10)}</span>
-                    {adj.intentionTag && (
-                      <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-muted text-muted-foreground">
-                        {adj.intentionTag}
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   )
 }

@@ -1,7 +1,5 @@
 package com.aethel.service;
 
-import com.aethel.entity.Adjustment;
-import com.aethel.mapper.AdjustmentMapper;
 import com.aethel.mapper.DailyReportMapper;
 import com.aethel.mapper.PomodoroRecordMapper;
 import com.aethel.mapper.TaskCompletionMapper;
@@ -22,7 +20,6 @@ public class ReportsService {
 
     private final TodoMapper todoMapper;
     private final PomodoroRecordMapper pomodoroRecordMapper;
-    private final AdjustmentMapper adjustmentMapper;
     private final TaskCompletionMapper taskCompletionMapper;
     private final LLMService llmService;
     private final DailyReportMapper dailyReportMapper;
@@ -39,20 +36,13 @@ public class ReportsService {
         long completedTasks = ((Number) todoStats.get("completed")).longValue();
         double completionRate = totalTasks > 0 ? (double) completedTasks / totalTasks : 0.0;
 
-        List<Map<String, Object>> patterns = getAdjustmentPatterns(userId, 7);
-        double adoptionRate = calculateAdoptionRate(userId);
-
         Map<String, Object> stats = new LinkedHashMap<>();
         stats.put("completion_rate", Math.round(completionRate * 100.0) / 100.0);
         stats.put("focus_minutes", focusMinutes);
         stats.put("streak_days", streakDays);
-        stats.put("adoption_rate", Math.round(adoptionRate * 100.0) / 100.0);
 
-        Map<String, Object> aiInsights = generateAiInsights(completionRate, focusMinutes, patterns);
-        List<String> suggestions = generateSuggestions(completionRate, focusMinutes, patterns);
-
-        // v2.0: 检测用户手动变更（无原因的 manual 调整）
-        List<String> detectedChanges = detectManualChanges(userId, date);
+        Map<String, Object> aiInsights = generateAiInsights(completionRate, focusMinutes, java.util.Collections.emptyList());
+        List<String> suggestions = generateSuggestions(completionRate, focusMinutes, java.util.Collections.emptyList());
 
         // v2.0: 零封监测
         List<Map<String, Object>> zeroDayWarnings = detectZeroDays();
@@ -61,39 +51,8 @@ public class ReportsService {
         data.put("date", date.toString());
         data.put("stats", stats);
         data.put("ai_insights", aiInsights);
-        data.put("adjustment_patterns", patterns);
         data.put("suggestions", suggestions);
-        data.put("detected_changes", detectedChanges);
         data.put("zero_day_warnings", zeroDayWarnings);
-        return data;
-    }
-
-    /**
-     * v2.0: 检测用户近期的手动变更（status=manual 的调整记录）。
-     * <p>用于日报中 Agent 提问确认意图：用户改了 Todo/日历/规划，但未填原因。</p>
-     */
-    private List<String> detectManualChanges(String userId, LocalDate date) {
-        List<Adjustment> recent = adjustmentMapper.findRecentByUserId(userId, 20);
-        LocalDate weekAgo = date.minusDays(7);
-
-        return recent.stream()
-                .filter(a -> "manual".equals(a.getStatus()))
-                .filter(a -> a.getCreatedAt() != null
-                        && !a.getCreatedAt().toLocalDate().isBefore(weekAgo))
-                .map(a -> a.getReason() != null ? a.getReason() : "未记录的手动变更")
-                .toList();
-    }
-
-    public Map<String, Object> getAdjustmentPatterns(int days) {
-        String userId = getCurrentUserId();
-        List<Map<String, Object>> patterns = getAdjustmentPatterns(userId, days);
-        int total = patterns.stream().mapToInt(p -> ((Number) p.get("count")).intValue()).sum();
-        String aiSummary = generateAdjustmentSummary(patterns, total);
-
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("total_adjustments", total);
-        data.put("patterns", patterns);
-        data.put("ai_summary", aiSummary);
         return data;
     }
 
@@ -124,51 +83,6 @@ public class ReportsService {
         result.put("total", total + completionTotal);
         result.put("completed", completed + completionDone);
         return result;
-    }
-
-    private List<Map<String, Object>> getAdjustmentPatterns(String userId, int days) {
-        List<Adjustment> recent = adjustmentMapper.findRecentByUserId(userId, 50);
-        LocalDate cutoff = LocalDate.now().minusDays(days);
-
-        Map<String, List<Adjustment>> grouped = recent.stream()
-                .filter(a -> a.getCreatedAt() != null
-                        && a.getCreatedAt().toLocalDate().isAfter(cutoff.minusDays(1)))
-                .collect(Collectors.groupingBy(
-                        a -> a.getIntentionTag() != null ? a.getIntentionTag() : "其他"));
-
-        List<Map<String, Object>> patterns = new ArrayList<>();
-        for (var entry : grouped.entrySet()) {
-            String tag = entry.getKey();
-            List<Adjustment> list = entry.getValue();
-            long count = list.size();
-            int half = list.size() / 2;
-            long firstHalf = half > 0
-                    ? list.subList(0, half).stream().filter(a -> "accepted".equals(a.getStatus())).count()
-                    : 0;
-            long secondHalf = half > 0
-                    ? list.subList(half, list.size()).stream().filter(a -> "accepted".equals(a.getStatus())).count()
-                    : 0;
-            String trend = secondHalf > firstHalf ? "up" : secondHalf < firstHalf ? "down" : "stable";
-
-            Map<String, Object> pattern = new LinkedHashMap<>();
-            pattern.put("tag", tag);
-            pattern.put("count", count);
-            pattern.put("trend", trend);
-            pattern.put("description", getPatternDescription(tag));
-            patterns.add(pattern);
-        }
-
-        patterns.sort((a, b) -> Long.compare(
-                ((Number) b.get("count")).longValue(),
-                ((Number) a.get("count")).longValue()));
-        return patterns;
-    }
-
-    private double calculateAdoptionRate(String userId) {
-        var recent = adjustmentMapper.findRecentByUserId(userId, 50);
-        if (recent.isEmpty()) return 0.0;
-        long accepted = recent.stream().filter(a -> "accepted".equals(a.getStatus())).count();
-        return (double) accepted / recent.size();
     }
 
     private Map<String, Object> generateAiInsights(double completionRate, long focusMinutes,

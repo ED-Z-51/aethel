@@ -24,32 +24,6 @@ CREATE DATABASE /*!32312 IF NOT EXISTS*/ `aethel` /*!40100 DEFAULT CHARACTER SET
 USE `aethel`;
 
 --
--- Table structure for table `adjustments`
---
-
-DROP TABLE IF EXISTS `adjustments`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!50503 SET character_set_client = utf8mb4 */;
-CREATE TABLE `adjustments` (
-  `adjustment_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `plan_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `user_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `reason` text COLLATE utf8mb4_unicode_ci,
-  `suggested_changes` json DEFAULT NULL,
-  `ai_reasoning` text COLLATE utf8mb4_unicode_ci,
-  `intention_tag` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `intention_confirmed` tinyint(1) DEFAULT NULL,
-  `status` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT 'pending',
-  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`adjustment_id`),
-  KEY `plan_id` (`plan_id`),
-  KEY `user_id` (`user_id`),
-  CONSTRAINT `adjustments_ibfk_1` FOREIGN KEY (`plan_id`) REFERENCES `plans` (`plan_id`),
-  CONSTRAINT `adjustments_ibfk_2` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-/*!40101 SET character_set_client = @saved_cs_client */;
-
---
 -- Table structure for table `agent_reports`
 --
 

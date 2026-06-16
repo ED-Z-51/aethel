@@ -1,12 +1,9 @@
 package com.aethel.controller;
 
-import com.aethel.dto.request.AcceptAdjustmentRequest;
 import com.aethel.dto.request.AdjustRequest;
 import com.aethel.dto.request.CreatePhaseRequest;
 import com.aethel.dto.request.CreateTaskRequest;
 import com.aethel.dto.request.GeneratePlanRequest;
-import com.aethel.dto.request.IntentionRequest;
-import com.aethel.dto.request.RejectAdjustmentRequest;
 import com.aethel.dto.request.UpdatePhaseRequest;
 import com.aethel.dto.request.UpdateTaskRequest;
 import com.aethel.dto.response.ApiResponse;
@@ -68,59 +65,6 @@ public class PlanningController {
             return ApiResponse.error(404, "暂无规划");
         }
         return ApiResponse.success(plan);
-    }
-
-    @Operation(summary = "请求调整规划", description = "AI 根据用户原因生成调整建议，含意图推测。")
-    @PostMapping("/api/plans/adjust")
-    public ApiResponse<?> adjust(@Valid @RequestBody AdjustRequest request) {
-        String userId = SecurityContextHolder.getContext().getAuthentication().getName();
-        log.info("用户 {} 请求调整规划 {}: reason={}", userId, request.getPlanId(), request.getReason());
-        try {
-            Map<String, Object> result = planningService.adjust(userId, request);
-            return ApiResponse.success("调整建议已生成", result);
-        } catch (IllegalArgumentException e) {
-            return ApiResponse.error(e.getMessage());
-        } catch (RuntimeException e) {
-            log.error("生成调整建议失败", e);
-            return ApiResponse.error(500, "生成调整建议失败");
-        }
-    }
-
-    @Operation(summary = "采纳调整建议", description = "用户采纳 AI 生成的调整建议，更新规划版本号。")
-    @PostMapping("/api/plans/adjust/accept")
-    public ApiResponse<?> acceptAdjustment(@Valid @RequestBody AcceptAdjustmentRequest request) {
-        String userId = SecurityContextHolder.getContext().getAuthentication().getName();
-        log.info("用户 {} 采纳调整建议: {}", userId, request.getAdjustmentId());
-        try {
-            Map<String, Object> result = planningService.accept(userId, request);
-            return ApiResponse.success("调整已应用", result);
-        } catch (IllegalArgumentException e) {
-            return ApiResponse.error(e.getMessage());
-        }
-    }
-
-    @Operation(summary = "反馈调整意图", description = "用户对 AI 推测的调整意图进行确认或修正。")
-    @PostMapping("/api/plans/adjust/intention")
-    public ApiResponse<?> feedbackIntention(@Valid @RequestBody IntentionRequest request) {
-        String userId = SecurityContextHolder.getContext().getAuthentication().getName();
-        try {
-            Map<String, Object> result = planningService.feedbackIntention(userId, request);
-            return ApiResponse.success("意图已记录", result);
-        } catch (IllegalArgumentException e) {
-            return ApiResponse.error(e.getMessage());
-        }
-    }
-
-    @Operation(summary = "忽略调整建议", description = "用户选择忽略 AI 生成的调整建议。")
-    @PostMapping("/api/plans/adjust/reject")
-    public ApiResponse<?> rejectAdjustment(@Valid @RequestBody RejectAdjustmentRequest request) {
-        String userId = SecurityContextHolder.getContext().getAuthentication().getName();
-        try {
-            planningService.reject(userId, request);
-            return ApiResponse.success("已忽略", null);
-        } catch (IllegalArgumentException e) {
-            return ApiResponse.error(e.getMessage());
-        }
     }
 
     // ============================================================

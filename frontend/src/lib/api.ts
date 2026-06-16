@@ -384,23 +384,7 @@ export const planningApi = {
     if (res.data) res.data = snakeToCamel(res.data)
     return res as any
   },
-  adjust(planId: string, reason: string) {
-    return post<ApiAdjustment>("/plans/adjust", { plan_id: planId, reason })
-  },
-  acceptAdjustment(adjustmentId: string) {
-    return post<{ plan_id: string; updated_at: string; version: string; change_log: { time: string; changes: string[] }[] }>(
-      "/plans/adjust/accept", { adjustment_id: adjustmentId }
-    )
-  },
-  feedbackIntention(params: { adjustment_id: string; intention_tag: string; confirmed: boolean; correction?: string }) {
-    return post<{ adjustment_id: string; intention_tag: string; confirmed: boolean; recorded: boolean }>(
-      "/plans/adjust/intention", params
-    )
-  },
-  rejectAdjustment(adjustmentId: string) {
-    return post<void>("/plans/adjust/reject", { adjustment_id: adjustmentId })
-  },
-  // v2.0: 手动编辑 CRUD（注意：后端 Jackson 使用 SNAKE_CASE，字段名必须用下划线）
+    // v2.0: 手动编辑 CRUD（注意：后端 Jackson 使用 SNAKE_CASE，字段名必须用下划线）
   createPhase(data: { planId: string; name: string; description?: string; weekStart: number; weekEnd: number; startDate?: string; endDate?: string; dailyHours?: number }) {
     return post<{ phase_id: string; name: string }>("/plans/phases", {
       plan_id: data.planId,

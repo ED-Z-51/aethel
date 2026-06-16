@@ -1,6 +1,5 @@
 package com.aethel.service;
 
-import com.aethel.entity.Adjustment;
 import com.aethel.entity.ChatMessage;
 import com.aethel.entity.DailyReport;
 import com.aethel.entity.Plan;
@@ -11,7 +10,6 @@ import com.aethel.entity.TaskChangeLog;
 import com.aethel.entity.TaskCompletion;
 import com.aethel.entity.Todo;
 import com.aethel.entity.UserProfile;
-import com.aethel.mapper.AdjustmentMapper;
 import com.aethel.mapper.AgentMapper;
 import com.aethel.mapper.AgentReportMapper;
 import com.aethel.mapper.ChatMessageMapper;
@@ -59,7 +57,6 @@ public class MemoryService {
     private final TodoMapper todoMapper;
     private final TaskCompletionMapper taskCompletionMapper;
     private final TaskChangeLogService taskChangeLogService;
-    private final AdjustmentMapper adjustmentMapper;
     private final PomodoroRecordMapper pomodoroRecordMapper;
     private final AgentReportMapper agentReportMapper;
     private final AgentMapper agentMapper;
@@ -523,21 +520,6 @@ public class MemoryService {
                     if (report.getWeaknessTags() != null && !report.getWeaknessTags().isBlank()) {
                         sb.append("  待加强项：").append(report.getWeaknessTags()).append("\n");
                     }
-                }
-                sb.append("\n");
-            }
-
-            // ── Part 6b: AI 调整建议记录（adjustments，仅 pending 状态） ──
-            List<Adjustment> pendingAdjustments = safeList(adjustmentMapper.findRecentByUserId(userId, 5));
-            List<Adjustment> pendingOnly = pendingAdjustments.stream()
-                    .filter(a -> "pending".equals(a.getStatus()))
-                    .toList();
-            if (!pendingOnly.isEmpty()) {
-                sb.append("【待处理的AI调整建议】\n");
-                for (Adjustment adj : pendingOnly) {
-                    sb.append("- ").append(nullToEmpty(adj.getReason()))
-                            .append(" | 时间：").append(adj.getCreatedAt() != null ? adj.getCreatedAt().toLocalDate() : "")
-                            .append("\n");
                 }
                 sb.append("\n");
             }

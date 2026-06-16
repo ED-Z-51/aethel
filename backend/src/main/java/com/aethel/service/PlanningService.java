@@ -1,19 +1,16 @@
 package com.aethel.service;
 
 import com.aethel.dto.request.*;
-import com.aethel.entity.Adjustment;
 import com.aethel.entity.Plan;
 import com.aethel.entity.PlanPhase;
 import com.aethel.entity.PlanTask;
 import com.aethel.entity.Todo;
 import com.aethel.entity.UserProfile;
 import com.aethel.mapper.UserProfileMapper;
-import com.aethel.mapper.AdjustmentMapper;
 import com.aethel.mapper.PlanMapper;
 import com.aethel.mapper.PlanPhaseMapper;
 import com.aethel.mapper.PlanTaskMapper;
 import com.aethel.mapper.TodoMapper;
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -36,7 +33,6 @@ public class PlanningService {
     private final PlanMapper planMapper;
     private final PlanPhaseMapper planPhaseMapper;
     private final PlanTaskMapper planTaskMapper;
-    private final AdjustmentMapper adjustmentMapper;
     private final TaskChangeLogService taskChangeLogService;
     private final ObjectMapper objectMapper;
     private final TodoMapper todoMapper;
@@ -802,305 +798,12 @@ public class PlanningService {
     }
 
     // ============================================================
-    // 规划调整系列（adjust / accept / reject / intention）
-    // ============================================================
-
-    /**
-     * 请求调整规划 — AI 根据当前规划和用户原因生成调整建议。
-     *
-     * @param userId  当前用户 ID
-     * @param request 调整请求（含 planId + reason）
-     * @return 包含调整建议详情的 Map
-     */
-    @Transactional
-    public Map<String, Object> adjust(String userId, AdjustRequest request) {
-        Plan plan = planMapper.selectById(request.getPlanId());
-        if (plan == null) {
-            throw new IllegalArgumentException("规划不存在");
-        }
-        if (!plan.getUserId().equals(userId)) {
-            throw new IllegalArgumentException("无权操作此规划");
-        }
-
-        // 调用 LLM 生成调整建议
-        Map<String, Object> llmResult = generateAdjustmentSuggestion(plan, request.getReason());
-
-        // 保存调整记录
-        Adjustment adjustment = new Adjustment();
-        adjustment.setPlanId(plan.getPlanId());
-        adjustment.setUserId(userId);
-        adjustment.setReason(request.getReason());
-        try {
-            adjustment.setSuggestedChanges(
-                    objectMapper.writeValueAsString(llmResult.get("suggested_changes")));
-        } catch (JsonProcessingException e) {
-            log.warn("序列化 suggested_changes 失败: {}", e.getMessage());
-            adjustment.setSuggestedChanges("[]");
-        }
-        adjustment.setAiReasoning((String) llmResult.get("reasoning"));
-
-        @SuppressWarnings("unchecked")
-        Map<String, Object> intention = (Map<String, Object>) llmResult.get("intention");
-        if (intention != null) {
-            adjustment.setIntentionTag((String) intention.get("tag"));
-        }
-
-        adjustment.setStatus("pending");
-        adjustment.setCreatedAt(LocalDateTime.now());
-        adjustmentMapper.insert(adjustment);
-
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("adjustment_id", adjustment.getAdjustmentId());
-        data.put("plan_id", adjustment.getPlanId());
-        data.put("suggested_changes", llmResult.get("suggested_changes"));
-        data.put("reasoning", adjustment.getAiReasoning());
-        data.put("intention", intention);
-        data.put("status", adjustment.getStatus());
-        data.put("created_at", adjustment.getCreatedAt().toString());
-
-        return data;
-    }
-
-    /**
-     * 采纳调整建议 — 标记为 accepted 并更新规划版本号。
-     *
-     * @param userId  当前用户 ID
-     * @param request 采纳请求（含 adjustmentId）
-     * @return 更新后的规划摘要
-     */
-    @Transactional
-    public Map<String, Object> accept(String userId, AcceptAdjustmentRequest request) {
-        Adjustment adjustment = adjustmentMapper.selectById(request.getAdjustmentId());
-        if (adjustment == null) {
-            throw new IllegalArgumentException("调整建议不存在");
-        }
-        if (!adjustment.getUserId().equals(userId)) {
-            throw new IllegalArgumentException("无权操作此调整建议");
-        }
-        if (!"pending".equals(adjustment.getStatus())) {
-            throw new IllegalArgumentException("调整建议已处理，无法重复操作");
-        }
-
-        adjustment.setStatus("accepted");
-        adjustmentMapper.updateById(adjustment);
-
-        // 更新规划版本号（v1.0 → v1.1 → v1.2）
-        Plan plan = planMapper.selectById(adjustment.getPlanId());
-        if (plan != null) {
-            String currentVersion = plan.getVersion();
-            if (currentVersion == null || currentVersion.isBlank()) {
-                plan.setVersion("v1.0");
-            } else {
-                try {
-                    String[] parts = currentVersion.split("\\.");
-                    int major = Integer.parseInt(parts[0].substring(1));
-                    int minor = Integer.parseInt(parts[1]);
-                    plan.setVersion(String.format("v%d.%d", major, minor + 1));
-                } catch (Exception e) {
-                    plan.setVersion("v1.1");
-                }
-            }
-            plan.setUpdatedAt(LocalDateTime.now());
-            planMapper.updateById(plan);
-        }
-
-        // 解析变更日志
-        List<String> changeLog = parseChangeLog(adjustment.getSuggestedChanges());
-
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("plan_id", adjustment.getPlanId());
-        data.put("updated_at", LocalDateTime.now().toString());
-        data.put("version", plan != null ? plan.getVersion() : "v1.0");
-        data.put("change_log", Collections.singletonList(
-                Map.of("time", LocalDateTime.now().toString(), "changes", changeLog)
-        ));
-
-        return data;
-    }
-
-    /**
-     * 反馈调整意图 — 记录用户对 AI 推测意图的确认或修正。
-     *
-     * @param userId  当前用户 ID
-     * @param request 意图反馈请求
-     * @return 反馈结果摘要
-     */
-    @Transactional
-    public Map<String, Object> feedbackIntention(String userId, IntentionRequest request) {
-        Adjustment adjustment = adjustmentMapper.selectById(request.getAdjustmentId());
-        if (adjustment == null) {
-            throw new IllegalArgumentException("调整建议不存在");
-        }
-        if (!adjustment.getUserId().equals(userId)) {
-            throw new IllegalArgumentException("无权操作此调整建议");
-        }
-
-        adjustment.setIntentionTag(request.getIntentionTag());
-        adjustment.setIntentionConfirmed(request.getConfirmed());
-        adjustmentMapper.updateById(adjustment);
-
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("adjustment_id", adjustment.getAdjustmentId());
-        data.put("intention_tag", adjustment.getIntentionTag());
-        data.put("confirmed", adjustment.getIntentionConfirmed());
-        data.put("recorded", true);
-
-        return data;
-    }
-
-    /**
-     * 忽略调整建议 — 标记为 rejected。
-     *
-     * @param userId  当前用户 ID
-     * @param request 忽略请求（含 adjustmentId）
-     */
-    @Transactional
-    public void reject(String userId, RejectAdjustmentRequest request) {
-        Adjustment adjustment = adjustmentMapper.selectById(request.getAdjustmentId());
-        if (adjustment == null) {
-            throw new IllegalArgumentException("调整建议不存在");
-        }
-        if (!adjustment.getUserId().equals(userId)) {
-            throw new IllegalArgumentException("无权操作此调整建议");
-        }
-        if (!"pending".equals(adjustment.getStatus())) {
-            throw new IllegalArgumentException("调整建议已处理，无法重复操作");
-        }
-
-        adjustment.setStatus("rejected");
-        adjustmentMapper.updateById(adjustment);
-    }
-
-    // ========== 规划调整私有辅助方法 ==========
-
-    /**
-     * 调用 LLM 生成规划调整建议。
-     */
-    private Map<String, Object> generateAdjustmentSuggestion(Plan plan, String reason) {
-        String systemPrompt = """
-                你是一个智能学习规划助手，用户请求调整他们的规划。
-                请根据用户当前的规划信息和调整原因，生成调整建议。
-
-                请严格按照以下 JSON 格式返回（不要包含 markdown 代码块标记）：
-                {
-                    "suggested_changes": [
-                        {
-                            "type": "reduce_task" 或 "extend_phase" 或 "add_task" 或 "reschedule" 或 "other",
-                            "phase_id": "阶段ID（如有）",
-                            "task_id": "任务ID（如有）",
-                            "description": "变更描述",
-                            "new_value": {}
-                        }
-                    ],
-                    "reasoning": "AI的推理过程说明",
-                    "intention": {
-                        "tag": "时间压力" 或 "进度超前" 或 "目标调整" 或 "其他",
-                        "question": "向用户确认的提问",
-                        "details": "推测依据"
-                    }
-                }
-                """;
-
-        String userMessage = String.format("""
-                当前规划目标：%s
-                规划状态：%s
-                当前版本：%s
-
-                调整原因：%s
-
-                请生成调整建议。""",
-                plan.getGoal(), plan.getStatus(), plan.getVersion(), reason);
-
-        try {
-            String llmResponse = llmService.chatWithSystem(systemPrompt, userMessage);
-            return parseLlmAdjustmentResponse(llmResponse);
-        } catch (IOException e) {
-            log.error("LLM 调用失败: {}", e.getMessage());
-            return buildFallbackAdjustment();
-        }
-    }
-
-    /**
-     * 解析 LLM 返回的调整建议 JSON。
-     */
-    private Map<String, Object> parseLlmAdjustmentResponse(String response) {
-        try {
-            String json = response;
-            if (json.contains("```")) {
-                json = json.replaceAll("(?s)```(?:json)?\\s*", "").trim();
-            }
-
-            JsonNode root = objectMapper.readTree(json);
-
-            Map<String, Object> result = new LinkedHashMap<>();
-            JsonNode changesNode = root.get("suggested_changes");
-            result.put("suggested_changes", changesNode != null
-                    ? objectMapper.treeToValue(changesNode, List.class)
-                    : Collections.emptyList());
-            result.put("reasoning", root.has("reasoning")
-                    ? root.get("reasoning").asText() : "AI 已生成调整建议");
-
-            if (root.has("intention") && !root.get("intention").isNull()) {
-                JsonNode intentionNode = root.get("intention");
-                Map<String, Object> intention = new LinkedHashMap<>();
-                intention.put("tag", intentionNode.has("tag") ? intentionNode.get("tag").asText() : "其他");
-                intention.put("question", intentionNode.has("question") ? intentionNode.get("question").asText() : "");
-                intention.put("details", intentionNode.has("details") ? intentionNode.get("details").asText() : "");
-                result.put("intention", intention);
-            } else {
-                result.put("intention", null);
-            }
-
-            return result;
-        } catch (Exception e) {
-            log.warn("解析 LLM 响应失败: {}", e.getMessage());
-            return buildFallbackAdjustment();
-        }
-    }
-
-    /**
-     * LLM 不可用时的降级方案。
-     */
-    private Map<String, Object> buildFallbackAdjustment() {
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("suggested_changes", Collections.emptyList());
-        result.put("reasoning", "AI 服务暂时不可用，建议稍后再试。已记录你的调整请求。");
-        result.put("intention", Map.of(
-                "tag", "其他",
-                "question", "AI 服务暂时不可用，是否稍后重试？",
-                "details", "无法连接到 AI 服务，请检查网络后重试"
-        ));
-        return result;
-    }
-
-    /**
-     * 从 JSON 字符串解析变更日志描述列表。
-     */
-    private List<String> parseChangeLog(String suggestedChangesJson) {
-        if (suggestedChangesJson == null || suggestedChangesJson.isBlank()) {
-            return Collections.emptyList();
-        }
-        try {
-            JsonNode changes = objectMapper.readTree(suggestedChangesJson);
-            List<String> log = new ArrayList<>();
-            if (changes.isArray()) {
-                for (JsonNode change : changes) {
-                    log.add(change.has("description") ? change.get("description").asText() : "未知变更");
-                }
-            }
-            return log;
-        } catch (Exception e) {
-            return Collections.singletonList("规划已调整");
-        }
-    }
-
-    // ============================================================
     // 版本 2.0 — 手动编辑 CRUD（直接修改，不生成 AI 建议）
     // ============================================================
 
     /**
      * 手动新增阶段。
-     * <p>所有手动改动记录到 adjustments 表（status=manual）。</p>
+     * 
      */
     @Transactional
     public Map<String, Object> createPhase(String userId, com.aethel.dto.request.CreatePhaseRequest request) {
@@ -1286,26 +989,11 @@ public class PlanningService {
     }
 
     /**
-     * 记录手动变更（双写：adjustments 表保留供复盘 + task_change_log 写入结构化日志）。
+     * 记录手动变更到 task_change_log。
      */
     private void recordManualChange(String planId, String userId, String targetType, String targetId,
                                      String action, String description, List<Map<String, String>> changes) {
-        // 写入 adjustments（原有逻辑保留，供日报复盘）
-        try {
-            Adjustment adj = new Adjustment();
-            adj.setPlanId(planId);
-            adj.setUserId(userId);
-            adj.setReason(description + (changes != null && !changes.isEmpty() ? " | " + changes.toString() : ""));
-            adj.setSuggestedChanges("[{\"description\":\"" + description + "\"}]");
-            adj.setAiReasoning("用户手动编辑");
-            adj.setIntentionTag("手动编辑");
-            adj.setStatus("manual");
-            adj.setCreatedAt(LocalDateTime.now());
-            adjustmentMapper.insert(adj);
-        } catch (Exception e) {
-            log.warn("记录调整记录失败: {}", e.getMessage());
-        }
-        // 写入 task_change_log（结构化字段级变更）
+                // 写入 task_change_log（结构化字段级变更）
         taskChangeLogService.record(targetType, targetId, action, changes, description, "planning_page");
     }
 
@@ -1389,7 +1077,7 @@ public class PlanningService {
             String jsonStr;
             try {
                 jsonStr = objectMapper.writeValueAsString(phaseData);
-            } catch (JsonProcessingException e) {
+            } catch (Exception e) {
                 log.warn("序列化阶段数据失败", e);
                 return Map.of("classified", false, "message", "数据序列化失败");
             }

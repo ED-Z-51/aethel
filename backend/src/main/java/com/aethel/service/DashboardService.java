@@ -1,6 +1,5 @@
 package com.aethel.service;
 
-import com.aethel.entity.Adjustment;
 import com.aethel.entity.Plan;
 import com.aethel.entity.PlanPhase;
 import com.aethel.mapper.*;
@@ -22,7 +21,6 @@ public class DashboardService {
     private final PlanPhaseMapper planPhaseMapper;
     private final TodoMapper todoMapper;
     private final PomodoroRecordMapper pomodoroRecordMapper;
-    private final AdjustmentMapper adjustmentMapper;
 
     public Map<String, Object> getMetrics() {
         String userId = getCurrentUserId();
@@ -36,8 +34,6 @@ public class DashboardService {
         long streakDays = pomodoroRecordMapper.getLongestStreak(userId);
         List<Map<String, Object>> weeklyTrend = getWeeklyTrend(userId, today);
         Map<String, Object> phaseProgress = getPhaseProgress(userId);
-        List<Map<String, Object>> recentAdjustments = getRecentAdjustments(userId);
-
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("today_tasks", todayTasks);
         data.put("completion_rate", Math.round(completionRate * 100.0) / 100.0);
@@ -45,7 +41,6 @@ public class DashboardService {
         data.put("streak_days", streakDays);
         data.put("weekly_trend", weeklyTrend);
         data.put("phase_progress", phaseProgress);
-        data.put("recent_adjustments", recentAdjustments);
         return data;
     }
 
@@ -105,18 +100,6 @@ public class DashboardService {
         result.put("start", current.getStartDate() != null ? current.getStartDate().toString() : "");
         result.put("end", current.getEndDate() != null ? current.getEndDate().toString() : "");
         return result;
-    }
-
-    private List<Map<String, Object>> getRecentAdjustments(String userId) {
-        return adjustmentMapper.findRecentByUserId(userId, 3).stream().map(a -> {
-            Map<String, Object> item = new LinkedHashMap<>();
-            item.put("adjustment_id", a.getAdjustmentId());
-            item.put("reason", a.getReason());
-            item.put("intention_tag", a.getIntentionTag());
-            item.put("status", a.getStatus());
-            item.put("created_at", a.getCreatedAt() != null ? a.getCreatedAt().toString() : null);
-            return item;
-        }).toList();
     }
 
     private String getCurrentUserId() {

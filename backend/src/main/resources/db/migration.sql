@@ -15,6 +15,9 @@ ALTER TABLE user_api_keys ADD COLUMN provider VARCHAR(50) DEFAULT 'custom' COMME
 -- NULL 表示沿用 plans.daily_hours 全局默认值
 ALTER TABLE plan_phases ADD COLUMN daily_hours DECIMAL(4,1) DEFAULT NULL COMMENT '本阶段每日可用小时数，NULL表示沿用规划的全局默认值';
 
+-- 2026-06-16: 清理 adjustments 表（手动规划时代不再需要AI调整建议）
+DROP TABLE IF EXISTS `adjustments`;
+
 -- ============================================================
 -- daily_reports 表：日报历史
 -- ============================================================
