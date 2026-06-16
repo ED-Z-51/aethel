@@ -1,15 +1,14 @@
-<template>
+ï»¿<template>
   <AppLayout>
-    <div class="p-6 max-w-3xl mx-auto">
-      <h1 class="text-xl font-bold mb-6">¹¤¾ß×ÜÀÀ</h1>
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <router-link v-for="tool in tools" :key="tool.path" :to="tool.path"
-          class="p-5 border border-border rounded-lg bg-card hover:bg-muted/50 transition-colors">
-          <div class="flex items-center gap-3 mb-2">
-            <span class="p-2 rounded-md bg-primary/10" v-html="tool.icon"></span>
-            <h3 class="font-medium">{{ tool.name }}</h3>
-          </div>
-          <p class="text-xs text-muted-foreground">{{ tool.desc }}</p>
+    <div class="p-6">
+      <h1 class="text-xl font-semibold mb-2">æ‰§è¡Œå·¥å…·ç®±</h1>
+      <p class="text-sm text-muted-foreground mb-6">è§„åˆ’ Agent çš„æ‰§è¡ŒåŠ©æ‰‹</p>
+      <div class="grid grid-cols-3 gap-4">
+        <router-link v-for="tool in tools" :key="tool.href" :to="tool.href"
+          class="group p-5 rounded-lg border border-border bg-card hover:border-border/80 transition-all">
+          <div class="p-2 rounded-md bg-muted w-fit mb-3" v-html="tool.iconHtml"></div>
+          <h3 class="font-medium mb-1 group-hover:text-primary transition-colors">{{ tool.title }}</h3>
+          <p class="text-sm text-muted-foreground">{{ tool.desc }}</p>
         </router-link>
       </div>
     </div>
@@ -19,12 +18,11 @@
 <script setup>
 import AppLayout from "@/components/AppLayout.vue"
 const tools = [
-  { path: "/chat", name: "Private Agent", desc: "ÓëAI¹æ»®ÖúÊÖ¶Ô»°£¬Éú³ÉºÍ¹ÜÀíÑ§Ï°¹æ»®", icon: "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"h-5 w-5 text-primary\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z\"/></svg>" },
-  { path: "/planning", name: "ÎÒµÄ¹æ»®", desc: "²é¿´Ñ§Ï°½×¶Î¡¢Ä¿±êºÍÖØÒª½Úµã", icon: "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"h-5 w-5 text-primary\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z\"/><polyline points=\"14 2 14 8 20 8\"/></svg>" },
-  { path: "/timer", name: "·¬ÇÑÖÓ", desc: "×¨×¢¼ÆÊ±Æ÷£¬°ïÖúÌá¸ßÑ§Ï°Ğ§ÂÊ", icon: "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"h-5 w-5 text-primary\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><circle cx=\"12\" cy=\"12\" r=\"10\"/><polyline points=\"12 6 12 12 16 14\"/></svg>" },
-  { path: "/todos", name: "´ı°ìÇåµ¥", desc: "¹ÜÀíÃ¿ÈÕÈÎÎñ£¬×·×ÙÍê³É½ø¶È", icon: "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"h-5 w-5 text-primary\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M9 11l3 3L22 4\"/><path d=\"M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11\"/></svg>" },
-  { path: "/calendar", name: "ÈÕÀú", desc: "²é¿´½×¶ÎÈÎÎñºÍÀï³Ì±®ÈÕÆÚ", icon: "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"h-5 w-5 text-primary\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><rect x=\"3\" y=\"4\" width=\"18\" height=\"18\" rx=\"2\" ry=\"2\"/><line x1=\"16\" y1=\"2\" x2=\"16\" y2=\"6\"/><line x1=\"8\" y1=\"2\" x2=\"8\" y2=\"6\"/><line x1=\"3\" y1=\"10\" x2=\"21\" y2=\"10\"/></svg>" },
-  { path: "/reports", name: "Êı¾İ±¨¸æ", desc: "²é¿´ÈÕ±¨¡¢ÖÜ±¨ºÍ AI ¶´²ì", icon: "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"h-5 w-5 text-primary\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2h2\"/></svg>" },
-  { path: "/agents", name: "¶¨ÖÆ Agent", desc: "´´½¨ºÍ¹ÜÀí¸öĞÔ»¯µÄ AI ÖúÊÖ", icon: "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"h-5 w-5 text-primary\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\"><path d=\"M12 5v14M5 12h14\"/></svg>" },
+  { href: "/timer", title: "ç•ªèŒ„é’Ÿ", desc: "ä¸“æ³¨è®¡æ—¶ï¼Œè‡ªåŠ¨è®°å½•å­¦ä¹ æ•°æ®",
+    iconHtml: '<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>' },
+  { href: "/todos", title: "å¾…åŠæ¸…å•", desc: "ä¸è§„åˆ’è”åŠ¨ï¼Œè‡ªåŠ¨åŒæ­¥æ¯æ—¥ä»»åŠ¡",
+    iconHtml: '<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>' },
+  { href: "/calendar", title: "åŒæ­¥æ—¥å†", desc: "æ—¶é—´å—è§†å›¾ï¼Œå…³é”®èŠ‚ç‚¹é«˜äº®",
+    iconHtml: '<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>' },
 ]
 </script>

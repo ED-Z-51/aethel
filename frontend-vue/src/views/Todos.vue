@@ -1,47 +1,120 @@
-<template>
+﻿<template>
   <AppLayout>
-    <div class="p-6 max-w-2xl mx-auto space-y-6">
-      <div class="flex items-center justify-between">
-        <h1 class="text-xl font-bold">�����嵥</h1>
-        <button @click="showCreate = true" class="px-3 py-1.5 rounded-md bg-primary text-primary-foreground text-xs hover:bg-primary/90">+ �½�</button>
-      </div>
-      <div v-if="loading" class="text-center text-sm text-muted-foreground py-10">������...</div>
-      <div v-else class="space-y-1">
-        <div v-for="t in todoList" :key="t.todo_id" class="flex items-center gap-3 px-4 py-2.5 rounded-lg border border-border bg-card hover:bg-muted/50 transition-colors">
-          <input type="checkbox" :checked="t.status === 'completed'" @change="handleToggle(t)" class="rounded" />
-          <span class="flex-1 text-sm" :class="t.status === 'completed' ? 'line-through text-muted-foreground' : ''">{{ t.title }}</span>
-          <span v-if="t.source" class="text-[10px] px-1.5 py-0.5 rounded-full"
-            :class="t.source === 'daily_recurring' ? 'bg-blue-50 text-blue-600' : 'bg-muted text-muted-foreground'">
-            {{ t.source === "daily_recurring" ? "ÿ��" : t.source === "planning" ? "�滮" : "�ֶ�" }}
-          </span>
-          <span v-if="t.due_date" class="text-[10px] text-muted-foreground">{{ t.due_date.slice(5) }}</span>
-          <button @click="handleDelete(t)" class="p-1 rounded hover:bg-red-50 text-muted-foreground hover:text-red-500 transition-colors">
-            <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+    <div v-if="!isLoggedIn" class="p-6 text-center py-20">
+      <svg class="h-12 w-12 mx-auto mb-4 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+      <h2 class="text-lg font-semibold mb-2">请先登录</h2><p class="text-sm text-muted-foreground">登录后即可管理待办事项</p>
+    </div>
+    <div v-else class="p-6">
+      <!-- Header -->
+      <div class="flex items-center justify-between mb-6">
+        <div>
+          <div class="flex items-center gap-2 mb-1">
+            <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            <h1 class="text-xl font-semibold">待办清单</h1>
+          </div>
+          <p class="text-sm text-muted-foreground">与规划自动同步</p>
+        </div>
+        <div class="flex items-center gap-2">
+          <div class="relative">
+            <button @click="showFilter = !showFilter" class="flex items-center gap-1.5 px-3 py-2 rounded-md border border-border hover:bg-muted text-sm">
+              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3"/></svg>
+              <span>{{ filter === "all" ? "全部" : filter === "daily_recurring" ? "每日" : filter === "planning" ? "规划" : "手动" }}</span>
+            </button>
+            <div v-if="showFilter" class="absolute right-0 top-full mt-1 w-28 p-1 rounded-lg border border-border bg-card shadow-lg z-10">
+              <button v-for="f in filters" :key="f.key" @click="filter=f.key;showFilter=false"
+                :class="['w-full text-left px-3 py-1.5 rounded-md text-sm transition-colors', filter === f.key ? 'bg-muted font-medium' : 'hover:bg-muted']">{{ f.label }}</button>
+            </div>
+          </div>
+          <button @click="showNew=true;newDueDate=getLocalDateStr()" class="flex items-center gap-2 px-4 py-2 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 text-sm">
+            <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+            <span>新增任务</span>
           </button>
         </div>
-        <p v-if="!loading && todoList.length === 0" class="text-center text-sm text-muted-foreground py-10">���޴���</p>
       </div>
-      <!-- �½����� -->
-      <div v-if="showCreate" class="fixed inset-0 z-50 bg-black/30 flex items-center justify-center" @click.self="showCreate = false">
-        <div class="bg-card border border-border rounded-xl p-6 w-full max-w-sm mx-4 space-y-4">
-          <h3 class="font-medium">�½�����</h3>
-          <div>
-            <label class="text-xs text-muted-foreground">����</label>
-            <input v-model="newTitle" placeholder="�������"
-              class="w-full mt-1 px-3 py-2 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
+
+      <!-- Progress -->
+      <div class="mb-6 p-4 rounded-lg border border-border bg-card">
+        <div class="flex items-center justify-between mb-2">
+          <div class="flex items-center gap-2">
+            <span class="text-sm font-medium">总进度</span>
+            <span class="text-xs px-1.5 py-0.5 rounded-full" :class="progress === total && total > 0 ? 'bg-green-500/10 text-green-600' : 'bg-muted text-muted-foreground'">{{ progress === total && total > 0 ? '全部完成' : '进行中' }}</span>
           </div>
-          <div>
-            <label class="text-xs text-muted-foreground">����</label>
-            <input v-model="newDueDate" type="date"
-              class="w-full mt-1 px-3 py-2 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
+          <span class="text-sm text-muted-foreground">{{ progress }}/{{ total }}</span>
+        </div>
+        <div class="h-2 rounded-full bg-muted overflow-hidden">
+          <div class="h-full bg-primary transition-all" :style="{ width: total > 0 ? (progress/total)*100 + '%' : '0%' }"></div>
+        </div>
+        <div class="flex items-center gap-4 mt-2 text-xs text-muted-foreground">
+          <span>每日任务: {{ summary?.from_daily_recurring ?? 0 }} 项</span>
+          <span>规划同步: {{ summary?.from_planning ?? 0 }} 项</span>
+          <span>手动添加: {{ summary?.from_manual ?? 0 }} 项</span>
+        </div>
+      </div>
+
+      <!-- New Modal -->
+      <div v-if="showNew" class="fixed inset-0 z-50 flex items-center justify-center bg-black/30" @click="showNew=false">
+        <div class="bg-card border border-border rounded-xl p-6 w-full max-w-md mx-4 shadow-xl" @click.stop>
+          <div class="flex items-center justify-between mb-4"><h3 class="font-semibold">新建任务</h3><button @click="showNew=false" class="p-1 hover:bg-muted rounded"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+          <input v-model="newTitle" @keyup.enter="handleCreate" placeholder="任务名称" autofocus class="w-full px-4 py-2.5 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring mb-3" />
+          <div class="flex gap-2 mb-3">
+            <button v-for="p in ['P0','P1','P2']" :key="p" @click="newPriority=p"
+              :class="['px-3 py-1.5 rounded-md text-sm border transition-colors', newPriority === p ? 'bg-primary text-primary-foreground border-primary' : 'border-border hover:bg-muted']">{{ p }}</button>
           </div>
+          <select v-model="newStage" class="w-full px-4 py-2.5 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring mb-3">
+            <option value="">所属阶段（选填）</option>
+            <option v-for="s in stageOptions" :key="s" :value="s">{{ s }}</option>
+          </select>
+          <label class="text-xs text-muted-foreground block mb-1">截止日期</label>
+          <input v-model="newDueDate" type="date" class="w-full px-4 py-2.5 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring mb-4" />
           <div class="flex gap-2">
-            <button @click="handleCreate" :disabled="!newTitle"
-              class="flex-1 py-2 rounded-md bg-primary text-primary-foreground text-sm hover:bg-primary/90 disabled:opacity-50">
-              ����
-            </button>
-            <button @click="showCreate = false; newTitle = ''; newDueDate = ''" class="px-4 py-2 rounded-md border border-border text-sm hover:bg-muted">ȡ��</button>
+            <button @click="handleCreate" class="flex-1 px-4 py-2.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 text-sm font-medium">创建</button>
+            <button @click="showNew=false" class="px-4 py-2.5 rounded-lg border border-border hover:bg-muted text-sm">取消</button>
           </div>
+        </div>
+      </div>
+
+      <!-- Todo List -->
+      <div class="space-y-2">
+        <div v-if="loading" class="text-center py-12"><svg class="h-6 w-6 mx-auto animate-spin text-muted-foreground" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" stroke-dasharray="32"/></svg></div>
+        <div v-else-if="filteredTodos.length === 0" class="text-center py-12 text-muted-foreground">
+          <svg class="h-8 w-8 mx-auto mb-2 opacity-50" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          <p class="text-sm">暂无待办任务</p>
+          <button @click="showNew=true" class="mt-3 text-sm text-primary hover:underline">+ 新建一个</button>
+        </div>
+        <div v-for="todo in filteredTodos" :key="todo.todo_id"
+          class="flex items-center gap-3 p-4 rounded-lg border border-border bg-card hover:bg-muted/50 transition-colors group">
+          <button @click="handleToggle(todo)"
+            :class="['p-1 rounded flex-shrink-0 transition-colors', todo.status === 'completed' ? 'bg-primary text-primary-foreground' : todo.source === 'daily_recurring' ? 'bg-blue-500/20 hover:bg-blue-500/30' : 'bg-muted hover:bg-primary/20']">
+            <svg v-if="todo.status === 'completed'" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            <svg v-else class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/></svg>
+          </button>
+          <div class="flex-1 min-w-0">
+            <p class="text-sm" :class="todo.status === 'completed' ? 'text-muted-foreground line-through' : ''">{{ todo.title }}</p>
+            <div class="flex items-center gap-2 mt-1">
+              <span v-if="todo.estimated_minutes" class="text-[10px] text-muted-foreground/60">{{ todo.estimated_minutes }}min</span>
+              <span class="text-[10px] px-1.5 py-0.5 rounded-full"
+                :class="todo.priority === 'P0' ? 'text-red-500 bg-red-500/10' : todo.priority === 'P1' ? 'text-yellow-500 bg-yellow-500/10' : 'text-green-500 bg-green-500/10'">{{ todo.priority }}</span>
+              <span v-if="todo.stage" class="text-[10px] text-muted-foreground flex items-center gap-1">
+                <svg class="h-2.5 w-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2h2"/></svg>
+                {{ todo.stage }}
+              </span>
+              <span :class="['text-[10px]', todo.source === 'daily_recurring' ? 'text-blue-500' : todo.source === 'planning' ? 'text-primary' : 'text-muted-foreground']">
+                {{ todo.source === "daily_recurring" ? "📋 每日" : todo.source === "planning" ? "规划同步" : "手动" }}
+              </span>
+            </div>
+            <div v-if="todo.estimated_minutes" class="flex items-center gap-2 mt-1">
+              <div class="flex-1 h-1.5 rounded-full bg-muted overflow-hidden">
+                <div class="h-full rounded-full bg-primary transition-all" :style="{ width: Math.min(100, ((pomodoroMinutes[todo.plan_task_id || ''] || 0) / todo.estimated_minutes) * 100) + '%' }"></div>
+              </div>
+              <span class="text-[10px] text-muted-foreground/60 flex-shrink-0">
+                <svg class="h-2.5 w-2.5 inline mr-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                {{ pomodoroMinutes[todo.plan_task_id || ''] || 0 }}/{{ todo.estimated_minutes }}min
+              </span>
+            </div>
+          </div>
+          <button @click="deleteClick(todo)" class="p-1.5 rounded-md opacity-0 group-hover:opacity-100 hover:bg-red-500/10 text-red-500 transition-all" :title="todo.source === 'daily_recurring' ? '忽略当天' : '删除'">
+            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
         </div>
       </div>
     </div>
@@ -49,40 +122,75 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from "vue"
+import { ref, computed, onMounted, watch } from "vue"
 import AppLayout from "@/components/AppLayout.vue"
-import { todoApi } from "@/api/index.js"
+import { useAuthStore } from "@/store/index.js"
+import { todoApi, timerApi, planningApi, calendarApi } from "@/api/index.js"
 import { getLocalDateStr } from "@/utils/helpers.js"
 
-const todoList = ref([]); const loading = ref(true)
-const showCreate = ref(false); const newTitle = ref(""); const newDueDate = ref(getLocalDateStr())
+const auth = useAuthStore()
+const isLoggedIn = computed(() => auth.isLoggedIn)
+const todos = ref([]); const summary = ref(null)
+const filter = ref("all"); const showFilter = ref(false); const loading = ref(true)
+const pomodoroMinutes = ref({})
+const showNew = ref(false); const newTitle = ref(""); const newPriority = ref("P1")
+const newStage = ref(""); const newDueDate = ref(getLocalDateStr())
+const stageOptions = ref([])
+const filters = [{key:"all",label:"全部"},{key:"daily_recurring",label:"每日任务"},{key:"planning",label:"规划同步"},{key:"manual",label:"手动添加"}]
+const priorityColors = { P0: "text-red-500 bg-red-500/10", P1: "text-yellow-500 bg-yellow-500/10", P2: "text-green-500 bg-green-500/10" }
 
-onMounted(loadTodos)
+const filteredTodos = computed(() => filter.value === "all" ? todos.value : todos.value.filter(t => t.source === filter.value))
+const progress = computed(() => todos.value.filter(t => t.status === "completed").length)
+const total = computed(() => todos.value.length)
 
-async function loadTodos() {
+async function fetchTodos() {
   loading.value = true
-  try { const res = await todoApi.list(); if (res.code === 200 && res.data?.todos) todoList.value = res.data.todos }
-  catch { /* ignore */ }
-  finally { loading.value = false }
+  const res = await todoApi.list({ source: filter.value === "all" ? "all" : filter.value, date: getLocalDateStr() })
+  if (res.code === 200 && res.data) { todos.value = res.data.todos; summary.value = res.data.summary }
+  loading.value = false
+}
+async function fetchStages() {
+  try {
+    const res = await planningApi.getCurrent()
+    if (res.code === 200 && res.data) {
+      const stages = (res.data.phases || []).map(p => p.name || "")
+      stages.push("其他"); stageOptions.value = stages
+    }
+  } catch {}
+}
+async function fetchPomodoro() {
+  try {
+    const res = await timerApi.getToday()
+    if (res.code === 200 && res.data) {
+      const m = {}
+      for (const s of res.data.sessions || []) {
+        if (s.task_id) m[s.task_id] = (m[s.task_id] || 0) + Math.round((s.duration_seconds || 0)/60)
+      }
+      pomodoroMinutes.value = m
+    }
+  } catch {}
 }
 
-async function handleToggle(t) {
-  try { await todoApi.complete(t.todo_id); await loadTodos() } catch { /* ignore */ }
-}
-
-async function handleDelete(t) {
-  if (t.source === "daily_recurring") {
-    if (!confirm("���Ե����ÿ������")) return
+async function handleToggle(todo) {
+  if (todo.source === "daily_recurring" && todo.plan_task_id) {
+    await calendarApi.toggleCompletion(todo.plan_task_id, todo.status !== "completed", todo.due_date || undefined)
+    fetchTodos(); return
   }
-  try { await todoApi.delete(t.todo_id); await loadTodos() } catch { /* ignore */ }
+  const res = await todoApi.complete(todo.todo_id)
+  if (res.code === 200) fetchTodos()
 }
 
 async function handleCreate() {
-  if (!newTitle.value) return
-  try {
-    await todoApi.create({ title: newTitle.value, due_date: newDueDate.value || undefined })
-    showCreate.value = false; newTitle.value = ""; newDueDate.value = getLocalDateStr()
-    await loadTodos()
-  } catch { /* ignore */ }
+  if (!newTitle.value.trim()) return
+  const res = await todoApi.create({ title: newTitle.value.trim(), priority: newPriority.value, stage: newStage.value || undefined, source: "manual", due_date: newDueDate.value })
+  if (res.code === 200) { newTitle.value=""; newPriority.value="P1"; newStage.value=""; newDueDate.value=getLocalDateStr(); showNew.value=false; fetchTodos() }
 }
+
+function deleteClick(todo) {
+  if (todo.source === "daily_recurring") { if (confirm('确定忽略今天的该任务？')) todoApi.delete(todo.todo_id).then(() => fetchTodos()) }
+  else { if (confirm('确定删除此任务？')) todoApi.delete(todo.todo_id).then(() => fetchTodos()) }
+}
+
+onMounted(() => { auth.restoreSession(); fetchTodos(); fetchStages(); fetchPomodoro() })
+watch(filter, () => fetchTodos())
 </script>

@@ -1,152 +1,259 @@
-<template>
+ï»¿<template>
   <AppLayout>
-    <div class="p-6 max-w-2xl mx-auto space-y-6">
-      <h1 class="text-xl font-bold">·¬ÇÑÖÓ</h1>
-      <div class="p-6 border border-border rounded-lg bg-card text-center space-y-4">
-        <div class="text-5xl font-bold tabular-nums" :class="timerStatus === 'running' ? 'text-green-600' : timerStatus === 'paused' ? 'text-amber-600' : ''">
-          {{ displayTime }}
+    <div v-if="!isLoggedIn" class="p-6 text-center py-20">
+      <svg class="h-12 w-12 mx-auto mb-4 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      <h2 class="text-lg font-semibold mb-2">è¯·å…ˆç™»å½•</h2>
+      <p class="text-sm text-muted-foreground">ç™»å½•åå³å¯ä½¿ç”¨ç•ªèŒ„é’ŸåŠŸèƒ½</p>
+    </div>
+    <div v-else class="p-6 max-w-3xl mx-auto">
+      <!-- Header -->
+      <div class="mb-6">
+        <div class="flex items-center gap-2 mb-1">
+          <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <h1 class="text-xl font-semibold">ç•ªèŒ„é’Ÿ</h1>
         </div>
-        <p class="text-sm text-muted-foreground">{{ taskName || "×¨×¢½øĞĞÖĞ" }}</p>
-        <div class="flex justify-center gap-3">
-          <button v-if="!timerStatus || timerStatus === 'completed'" @click="showStartPanel = true"
-            class="px-6 py-2 rounded-md bg-primary text-primary-foreground text-sm hover:bg-primary/90">
-            ¿ªÊ¼
-          </button>
-          <button v-if="timerStatus === 'running'" @click="handlePause"
-            class="px-6 py-2 rounded-md bg-amber-600 text-white text-sm hover:bg-amber-700">
-            ÔİÍ£
-          </button>
-          <button v-if="timerStatus === 'paused'" @click="handleResume"
-            class="px-6 py-2 rounded-md bg-green-600 text-white text-sm hover:bg-green-700">
-            ¼ÌĞø
-          </button>
-          <button v-if="timerStatus === 'running' || timerStatus === 'paused'" @click="handleComplete"
-            class="px-6 py-2 rounded-md bg-primary text-primary-foreground text-sm hover:bg-primary/90">
-            Íê³É
-          </button>
+        <p class="text-sm text-muted-foreground">ä¸“æ³¨è®¡æ—¶ï¼Œè‡ªåŠ¨è®°å½•å­¦ä¹ æ•°æ®</p>
+      </div>
+
+      <!-- Today Stats -->
+      <div class="grid grid-cols-3 gap-3 mb-6">
+        <div class="p-3 rounded-lg border border-border bg-card">
+          <div class="flex items-center gap-2 text-sm text-muted-foreground mb-1">
+            <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+            <span>å®Œæˆç•ªèŒ„</span>
+          </div>
+          <div class="text-xl font-bold">{{ completedCount }} ä¸ª</div>
+        </div>
+        <div class="p-3 rounded-lg border border-border bg-card">
+          <div class="flex items-center gap-2 text-sm text-muted-foreground mb-1">
+            <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2h2"/></svg>
+            <span>ä¸“æ³¨æ—¶é•¿</span>
+          </div>
+          <div class="text-xl font-bold">{{ totalMinutes }} åˆ†é’Ÿ</div>
+        </div>
+        <div class="p-3 rounded-lg border border-border bg-card">
+          <div class="flex items-center gap-2 text-sm text-muted-foreground mb-1">
+            <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>
+            <span>è¿ç»­å®Œæˆ</span>
+          </div>
+          <div class="text-xl font-bold">{{ streakCount }} ä¸ª</div>
         </div>
       </div>
-      <!-- ½ñÈÕ¼ÇÂ¼ -->
-      <div class="p-4 border border-border rounded-lg bg-card">
-        <h2 class="text-sm font-medium mb-3">½ñÈÕ¼ÇÂ¼</h2>
-        <div v-if="todayData?.sessions?.length" class="space-y-1">
-          <div v-for="s in todayData.sessions" :key="s.record_id" class="flex justify-between text-xs py-1.5 border-b border-border/50 last:border-0">
-            <span>{{ s.task_name || "Î´ÃüÃû" }}</span>
-            <span class="text-muted-foreground">{{ Math.round(s.duration_seconds / 60) }}min - {{ s.status === "completed" ? "?" : "?" }}</span>
+
+      <!-- Timer + Controls -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
+        <!-- Timer Display -->
+        <div class="p-8 rounded-xl border border-border bg-card text-center">
+          <div v-if="loading" class="py-8 flex items-center justify-center">
+            <svg class="h-6 w-6 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" stroke-dasharray="32"/></svg>
           </div>
+          <template v-else>
+            <div class="text-5xl font-bold mb-6 font-mono tracking-wider">{{ formatTime(timer ? remaining : duration * 60) }}</div>
+            <p v-if="timer?.task_name" class="text-sm text-muted-foreground mb-4">{{ timer.task_name }}</p>
+            <div class="flex items-center justify-center gap-3">
+              <template v-if="timer">
+                <template v-if="timer.status === 'running'">
+                  <button @click="handlePause" class="p-3 rounded-lg bg-yellow-500 text-white hover:bg-yellow-600" title="æš‚åœ">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="4" width="4" height="16"/><rect x="14" y="4" width="4" height="16"/></svg>
+                  </button>
+                  <button @click="handleComplete" class="p-3 rounded-lg bg-green-600 text-white hover:bg-green-700" title="å®Œæˆ">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                  </button>
+                  <button @click="handleCancel" class="p-3 rounded-lg border border-red-200 text-red-500 hover:bg-red-50" title="å–æ¶ˆè®¡æ—¶">âœ•</button>
+                </template>
+                <template v-else-if="timer.status === 'paused'">
+                  <button @click="handleResume" class="p-3 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90" title="ç»§ç»­">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                  </button>
+                  <button @click="handleComplete" class="p-3 rounded-lg bg-green-600 text-white hover:bg-green-700" title="å®Œæˆ">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                  </button>
+                </template>
+                <button @click="handleReset" class="p-3 rounded-lg border border-border hover:bg-muted" title="é‡ç½®">
+                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+                </button>
+              </template>
+              <button v-else-if="!showForm" @click="showForm = true"
+                class="flex items-center gap-2 px-6 py-3 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                <span>å¼€å§‹ä¸“æ³¨</span>
+              </button>
+            </div>
+          </template>
         </div>
-        <p v-else class="text-xs text-muted-foreground">ÔİÎŞ¼ÇÂ¼</p>
-      </div>
-      <!-- ¿ªÊ¼Ãæ°å -->
-      <div v-if="showStartPanel" class="fixed inset-0 z-50 bg-black/30 flex items-center justify-center" @click.self="showStartPanel = false">
-        <div class="bg-card border border-border rounded-xl p-6 w-full max-w-sm mx-4 space-y-4">
-          <h3 class="font-medium">¿ªÊ¼·¬ÇÑÖÓ</h3>
-          <div>
-            <label class="text-xs text-muted-foreground">ÈÎÎñÃû³Æ£¨¿ÉÑ¡£©</label>
-            <input v-model="newTaskName" placeholder="×¨×¢ÈÎÎñ"
-              class="w-full mt-1 px-3 py-2 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring" />
-          </div>
-          <div>
-            <label class="text-xs text-muted-foreground">Ê±³¤£¨·ÖÖÓ£©</label>
-            <select v-model.number="newDuration"
-              class="w-full mt-1 px-3 py-2 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring">
-              <option :value="15">15 ·ÖÖÓ</option>
-              <option :value="25">25 ·ÖÖÓ</option>
-              <option :value="30">30 ·ÖÖÓ</option>
-              <option :value="45">45 ·ÖÖÓ</option>
-              <option :value="60">60 ·ÖÖÓ</option>
+
+        <!-- Start Form -->
+        <div class="p-5 rounded-xl border border-border bg-card">
+          <div v-if="showForm && !timer">
+            <label class="text-sm font-medium mb-3 block flex items-center gap-2">
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2h2"/></svg>
+              å…³è”è§„åˆ’ä»»åŠ¡
+            </label>
+            <select v-model="taskId" @change="onTaskSelect" class="w-full px-4 py-2.5 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring mb-4">
+              <option value="">æ— å…³è”ï¼ˆæ‰‹åŠ¨è¾“å…¥ï¼‰</option>
+              <option v-for="t in planTasks" :key="t.taskId" :value="t.taskId">{{ t.title }} ({{ t.phaseName }})</option>
             </select>
+            <label class="text-sm font-medium mb-3 block flex items-center gap-2">
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+              ä»»åŠ¡åç§°
+            </label>
+            <input v-model="taskName" :placeholder="taskId ? (planTasks.find(t=>t.taskId===taskId)?.title || 'å­¦ä¹ å†…å®¹') : 'å­¦ä¹ å†…å®¹ï¼ˆé€‰å¡«ï¼‰'"
+              class="w-full px-4 py-2.5 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring mb-3" />
+            <label class="text-sm font-medium mb-2 block">æ—¶é•¿ï¼ˆåˆ†é’Ÿï¼‰</label>
+            <div class="flex flex-wrap gap-2 mb-2">
+              <button v-for="m in [15,25,30,45,60]" :key="m" @click="duration=m;showCustom=false;customDuration=''"
+                :class="['px-3 py-1.5 rounded-md text-sm border transition-colors', duration === m && !showCustom ? 'bg-primary text-primary-foreground border-primary' : 'border-border hover:bg-muted']">{{ m }}åˆ†</button>
+              <button @click="showCustom=true;customDuration=''" :class="['px-3 py-1.5 rounded-md text-sm border transition-colors', showCustom ? 'bg-primary text-primary-foreground border-primary' : 'border-border hover:bg-muted']">è‡ªå®šä¹‰</button>
+            </div>
+            <input v-if="showCustom" v-model="customDuration" @input="onCustomDuration" type="number" min="1" max="999" placeholder="è¾“å…¥åˆ†é’Ÿæ•°ï¼ˆ1-999ï¼‰"
+              class="w-full px-3 py-1.5 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring mb-2" />
+            <div class="flex gap-2">
+              <button @click="handleStart" class="flex items-center gap-2 px-4 py-2.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 text-sm">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                <span>å¼€å§‹ {{ duration }}åˆ†é’Ÿ</span>
+              </button>
+              <button @click="showForm = false" class="px-4 py-2.5 rounded-lg border border-border hover:bg-muted text-sm">å–æ¶ˆ</button>
+            </div>
           </div>
-          <div class="flex gap-2">
-            <button @click="handleStart" :disabled="starting"
-              class="flex-1 py-2 rounded-md bg-primary text-primary-foreground text-sm hover:bg-primary/90 disabled:opacity-50">
-              {{ starting ? "Æô¶¯ÖĞ..." : "¿ªÊ¼" }}
-            </button>
-            <button @click="showStartPanel = false"
-              class="px-4 py-2 rounded-md border border-border text-sm hover:bg-muted">
-              È¡Ïû
-            </button>
+          <div v-else-if="timer?.task_name">
+            <label class="text-sm font-medium mb-3 block flex items-center gap-2">
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+              å½“å‰ä¸“æ³¨
+            </label>
+            <div class="p-3 rounded-md bg-primary/5 border border-primary/10">
+              <p class="text-xs text-muted-foreground">ä»»åŠ¡</p>
+              <p class="text-sm font-medium">{{ timer.task_name }}</p>
+              <span v-if="timer.tag" class="inline-block mt-1 text-xs px-2 py-0.5 rounded-full bg-muted">{{ timer.tag }}</span>
+            </div>
+          </div>
+          <div v-else class="text-center py-8 text-muted-foreground">
+            <svg class="h-8 w-8 mx-auto mb-2 opacity-50" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            <p class="text-sm">ç‚¹å‡»ã€Œå¼€å§‹ä¸“æ³¨ã€å¼€å§‹è®¡æ—¶</p>
           </div>
         </div>
       </div>
-      <!-- ÈÎÎñÁĞ±í£¨¿ìËÙÑ¡Ôñ£© -->
-      <div class="p-4 border border-border rounded-lg bg-card">
-        <h2 class="text-sm font-medium mb-3">½ñÈÕ´ı°ì</h2>
-        <div v-if="todos.length" class="space-y-1">
-          <button v-for="t in todos" :key="t.todo_id" @click="selectTodo(t)"
-            class="w-full text-left px-3 py-2 rounded-md hover:bg-muted transition-colors text-sm">
-            {{ t.title }}
-          </button>
+
+      <!-- Session History -->
+      <div>
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm font-medium">ä»Šæ—¥è®°å½•</h2>
+          <span class="text-xs text-muted-foreground">å…± {{ today?.sessions?.length ?? 0 }} æ¡</span>
         </div>
-        <p v-else class="text-xs text-muted-foreground">ÔİÎŞ´ı°ì</p>
+        <div class="space-y-2">
+          <div v-if="!today || today.sessions.length === 0" class="text-center py-8 text-muted-foreground">
+            <svg class="h-8 w-8 mx-auto mb-2 opacity-50" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+            <p class="text-sm">æš‚æ— ä»Šæ—¥è®°å½•</p>
+          </div>
+          <div v-for="s in today?.sessions" :key="s.record_id"
+            class="flex items-center justify-between p-3 rounded-md border border-border bg-card">
+            <div class="flex items-center gap-3">
+              <div class="p-1 rounded" :class="s.status === 'completed' ? 'bg-green-500/10' : 'bg-yellow-500/10'">
+                <svg v-if="s.status === 'completed'" class="h-3 w-3 text-green-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                <svg v-else class="h-3 w-3 text-yellow-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              </div>
+              <div>
+                <p class="text-sm font-medium">{{ s.task_name || 'æœªå‘½åä»»åŠ¡' }}</p>
+                <p class="text-xs text-muted-foreground mt-0.5">{{ s.completed_at ? new Date(s.completed_at).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}) : '' }}</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2">
+              <span class="text-sm text-muted-foreground">{{ formatTime(s.duration_seconds) }}</span>
+              <span class="px-2 py-0.5 rounded text-xs" :class="s.status === 'completed' ? 'bg-green-500/10 text-green-600' : 'bg-yellow-500/10 text-yellow-600'">{{ s.status === 'completed' ? 'å®Œæˆ' : 'ä¸­æ–­' }}</span>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </AppLayout>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted } from "vue"
+import { ref, computed, onMounted, onUnmounted, watch } from "vue"
 import AppLayout from "@/components/AppLayout.vue"
+import { useAuthStore } from "@/store/index.js"
 import { timerApi, todoApi } from "@/api/index.js"
 
-const showStartPanel = ref(false); const starting = ref(false)
-const timerStatus = ref(""); const taskName = ref("")
-const remainingSeconds = ref(0); const timerId = ref("")
-const todayData = ref(null); const todos = ref([])
-const newTaskName = ref(""); const newDuration = ref(25)
-let pollInterval = null
+const auth = useAuthStore()
+const isLoggedIn = computed(() => auth.isLoggedIn)
+const timer = ref(null); const remaining = ref(0); const loading = ref(true)
+const today = ref(null); const taskName = ref(""); const taskId = ref(""); const duration = ref(25)
+const customDuration = ref(""); const showCustom = ref(false); const showForm = ref(false)
+const planTasks = ref([])
+let pollInterval = null; let countdownInterval = null
+const actionRef = ref(false)
 
-const displayTime = computed(() => {
-  const m = Math.floor(remainingSeconds.value / 60)
-  const s = remainingSeconds.value % 60
-  return String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0")
-})
+const completedCount = computed(() => today.value?.summary?.completed_count ?? 0)
+const totalMinutes = computed(() => today.value?.summary?.total_minutes ?? 0)
+const streakCount = computed(() => today.value?.summary?.streak_count ?? 0)
 
-onMounted(async () => {
-  await loadCurrent(); await loadToday(); await loadTodos()
-  pollInterval = setInterval(loadCurrent, 2000)
-})
-
-onUnmounted(() => { if (pollInterval) clearInterval(pollInterval) })
-
-async function loadCurrent() {
-  try {
-    const res = await timerApi.getCurrent()
-    if (res.code === 200 && res.data) {
-      timerStatus.value = res.data.status
-      taskName.value = res.data.task_name
-      timerId.value = res.data.timer_id
-      if (res.data.remaining_seconds != null) remainingSeconds.value = res.data.remaining_seconds
-      else if (res.data.elapsed_seconds != null) remainingSeconds.value = res.data.duration_minutes * 60 - res.data.elapsed_seconds
-    } else { timerStatus.value = ""; remainingSeconds.value = 0 }
-  } catch { /* ignore */ }
+function formatTime(seconds) {
+  if (seconds <= 0) return "00:00"
+  return String(Math.floor(seconds/60)).padStart(2,"0") + ":" + String(seconds%60).padStart(2,"0")
 }
 
-async function loadToday() {
-  try { const res = await timerApi.getToday(); if (res.code === 200) todayData.value = res.data }
-  catch { /* ignore */ }
+function onTaskSelect() {
+  const t = planTasks.value.find(t => t.taskId === taskId.value)
+  if (t) taskName.value = t.title
+}
+function onCustomDuration() {
+  const n = parseInt(customDuration.value)
+  if (n > 0 && n <= 999) duration.value = n
 }
 
-async function loadTodos() {
-  try { const res = await todoApi.list({ source: "all" }); if (res.code === 200 && res.data?.todos) todos.value = res.data.todos }
-  catch { /* ignore */ }
+async function fetchCurrent() {
+  const res = await timerApi.getCurrent()
+  if (res.code === 200 && res.data) { timer.value = res.data; remaining.value = res.data.remaining_seconds }
+  else { timer.value = null; remaining.value = 0 }
+}
+async function fetchToday() {
+  const res = await timerApi.getToday()
+  if (res.code === 200 && res.data) today.value = res.data
 }
 
 async function handleStart() {
-  starting.value = true
-  try {
-    const res = await timerApi.start({ task_name: newTaskName.value || undefined, duration_minutes: newDuration.value })
-    if (res.code === 200 && res.data) {
-      timerStatus.value = "running"; timerId.value = res.data.timer_id
-      remainingSeconds.value = res.data.duration_minutes * 60; showStartPanel.value = false; newTaskName.value = ""
-    }
-  } catch { /* ignore */ }
-  finally { starting.value = false }
+  actionRef.value = true
+  const finalName = taskName.value.trim() || (taskId.value ? planTasks.value.find(t => t.taskId === taskId.value)?.title : "ä¸“æ³¨å­¦ä¹ ")
+  const res = await timerApi.start({ task_name: finalName, task_id: taskId.value || undefined, duration_minutes: duration.value })
+  actionRef.value = false
+  if (res.code === 200 && res.data) { timer.value = res.data; remaining.value = res.data.remaining_seconds; showForm.value = false }
 }
+async function handlePause() { if (!timer.value) return; actionRef.value = true; const res = await timerApi.pause(timer.value.timer_id); actionRef.value = false; if (res.code === 200 && res.data) { timer.value = res.data; remaining.value = res.data.remaining_seconds } }
+async function handleResume() { if (!timer.value) return; actionRef.value = true; const res = await timerApi.resume(timer.value.timer_id); actionRef.value = false; if (res.code === 200 && res.data) { timer.value = res.data; remaining.value = res.data.remaining_seconds } }
+async function handleComplete() { if (!timer.value) return; actionRef.value = true; await timerApi.complete(timer.value.timer_id); actionRef.value = false; timer.value = null; remaining.value = 0; taskName.value = ""; fetchToday() }
+async function handleCancel() { if (!timer.value) return; actionRef.value = true; await timerApi.complete(timer.value.timer_id); actionRef.value = false; timer.value = null; remaining.value = 0; taskName.value = ""; duration.value = 25; fetchToday() }
+function handleReset() { timer.value = null; remaining.value = 0; taskName.value = ""; duration.value = 25 }
 
-async function handlePause() { try { await timerApi.pause(timerId.value); timerStatus.value = "paused" } catch { /* ignore */ } }
-async function handleResume() { try { const res = await timerApi.resume(timerId.value); if (res.code === 200) timerStatus.value = "running" } catch { /* ignore */ } }
-async function handleComplete() { try { await timerApi.complete(timerId.value); timerStatus.value = "completed"; await loadToday(); await loadCurrent() } catch { /* ignore */ } }
+watch(showForm, async (v) => {
+  if (v && isLoggedIn.value) {
+    try {
+      const res = await todoApi.list({ source: "all", date: new Date().toISOString().substring(0,10) })
+      if (res.code === 200 && res.data) {
+        planTasks.value = (res.data.todos || []).map(t => ({ taskId: t.plan_task_id || t.todo_id || "", title: t.title || "", phaseName: t.stage || "" }))
+      }
+    } catch {}
+  }
+})
 
-function selectTodo(t) { newTaskName.value = t.title; showStartPanel.value = true }
+watch(() => timer.value?.timer_id, () => {
+  if (countdownInterval) clearInterval(countdownInterval)
+  if (!timer.value || timer.value.status !== "running") return
+  countdownInterval = setInterval(() => {
+    remaining.value = Math.max(0, remaining.value - 1)
+    if (remaining.value <= 0) { fetchCurrent().then(() => fetchToday()) }
+  }, 1000)
+})
+
+onMounted(() => {
+  auth.restoreSession()
+  if (isLoggedIn.value) {
+    const timeout = setTimeout(() => loading.value = false, 5000)
+    fetchCurrent().finally(() => { clearTimeout(timeout); fetchToday() })
+    pollInterval = setInterval(() => { if (!actionRef.value) fetchCurrent() }, 2000)
+  }
+})
+
+onUnmounted(() => {
+  if (pollInterval) clearInterval(pollInterval)
+  if (countdownInterval) clearInterval(countdownInterval)
+})
 </script>

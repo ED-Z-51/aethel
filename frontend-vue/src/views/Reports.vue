@@ -1,55 +1,89 @@
-<template>
+ï»¿<template>
   <AppLayout>
-    <div class="p-6 max-w-3xl mx-auto space-y-6">
-      <h1 class="text-xl font-bold">Êı¾İ±¨¸æ</h1>
-      <div class="flex gap-2 mb-4">
-        <button v-for="tab in tabs" :key="tab.key" @click="activeTab = tab.key"
-          class="px-3 py-1.5 rounded-md text-xs transition-colors"
-          :class="activeTab === tab.key ? 'bg-primary text-primary-foreground' : 'border border-border hover:bg-muted'">
-          {{ tab.label }}
-        </button>
+    <div class="p-6">
+      <div class="mb-6"><h1 class="text-xl font-semibold mb-1">æ•°æ®æŠ¥å‘Š</h1><p class="text-sm text-muted-foreground">æ—¥/å‘¨/æœˆæ´å¯Ÿä¸åˆ†æ</p></div>
+      <div class="flex gap-1 mb-6 p-1 rounded-lg bg-muted w-fit">
+        <button v-for="t in ['daily','weekly','monthly']" :key="t" @click="activeTab=t"
+          :class="['px-4 py-1.5 rounded-md text-sm transition-colors', activeTab === t ? 'bg-background shadow-sm font-medium' : 'text-muted-foreground hover:text-foreground']">
+          {{ {daily:"æ—¥æŠ¥",weekly:"å‘¨æŠ¥",monthly:"æœˆæŠ¥"}[t] }}</button>
       </div>
-      <div v-if="loading" class="text-center text-sm text-muted-foreground py-10">¼ÓÔØÖĞ...</div>
-      <div v-else-if="dailyData" class="space-y-4">
-        <div class="p-4 border border-border rounded-lg bg-card">
-          <h2 class="text-sm font-medium mb-3">{{ activeTab === "daily" ? "½ñÈÕ¸ÅÀÀ" : activeTab === "weekly" ? "±¾ÖÜ¸ÅÀÀ" : "±¾ÔÂ¸ÅÀÀ" }}</h2>
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-            <div class="p-3 rounded-md bg-background border border-border">
-              <p class="text-[10px] text-muted-foreground">Íê³ÉÂÊ</p>
-              <p class="text-lg font-bold">{{ (dailyData.stats?.completion_rate * 100 || 0).toFixed(0) }}%</p>
+      <div v-if="loading" class="flex justify-center py-16"><svg class="h-8 w-8 animate-spin text-muted-foreground" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" stroke-dasharray="32"/></svg></div>
+      <template v-else>
+        <div class="grid grid-cols-4 gap-4 mb-6">
+          <div class="p-4 rounded-lg border border-border bg-card">
+            <div class="text-sm text-muted-foreground mb-1">ä»»åŠ¡å®Œæˆç‡</div>
+            <div class="text-2xl font-bold mb-1">{{ Math.round((report?.stats?.completion_rate ?? 0) * 100) }}%</div>
+            <div class="text-xs text-green-600 flex items-center gap-1"><svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>å½“æ—¥</div>
+          </div>
+          <div class="p-4 rounded-lg border border-border bg-card">
+            <div class="text-sm text-muted-foreground mb-1">ä¸“æ³¨æ—¶é•¿</div>
+            <div class="text-2xl font-bold mb-1">{{ report?.stats?.focus_minutes ?? 0 }}åˆ†é’Ÿ</div>
+            <div class="text-xs text-green-600 flex items-center gap-1"><svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>ä»Šæ—¥ç´¯è®¡</div>
+          </div>
+          <div class="p-4 rounded-lg border border-border bg-card">
+            <div class="text-sm text-muted-foreground mb-1">è¿ç»­å¤©æ•°</div>
+            <div class="text-2xl font-bold mb-1">{{ report?.stats?.streak_days ?? 0 }}å¤©</div>
+            <div class="text-xs text-green-600 flex items-center gap-1"><svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>æœ€é•¿è¿ç»­</div>
+          </div>
+          <div class="p-4 rounded-lg border border-border bg-card">
+            <div class="text-sm text-muted-foreground mb-1">å»ºè®®é‡‡çº³ç‡</div>
+            <div class="text-2xl font-bold mb-1">{{ Math.round((report?.stats?.adoption_rate ?? 0) * 100) }}%</div>
+            <div class="text-xs text-green-600 flex items-center gap-1"><svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>æ€»ä½“</div>
+          </div>
+        </div>
+        <div class="mb-4 text-xs text-muted-foreground">æŠ¥å‘Šæ—¥æœŸï¼š{{ report?.date ?? "ä»Šæ—¥" }}</div>
+        <!-- AI Insights -->
+        <div class="mb-6 p-5 rounded-lg border border-border bg-card">
+          <div class="flex items-center gap-2 mb-4">
+            <svg class="h-5 w-5 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M16 7a4 4 0 0 0-8 0v4a4 4 0 0 0 8 0V7z"/><path d="M12 17v3"/></svg>
+            <h2 class="font-semibold">AI æ´å¯Ÿ</h2>
+          </div>
+          <div class="space-y-3">
+            <div v-for="(s,i) in report?.ai_insights?.strengths" :key="'s'+i" class="flex items-start gap-3">
+              <div class="p-1.5 rounded-md bg-green-500/10 text-green-600 mt-0.5"><svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg></div>
+              <div><p class="text-sm font-medium">{{ s.title }}</p><p class="text-sm text-muted-foreground">{{ s.description }}</p></div>
             </div>
-            <div class="p-3 rounded-md bg-background border border-border">
-              <p class="text-[10px] text-muted-foreground">×¨×¢Ê±³¤</p>
-              <p class="text-lg font-bold">{{ dailyData.stats?.focus_minutes || 0 }}min</p>
-            </div>
-            <div class="p-3 rounded-md bg-background border border-border">
-              <p class="text-[10px] text-muted-foreground">Á¬Ğø´ò¿¨</p>
-              <p class="text-lg font-bold">{{ dailyData.stats?.streak_days || 0 }}Ìì</p>
-            </div>
-            <div class="p-3 rounded-md bg-background border border-border">
-              <p class="text-[10px] text-muted-foreground">²ÉÄÉÂÊ</p>
-              <p class="text-lg font-bold">{{ (dailyData.stats?.adoption_rate * 100 || 0).toFixed(0) }}%</p>
+            <div v-for="(r,i) in report?.ai_insights?.risks" :key="'r'+i" class="flex items-start gap-3">
+              <div class="p-1.5 rounded-md bg-yellow-500/10 text-yellow-600 mt-0.5"><svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg></div>
+              <div><p class="text-sm font-medium">{{ r.title }}</p><p class="text-sm text-muted-foreground">{{ r.description }}</p></div>
             </div>
           </div>
         </div>
-        <div v-if="dailyData.ai_insights" class="p-4 border border-border rounded-lg bg-card">
-          <h2 class="text-sm font-medium mb-2">AI ¶´²ì</h2>
-          <p class="text-sm text-muted-foreground whitespace-pre-line">{{ dailyData.ai_insights.summary || "ÔİÎŞ AI ¶´²ì" }}</p>
-          <div v-if="dailyData.ai_insights.suggestions?.length" class="mt-2">
-            <p class="text-xs font-medium text-muted-foreground">½¨Òé£º</p>
-            <ul class="list-disc list-inside text-xs text-muted-foreground mt-1 space-y-0.5">
-              <li v-for="(s, i) in dailyData.ai_insights.suggestions" :key="i">{{ s }}</li>
-            </ul>
+        <!-- Adjustment Patterns -->
+        <div class="mb-6 p-5 rounded-lg border border-border bg-card">
+          <div class="flex items-center gap-2 mb-4">
+            <svg class="h-5 w-5 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+            <h2 class="font-semibold">è°ƒæ•´æ¨¡å¼åˆ†æ</h2>
           </div>
+          <div v-if="report?.adjustment_patterns?.length">
+            <p class="text-sm text-muted-foreground mb-4">å…± {{ report.adjustment_patterns.reduce((s,p) => s + p.count, 0) }} æ¬¡è°ƒæ•´</p>
+            <div class="space-y-2">
+              <div v-for="(p, i) in report.adjustment_patterns" :key="i" class="flex items-center justify-between p-3 rounded-md bg-muted/50">
+                <div class="flex items-center gap-3">
+                  <div class="p-1.5 rounded-md bg-primary/10 text-primary"><svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg></div>
+                  <div><p class="text-sm font-medium">{{ p.tag }}</p><p class="text-xs text-muted-foreground">{{ p.description }}</p></div>
+                </div>
+                <div class="flex items-center gap-2"><span class="text-sm font-medium">{{ p.count }}æ¬¡</span><span class="text-xs text-muted-foreground">{{ p.trend === "up" ? "â†‘ å¢åŠ " : p.trend === "down" ? "â†“ å‡å°‘" : "â†’ æŒå¹³" }}</span></div>
+              </div>
+            </div>
+          </div>
+          <p v-else class="text-sm text-muted-foreground">æš‚æ— è°ƒæ•´è®°å½•</p>
         </div>
-        <div v-if="dailyData.zero_day_warnings?.length" class="p-4 border border-amber-200 rounded-lg bg-amber-50">
-          <p class="text-xs font-medium text-amber-800">?? Áã·â¾¯¸æ</p>
-          <p v-for="(w, i) in dailyData.zero_day_warnings" :key="i" class="text-xs text-amber-700 mt-1">
-            {{ w.date }}: {{ w.reason || "ÎŞ¼ÇÂ¼" }}
-          </p>
+        <!-- AI Suggestions -->
+        <div class="mb-6 p-5 rounded-lg border border-primary/20 bg-primary/5">
+          <div class="flex items-center gap-2 mb-3">
+            <svg class="h-5 w-5 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063A2 2 0 0 0 14.063 15.5l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg>
+            <h2 class="font-semibold">AI å»ºè®®</h2>
+          </div>
+          <div v-if="report?.suggestions?.length" class="space-y-2">
+            <div v-for="(s, i) in report.suggestions" :key="i" class="flex items-start gap-2 p-2">
+              <div class="p-1 rounded bg-primary/10 text-primary mt-0.5"><svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></div>
+              <p class="text-sm">{{ s }}</p>
+            </div>
+          </div>
+          <p v-else class="text-sm text-muted-foreground">æš‚æ— å»ºè®®</p>
         </div>
-      </div>
-      <p v-else class="text-center text-sm text-muted-foreground py-10">ÔİÎŞÊı¾İ</p>
+      </template>
     </div>
   </AppLayout>
 </template>
@@ -59,22 +93,15 @@ import { ref, watch, onMounted } from "vue"
 import AppLayout from "@/components/AppLayout.vue"
 import { reportsApi } from "@/api/index.js"
 
-const activeTab = ref("daily")
-const dailyData = ref(null)
-const loading = ref(false)
-const tabs = [{ key: "daily", label: "ÈÕ±¨" }, { key: "weekly", label: "ÖÜ±¨" }, { key: "monthly", label: "ÔÂ±¨" }]
+const activeTab = ref("daily"); const report = ref(null); const loading = ref(true)
 
-async function loadData() {
+async function loadReport() {
   loading.value = true
   try {
-    const date = activeTab.value === "daily" ? "" : "?period=" + activeTab.value
-    const res = await reportsApi.getDaily(date)
-    if (res.code === 200) dailyData.value = res.data
-    else dailyData.value = null
-  } catch { dailyData.value = null }
-  finally { loading.value = false }
+    const res = await reportsApi.getDaily()
+    if (res.code === 200 && res.data) report.value = res.data
+  } catch {} finally { loading.value = false }
 }
-
-watch(activeTab, loadData)
-onMounted(loadData)
+watch(activeTab, loadReport)
+onMounted(loadReport)
 </script>
