@@ -1105,3 +1105,27 @@ f186716 refactor: 统一plan_tasks.type→task_category，废弃type字段
 ```
 059a410 refactor(profile): user_profiles全字段维护——各入口覆盖所有可更新属性
 ```
+
+---
+
+## 2026-06-16 Session 22 — 移除 adjustments 表（规划已转手动模式）
+
+### 做了什么
+- **背景**：规划调整已全部转为手动模式（规划页CRUD + 对话[SAVE_PLAN]直接输出）
+- **删除 6 个文件**：Adjustment.java/Mapper、AcceptAdjustmentRequest/IntentionRequest/RejectAdjustmentRequest、adjust-confirm-card.tsx
+- **数据库**：schema.sql删除adjustments表定义、migration.sql追加 DROP TABLE
+- **PlanningService**：移除8个方法（adjust/accept/reject/feedbackIntention及4个辅助方法）
+- **recordManualChange** 简化为仅写 task_change_log（移除adjustments双写）
+- **MemoryService**：移除 System Prompt 中的 pending adjustments 段落
+- **ReportsService**：移除调整模式分析方法（无数据源）
+- **DashboardService**：移除调整指标
+- **前端**：api.ts/types.ts/dashboard-metrics.tsx 清理相关类型和UI
+
+### 编译状态
+- ✅ Maven compile 通过
+- ✅ TypeScript tsc --noEmit 通过
+
+### 本次 git log
+```
+def36a8 refactor(db): 移除adjustments表和所有相关代码（规划已转手动模式）
+```
