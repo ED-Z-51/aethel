@@ -1,59 +1,155 @@
-<template>
+﻿<template>
   <AppLayout>
-    <div class="p-6 max-w-3xl mx-auto space-y-6">
-      <h1 class="text-xl font-bold">�ҵĹ滮</h1>
-      <div v-if="loading" class="text-center text-sm text-muted-foreground py-10">������...</div>
-      <div v-else-if="plan" class="space-y-4">
-        <div class="p-4 border border-border rounded-lg bg-card">
-          <p class="text-sm font-medium">{{ plan.goal || "δ�趨Ŀ��" }}</p>
-          <p class="text-xs text-muted-foreground mt-1">{{ plan.duration_weeks || "?" }} �� �� {{ plan.daily_hours || "?" }}h/��</p>
-        </div>
-        <div v-for="phase in phases" :key="phase.phase_id" class="border border-border rounded-lg bg-card overflow-hidden">
-          <div class="p-4">
-            <div class="flex items-center justify-between mb-2">
-              <div>
-                <h3 class="font-medium">{{ phase.name }}</h3>
-                <p class="text-xs text-muted-foreground">��{{ phase.week_start }}-{{ phase.week_end }}�� �� {{ phase.daily_hours || plan.daily_hours }}h/��</p>
-              </div>
-              <span class="text-[10px] px-2 py-0.5 rounded-full"
-                :class="phase.status === 'active' ? 'bg-green-50 text-green-700' : phase.status === 'completed' ? 'bg-blue-50 text-blue-700' : 'bg-muted text-muted-foreground'">
-                {{ phase.status === "active" ? "������" : phase.status === "completed" ? "�����" : "����ʼ" }}
-              </span>
+    <div v-if="loading" class="flex items-center justify-center min-h-[60vh]"><div class="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full"></div></div>
+    <div v-else-if="!hasPlan" class="p-6">
+      <div class="max-w-xl mx-auto text-center py-20">
+        <svg class="h-12 w-12 text-muted-foreground mx-auto mb-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2h2"/></svg>
+        <h2 class="text-xl font-semibold mb-2">还没有规划</h2>
+        <p class="text-sm text-muted-foreground mb-6">去「私人助理」和 AI 聊聊，一起制定你的第一个规划吧</p>
+        <router-link to="/chat" class="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-primary text-primary-foreground text-sm hover:bg-primary/90">前往私人助理</router-link>
+      </div>
+    </div>
+    <div v-else class="p-6">
+      <div class="mb-6">
+        <div class="flex items-center justify-between">
+          <div>
+            <div class="flex items-center gap-2 mb-1">
+              <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2h2"/></svg>
+              <h1 class="text-xl font-semibold">我的规划</h1>
             </div>
-            <!-- ������ -->
-            <div class="h-2 bg-muted rounded-full overflow-hidden mb-3">
-              <div class="h-full rounded-full bg-primary transition-all" :style="{ width: phase.progress * 100 + '%' }"></div>
-            </div>
-            <!-- �׶�Ŀ�� -->
-            <div v-if="getGoals(phase).length" class="mb-2">
-              <p class="text-[10px] font-medium text-muted-foreground mb-1">?? �׶�Ŀ��</p>
-              <div v-for="g in getGoals(phase)" :key="g.title" class="text-xs px-2 py-1 rounded bg-blue-50/50 mb-0.5">
-                {{ g.title }}{{ g.target ? " �� " + g.target : "" }}
-              </div>
-            </div>
-            <!-- ÿ������ -->
-            <div v-if="getDailyTasks(phase).length" class="mb-2">
-              <p class="text-[10px] font-medium text-muted-foreground mb-1">?? ÿ������</p>
-              <div v-for="t in getDailyTasks(phase)" :key="t.task_id" class="text-xs px-2 py-1 rounded bg-green-50/50 mb-0.5 flex justify-between">
-                <span>{{ t.title }}</span>
-                <span v-if="t.estimated_minutes" class="text-muted-foreground">{{ t.estimated_minutes }}min</span>
-              </div>
-            </div>
-            <!-- ��Ҫ�ڵ� -->
-            <div v-if="getMilestones(phase).length">
-              <p class="text-[10px] font-medium text-muted-foreground mb-1">?? ��Ҫ�ڵ�</p>
-              <div v-for="m in getMilestones(phase)" :key="m.task_id" class="text-xs px-2 py-1 rounded bg-red-50/50 mb-0.5">
-                ?? {{ m.milestone_date || m.title }} {{ m.title }}
-              </div>
-            </div>
+            <p class="text-sm text-muted-foreground">{{ planGoal || "暂无目标" }}</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button @click="showHistory=!showHistory" class="flex items-center gap-2 px-3 py-2 rounded-md border border-border hover:bg-muted text-sm">
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+              <span>历史版本</span>
+            </button>
+            <button @click="editMode=!editMode" class="flex items-center gap-2 px-4 py-2 rounded-md border border-border hover:bg-muted">
+              <svg v-if="editMode" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+              <svg v-else class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+              <span>{{ editMode ? "退出编辑" : "编辑规划" }}</span>
+            </button>
           </div>
         </div>
-        <button @click="editMode = !editMode"
-          class="w-full py-2 rounded-md border border-border text-sm text-muted-foreground hover:bg-muted transition-colors">
-          {{ editMode ? "��ɱ༭" : "�����滮" }}
-        </button>
       </div>
-      <p v-else class="text-center text-sm text-muted-foreground py-10">���޹滮��ȥ <router-link to="/chat" class="text-primary hover:underline">�Ի�ҳ</router-link> ����һ����</p>
+      <!-- history -->
+      <div v-if="showHistory && versionHistory.length" class="mb-6 p-4 rounded-lg border border-border bg-card">
+        <h3 class="text-sm font-medium mb-3">历史版本</h3>
+        <div v-for="(v,i) in versionHistory" :key="i"
+          :class="['flex items-center justify-between p-3 rounded-md cursor-pointer transition-colors', i===versionHistory.length-1 ? 'bg-primary/5 border border-primary/20' : 'hover:bg-muted']">
+          <div class="flex items-center gap-3">
+            <svg class="h-4 w-4 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+            <div><p class="text-sm font-medium">{{ v.version }}</p><p class="text-xs text-muted-foreground">{{ v.updated_at?.substring(0,10) }}</p></div>
+          </div>
+          <span class="text-xs text-muted-foreground">{{ v.description }}</span>
+        </div>
+      </div>
+      <div class="mb-4 text-xs text-muted-foreground">版本: {{ planVersion }}{{ planUpdatedAt ? " · 最后更新 "+planUpdatedAt.substring(0,10) : "" }}</div>
+      <!-- edit toolbar -->
+      <div v-if="editMode" class="mb-4 p-3 rounded-lg border border-primary/20 bg-primary/5 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="text-sm font-medium text-primary">✏️ 编辑模式</span>
+          <div class="flex gap-2">
+            <button @click="showNewStage=true;showNewTaskFor=null" class="flex items-center gap-1 px-3 py-1 rounded-md bg-primary/10 text-primary text-xs hover:bg-primary/20">
+              <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>新增阶段
+            </button>
+            <button @click="editMode=false;showNewStage=false;showNewTaskFor=null" class="px-3 py-1 rounded-md bg-primary text-primary-foreground text-xs">完成编辑</button>
+          </div>
+        </div>
+        <div v-if="showNewStage" class="p-3 rounded-md border border-border bg-background space-y-2">
+          <p class="text-xs font-medium">新增阶段</p>
+          <input v-model="newStageName" placeholder="阶段名称" class="w-full px-2 py-1.5 text-sm rounded border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary" />
+          <div class="flex gap-2">
+            <input v-model="newStageStart" type="date" class="flex-1 px-2 py-1.5 text-xs rounded border border-border bg-background" />
+            <span class="text-xs self-center">~</span>
+            <input v-model="newStageEnd" type="date" class="flex-1 px-2 py-1.5 text-xs rounded border border-border bg-background" />
+          </div>
+          <div class="flex justify-end gap-2">
+            <button @click="showNewStage=false;newStageName='';newStageStart='';newStageEnd=''" class="px-2 py-1 text-xs text-muted-foreground">取消</button>
+            <button @click="handleAddStage" :disabled="!newStageName.trim()" class="px-3 py-1 rounded bg-primary text-primary-foreground text-xs disabled:opacity-50">添加</button>
+          </div>
+        </div>
+      </div>
+      <!-- stages -->
+      <div class="space-y-6">
+        <div v-for="(stage, si) in stages" :key="si" class="p-5 rounded-lg border border-border bg-card">
+          <div class="flex items-start justify-between mb-4">
+            <div class="flex-1 min-w-0">
+              <template v-if="editMode">
+                <div class="space-y-1">
+                  <div class="flex items-center gap-2">
+                    <input v-model="stage.name" @blur="savePhase(stage)" class="font-semibold text-sm flex-1 px-2 py-1 rounded border border-primary/30 bg-background" />
+                    <select v-model="stage.status" @change="savePhase(stage)" class="text-xs px-1.5 py-1 rounded border border-border bg-background">
+                      <option value="active">进行中</option><option value="pending">待开始</option><option value="completed">已完成</option>
+                    </select>
+                  </div>
+                </div>
+              </template>
+              <template v-else>
+                <h2 class="font-semibold mb-1">{{ stage.name }}<span v-if="newItemIds.has(stage.phaseId)" class="ml-2 inline-flex px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-blue-500/10 text-blue-600 animate-pulse">NEW</span></h2>
+                <p class="text-xs text-muted-foreground">{{ stage.startDate && stage.endDate ? formatDate(stage.startDate)+' - '+formatDate(stage.endDate) : '' }}{{ stage.dailyHours ? ' · '+stage.dailyHours+'h/天' : '' }}</p>
+              </template>
+            </div>
+            <div class="flex items-center gap-2 ml-2">
+              <div v-if="!editMode">
+                <span v-if="stage.status==='completed'" class="flex items-center gap-1 text-xs text-green-600 bg-green-500/10 px-2 py-0.5 rounded-full"><svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>已完成</span>
+                <span v-else-if="stage.status==='active'" class="flex items-center gap-1 text-xs text-blue-600 bg-blue-500/10 px-2 py-0.5 rounded-full"><span class="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse"></span>进行中</span>
+                <span v-else class="text-xs text-muted-foreground bg-muted px-2 py-0.5 rounded-full">待开始</span>
+              </div>
+              <span class="text-sm text-muted-foreground">{{ stage.goals.filter(g=>g.completed).length }}/{{ stage.goals.length }} 目标</span>
+              <button v-if="editMode" @click="handleDeleteStage(stage.phaseId)" class="p-1 rounded text-muted-foreground hover:text-red-500"><svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
+            </div>
+          </div>
+          <div class="h-2 rounded-full bg-muted overflow-hidden mb-3">
+            <div class="h-full transition-all rounded-full" :class="stage.status==='completed'?'bg-green-500':stage.status==='active'?'bg-primary':'bg-muted-foreground/30'" :style="{width: Math.min(stage.progress*100,100)+'%'}"></div>
+          </div>
+          <p class="text-xs text-muted-foreground mb-3">进度 {{ Math.round(stage.progress*100) }}%</p>
+          <!-- goals -->
+          <div v-if="stage.goals.length" class="mb-4">
+            <h3 class="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2 flex items-center gap-1">
+              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M16 7a4 4 0 0 0-8 0v4a4 4 0 0 0 8 0V7z"/><path d="M12 17v3"/></svg> 阶段目标</h3>
+            <div v-for="(g,gi) in stage.goals" :key="gi" class="flex items-center gap-2 px-2 py-1.5 rounded-md bg-muted/30 mb-1">
+              <span class="text-xs">🎯</span><span class="text-sm">{{ g.title }}</span>
+              <span v-if="newItemIds.has(g.taskId)" class="ml-1 inline-flex px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-blue-500/10 text-blue-600 animate-pulse">NEW</span>
+            </div>
+          </div>
+          <!-- milestones -->
+          <div v-if="stage.milestones.length" class="mb-4">
+            <h3 class="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2 flex items-center gap-1">
+              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg> 重要节点</h3>
+            <div v-for="(ms,mi) in stage.milestones" :key="mi" class="flex items-center justify-between px-2 py-1.5 rounded-md bg-red-500/5 border border-red-500/10 mb-1">
+              <div class="flex items-center gap-2"><span class="text-xs">📌</span><span class="text-sm">{{ ms.title }}</span><span v-if="newItemIds.has(ms.taskId)" class="ml-1 inline-flex px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-blue-500/10 text-blue-600 animate-pulse">NEW</span></div>
+              <span class="text-xs text-muted-foreground">{{ ms.milestoneDate ? ms.milestoneDate.substring(0,10) : "" }}</span>
+            </div>
+          </div>
+          <!-- edit tasks -->
+          <div v-if="editMode && stage.tasks.length" class="mb-2">
+            <h3 class="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">每日任务（编辑）</h3>
+            <div v-for="(task,ti) in stage.tasks" :key="ti" class="flex items-center gap-2 p-2 rounded-md border border-border hover:bg-muted/50 mb-1">
+              <input v-model="task.title" @blur="planningApi.updateTask({taskId:task.taskId,title:task.title})" class="flex-1 text-sm px-2 py-1 rounded border border-primary/30 bg-background" />
+              <input :value="task.estimatedMinutes||''" @change="updateTaskMin(task, $event)" type="number" min="0" step="5" placeholder="分钟" class="w-16 text-xs px-1.5 py-1 rounded border border-border bg-background text-center" />
+              <button @click="handleDeleteTask(task.taskId)" class="p-1 rounded text-muted-foreground hover:text-red-500"><svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+            </div>
+          </div>
+          <!-- add task -->
+          <div v-if="editMode">
+            <div v-if="showNewTaskFor===si" class="flex flex-col gap-2 p-2 rounded-md border border-dashed border-border bg-muted/30 w-full">
+              <div class="flex items-center gap-2">
+                <input v-model="newTaskTitle" placeholder="输入任务名称" autofocus class="flex-1 px-2 py-1 text-sm rounded border border-border bg-background" />
+                <button @click="handleAddTask(si)" :disabled="!newTaskTitle.trim()" class="px-2.5 py-1 rounded bg-primary text-primary-foreground text-xs disabled:opacity-50">添加</button>
+                <button @click="showNewTaskFor=null;newTaskTitle='';newTaskCategory='daily_recurring'" class="p-1 rounded text-muted-foreground"><svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+              </div>
+              <div class="flex gap-1.5">
+                <button v-for="opt in catOptions" :key="opt.value" @click="newTaskCategory=opt.value"
+                  :class="['px-2 py-0.5 rounded text-[10px] border transition-colors', newTaskCategory===opt.value ? 'bg-primary text-primary-foreground border-primary' : 'border-border text-muted-foreground hover:bg-muted']">{{ opt.label }}</button>
+              </div>
+            </div>
+            <button v-else @click="showNewTaskFor=si;showNewStage=false" class="flex items-center gap-1 px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground hover:bg-muted rounded-md w-full border border-dashed border-border mt-2">
+              <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>新增任务
+            </button>
+          </div>
+        </div>
+      </div>
     </div>
   </AppLayout>
 </template>
@@ -63,21 +159,62 @@ import { ref, onMounted } from "vue"
 import AppLayout from "@/components/AppLayout.vue"
 import { planningApi } from "@/api/index.js"
 
-const plan = ref(null); const phases = ref([]); const loading = ref(true)
-const editMode = ref(false)
+const hasPlan = ref(false); const planGoal = ref(""); const planVersion = ref("v1.0"); const planUpdatedAt = ref("")
+const stages = ref([]); const loading = ref(true); const editMode = ref(false); const showHistory = ref(false)
+const versionHistory = ref([]); const showNewStage = ref(false); const newStageName = ref(""); const newStageStart = ref(""); const newStageEnd = ref("")
+const showNewTaskFor = ref(null); const newTaskTitle = ref(""); const newTaskCategory = ref("daily_recurring")
+const newItemIds = ref(new Set())
+const catOptions = [{value:"phase_goal",label:"🎯 阶段目标"},{value:"daily_recurring",label:"📋 每日任务"},{value:"milestone",label:"📅 重要节点"}]
 
-onMounted(async () => {
+function formatDate(d) { if(!d) return ""; const dt = new Date(d); return dt.getFullYear()+"."+String(dt.getMonth()+1).padStart(2,"0")+"."+String(dt.getDate()).padStart(2,"0") }
+
+async function loadPlan() {
   try {
     const res = await planningApi.getCurrent()
     if (res.code === 200 && res.data) {
-      plan.value = res.data
-      phases.value = res.data.phases || []
+      const d = res.data; hasPlan.value = true; planGoal.value = d.goal || ""; planVersion.value = d.version || "v1.0"; planUpdatedAt.value = d.updatedAt || ""
+      stages.value = (d.phases || []).map(p => ({
+        phaseId: p.phaseId || p.phase_id || "", name: p.name || "", startDate: p.startDate || p.start_date || "", endDate: p.endDate || "",
+        progress: p.progress || 0, status: p.status || "pending", dailyHours: p.daily_hours || p.dailyHours || undefined,
+        goals: (p.goals || []).map(g => ({ taskId: g.taskId || g.task_id || "", title: g.title || "", completed: g.completed || false })),
+        milestones: (p.milestones || []).map(m => ({ taskId: m.taskId || m.task_id || "", title: m.title || "", milestoneDate: m.milestoneDate || m.milestone_date || "", completed: m.completed || false })),
+        tasks: (p.tasks || []).map(t => ({ taskId: t.taskId || "", title: t.title || "", completed: t.completed || false, estimatedMinutes: t.estimatedMinutes, taskCategory: t.taskCategory || t.task_category || "" })),
+      }))
+      versionHistory.value = d.versionHistory || [{ version: d.version || "v1.0", updated_at: d.updatedAt || "", description: "当前版本" }]
     }
-  } catch { /* ignore */ }
-  finally { loading.value = false }
-})
+  } catch { hasPlan.value = false } finally { loading.value = false }
+}
 
-function getGoals(phase) { return (phase.goals || phase.tasks?.filter?.(t => t.task_category === "phase_goal") || []) }
-function getDailyTasks(phase) { return (phase.daily_tasks || phase.tasks?.filter?.(t => t.task_category === "daily_recurring") || []) }
-function getMilestones(phase) { return (phase.milestones || phase.tasks?.filter?.(t => t.task_category === "milestone") || []) }
+async function getPlanId() {
+  const res = await planningApi.getCurrent()
+  if (res.code === 200 && res.data) return res.data.planId || res.data.id || null
+  return null
+}
+
+async function handleAddStage() {
+  if (!newStageName.value.trim()) return
+  const planId = await getPlanId(); if (!planId) return
+  const res = await planningApi.createPhase({planId,name:newStageName.value.trim(),weekStart:1,weekEnd:1,startDate:newStageStart.value||undefined,endDate:newStageEnd.value||undefined})
+  if (res.data?.phase_id) newItemIds.value = new Set([...newItemIds.value, res.data.phase_id])
+  showNewStage.value=false; newStageName.value=""; newStageStart.value=""; newStageEnd.value=""; await loadPlan()
+}
+
+async function handleDeleteStage(pid) { if(!confirm("确定删除？")) return; await planningApi.deletePhase(pid); await loadPlan() }
+
+async function handleAddTask(si) {
+  if(!newTaskTitle.value.trim()) return
+  const stage = stages.value[si]; if(!stage?.phaseId) return
+  const planId = await getPlanId(); if(!planId) return
+  const res = await planningApi.createTask({phaseId:stage.phaseId,planId,title:newTaskTitle.value.trim(),taskCategory:newTaskCategory.value})
+  if (res.data?.task_id) newItemIds.value = new Set([...newItemIds.value, res.data.task_id])
+  showNewTaskFor.value=null; newTaskTitle.value=""; newTaskCategory.value="daily_recurring"; await loadPlan()
+}
+
+async function handleDeleteTask(tid) { if(!confirm("确定删除？")) return; await planningApi.deleteTask(tid); await loadPlan() }
+
+function savePhase(s) { planningApi.updatePhase({phaseId:s.phaseId,name:s.name,startDate:s.startDate||undefined,endDate:s.endDate||undefined,status:s.status}) }
+
+function updateTaskMin(task, e) { const v = parseInt(e.target.value)||0; task.estimatedMinutes=v; planningApi.updateTask({taskId:task.taskId,estimatedMinutes:v}) }
+
+onMounted(loadPlan)
 </script>
