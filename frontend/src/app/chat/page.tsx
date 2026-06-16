@@ -296,8 +296,7 @@ export default function ChatPage() {
         await handleFinalizeDailyReport()
       }
     } else {
-      console.error("[SavePlanError]", res)
-      setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "保存规划失败：" + (res.message || "请稍后再试") }])
+      setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "保存规划失败，请稍后再试。" }])
     }
   }
 
@@ -410,87 +409,8 @@ export default function ChatPage() {
     } finally { setReportLoading(false) }
   }
 
-  /** 用户选择「没有调整」 */
-  const handleNoAdjustment = async () => {
-    if (dailyProcessLoading) return
-    setDailyProcessLoading(true)
-    setDailyReviewStep("processing")
-    try {
-      const res = await agentApi.processDailyReview({ user_response: "没有调整，今天感觉良好" })
-      if (res.code === 200 && res.data) {
-        const data = res.data as any
-        const reply = data.reply || ""
-        const action = data.action as string
-
-        setDailyReviewAction(action as any)
-
-        if (reply) {
-          setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: reply }])
-        }
-
-        if (action === "show_plan" && data.plan_draft) {
-          // A-1: Agent报告建议调整 → 展示规划卡片
-          const draft = data.plan_draft
-          setPendingDraft(draft)
-          setMessages(prev => [...prev, {
-            id: nextId.current++, role: "assistant",
-            content: "根据 Agent 报告建议，AI 生成了以下调整方案：",
-            draft,
-          }])
-          setDailyReviewStep("waiting_response") // 等用户确认规划后再确认日报
-        } else if (action === "finalize") {
-          // A-2: 直接确认日报
-          setDailyReviewStep("done")
-          setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "📋 没有需要调整的，可以点击「确认日报」保存。" }])
-        }
-      }
-    } catch {
-      setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "处理失败，请稍后再试。" }])
-      setDailyReviewStep("waiting_response")
-    } finally { setDailyProcessLoading(false) }
-  }
-
-  /** 用户选择「需要调整」→ 提交调整原因 */
-  const handleAdjustmentReason = async () => {
-    const reason = dailyAdjustmentInput.trim()
-    if (!reason || dailyProcessLoading) return
-    setDailyProcessLoading(true)
-    setDailyReviewStep("processing")
-    setDailyShowAdjustInput(false)
-    try {
-      const res = await agentApi.processDailyReview({ user_response: reason })
-      if (res.code === 200 && res.data) {
-        const data = res.data as any
-        const reply = data.reply || ""
-        const action = data.action as string
-
-        setDailyReviewAction(action as any)
-
-        if (reply) {
-          setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: reply }])
-        }
-
-        if (action === "show_plan" && data.plan_draft) {
-          // B-1-a / B-1-b / B-2-a: AI 输出调整方案
-          const draft = data.plan_draft
-          setPendingDraft(draft)
-          setMessages(prev => [...prev, {
-            id: nextId.current++, role: "assistant",
-            content: "AI 已评估你的调整需求，以下是调整方案：",
-            draft,
-          }])
-          setDailyReviewStep("waiting_response") // 等用户确认规划
-        } else if (action === "user_adjust") {
-          // B-2-b: AI 接受用户方案
-          setDailyReviewStep("done")
-          setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "你的调整方案可行，可以直接修改规划。修改完成后点击「确认日报」保存。" }])
-        }
-      }
-    } catch {
-      setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "处理失败，请稍后再试。" }])
-      setDailyReviewStep("waiting_response")
-    } finally { setDailyProcessLoading(false) }
-  }
+  /** 日报面板已移除 — 调整逻辑直接在对话流中完成 */
+  /** AI 在日报中判断是否需要调整，需要则输出 [SAVE_PLAN]，不需要则直接 finalize */
 
   /** 「确认日报」按钮：执行 ⑧⑨⑩ */
   const handleFinalizeDailyReport = async () => {
