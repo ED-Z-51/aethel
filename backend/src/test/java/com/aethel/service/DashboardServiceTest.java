@@ -1,6 +1,5 @@
 package com.aethel.service;
 
-import com.aethel.mapper.AdjustmentMapper;
 import com.aethel.mapper.PlanMapper;
 import com.aethel.mapper.PlanPhaseMapper;
 import com.aethel.mapper.PomodoroRecordMapper;
@@ -32,14 +31,13 @@ class DashboardServiceTest {
     @Mock private PlanPhaseMapper planPhaseMapper;
     @Mock private TodoMapper todoMapper;
     @Mock private PomodoroRecordMapper pomodoroRecordMapper;
-    @Mock private AdjustmentMapper adjustmentMapper;
 
     private DashboardService dashboardService;
 
     @BeforeEach
     void setUp() {
         dashboardService = new DashboardService(planMapper, planPhaseMapper,
-                todoMapper, pomodoroRecordMapper, adjustmentMapper);
+                todoMapper, pomodoroRecordMapper);
 
         // 模拟 Spring Security 上下文
         Authentication auth = mock(Authentication.class);
@@ -50,7 +48,7 @@ class DashboardServiceTest {
     }
 
     @Test
-    @DisplayName("获取指标 → 返回全部 7 个字段")
+    @DisplayName("获取指标 → 返回全部字段")
     void getMetrics_shouldReturnAllFields() {
         // 模拟所有 Mapper 返回空数据
         when(todoMapper.findByFilters(anyString(), any(), any(), any()))
@@ -61,13 +59,11 @@ class DashboardServiceTest {
                 .thenReturn(List.of());
         when(planMapper.findByUserIdAndStatus(anyString(), any()))
                 .thenReturn(List.of());
-        when(adjustmentMapper.findRecentByUserId(anyString(), anyInt()))
-                .thenReturn(List.of());
 
         Map<String, Object> metrics = dashboardService.getMetrics();
 
         assertNotNull(metrics);
-        assertEquals(7, metrics.size(), "应返回 7 个字段");
+        assertEquals(6, metrics.size(), "应返回 6 个字段");
 
         assertTrue(metrics.containsKey("today_tasks"));
         assertTrue(metrics.containsKey("completion_rate"));
@@ -75,7 +71,6 @@ class DashboardServiceTest {
         assertTrue(metrics.containsKey("streak_days"));
         assertTrue(metrics.containsKey("weekly_trend"));
         assertTrue(metrics.containsKey("phase_progress"));
-        assertTrue(metrics.containsKey("recent_adjustments"));
     }
 
     @Test
@@ -93,8 +88,6 @@ class DashboardServiceTest {
         when(todoMapper.getDailySummary(anyString(), any(), any()))
                 .thenReturn(List.of());
         when(planMapper.findByUserIdAndStatus(anyString(), any()))
-                .thenReturn(List.of());
-        when(adjustmentMapper.findRecentByUserId(anyString(), anyInt()))
                 .thenReturn(List.of());
 
         Map<String, Object> metrics = dashboardService.getMetrics();
@@ -116,8 +109,6 @@ class DashboardServiceTest {
         when(todoMapper.getDailySummary(anyString(), any(), any()))
                 .thenReturn(List.of());
         when(planMapper.findByUserIdAndStatus(anyString(), any()))
-                .thenReturn(List.of());
-        when(adjustmentMapper.findRecentByUserId(anyString(), anyInt()))
                 .thenReturn(List.of());
 
         Map<String, Object> metrics = dashboardService.getMetrics();
