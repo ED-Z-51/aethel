@@ -16,7 +16,7 @@ public class GeneratePlanRequest {
     private Integer durationWeeks;
 
     @Min(value = 1, message = "每日时间必须大于0小时")
-    private Integer dailyHours;
+    private Double dailyHours;
 
     private String currentLevel;
 

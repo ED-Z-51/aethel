@@ -75,7 +75,7 @@ public class PlanningService {
                 + "三个数组都不能为空。";
 
         String userMessage = String.format(
-                "目标：%s\n周期：%d周\n每天可用：%d小时\n当前水平：%s",
+                "目标：%s\n周期：%d周\n每天可用：%s小时\n当前水平：%s",
                 request.getGoal(), request.getDurationWeeks(), request.getDailyHours(),
                 request.getCurrentLevel() != null ? request.getCurrentLevel() : "无");
 
@@ -234,7 +234,7 @@ public class PlanningService {
                 + "}";
 
         String userMessage = String.format(
-                "目标：%s\n周期：%d周\n每天可用：%d小时\n当前水平：%s",
+                "目标：%s\n周期：%d周\n每天可用：%s小时\n当前水平：%s",
                 request.getGoal(),
                 request.getDurationWeeks(),
                 request.getDailyHours(),

@@ -287,10 +287,12 @@ export default function ChatPage() {
       setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "⚠️ 规划数据不完整，缺少必要字段（目标/周数/每日时长），请重新确认。" }])
       return
     }
+    // 确保 daily_hours 是整数（LLM 可能返回 8.0 导致后端 Integer 解析失败）
+    const safeDailyHours = Math.round(Number(draft.daily_hours))
     const res = await agentApi.generatePlan({
       goal: draft.goal,
-      duration_weeks: draft.duration_weeks,
-      daily_hours: draft.daily_hours,
+      duration_weeks: Math.round(Number(draft.duration_weeks)),
+      daily_hours: safeDailyHours,
       phases: draft.phases,
     })
     if (res.code === 200) {
