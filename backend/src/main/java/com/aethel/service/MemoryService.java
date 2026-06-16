@@ -1003,12 +1003,20 @@ public class MemoryService {
                     + "请根据对话内容，判断是否需要更新用户画像。如果需要，输出以下格式的 JSON（仅输出 JSON，不要 markdown 代码块）：\n"
                     + "{\n"
                     + "  \"needs_update\": true/false,\n"
-                    + "  \"summary\": \"更新后的信息包叙事文本（如果画像发生变化）\",\n"
+                    + "  \"summary\": \"更新后的信息包叙事文本（如有变化）\",\n"
+                    + "  \"goal\": \"更新后的目标（如果用户修正或细化了目标）\",\n"
+                    + "  \"target_school\": \"更新后的目标院校（如果用户提到）\",\n"
+                    + "  \"target_major\": \"更新后的目标专业（如果用户提到）\",\n"
+                    + "  \"background\": \"更新后的个人背景（如果对话揭示了新信息）\",\n"
+                    + "  \"strength_tags\": \"更新后的优势标签JSON（如有变化）\",\n"
                     + "  \"weakness_tags\": \"更新后的弱点标签JSON（如有变化）\",\n"
+                    + "  \"current_phase\": \"更新后的当前阶段（如果用户提到阶段进展）\",\n"
+                    + "  \"daily_capacity\": \"更新后的每日可用小时数（如果用户提到作息变化）\",\n"
                     + "  \"strategy_notes\": \"更新后的策略（如有变化）\",\n"
                     + "  \"risk_factors\": \"更新后的风险点（如有变化）\"\n"
                     + "}\n"
-                    + "如果不需要更新，设置 needs_update=false。";
+                    + "规则：只输出【有变化】的字段，没有变化就不要输出该字段。\n"
+                    + "如果不需要更新，设置 needs_update=false（此时可忽略其他字段）。";
 
             String llmResponse = llmService.chatWithSystem(prompt, "请分析对话内容并更新画像");
 
@@ -1032,7 +1040,7 @@ public class MemoryService {
                 return;
             }
 
-            // 执行更新
+            // 执行更新 — 全字段 null-safe 解析
             if (profile == null) {
                 profile = new UserProfile();
                 profile.setUserId(userId);
@@ -1043,8 +1051,29 @@ public class MemoryService {
             if (root.has("summary") && !root.get("summary").isNull()) {
                 profile.setSummary(root.get("summary").asText());
             }
+            if (root.has("goal") && !root.get("goal").isNull()) {
+                profile.setGoal(root.get("goal").asText());
+            }
+            if (root.has("target_school") && !root.get("target_school").isNull()) {
+                profile.setTargetSchool(root.get("target_school").asText());
+            }
+            if (root.has("target_major") && !root.get("target_major").isNull()) {
+                profile.setTargetMajor(root.get("target_major").asText());
+            }
+            if (root.has("background") && !root.get("background").isNull()) {
+                profile.setBackground(root.get("background").asText());
+            }
+            if (root.has("strength_tags") && !root.get("strength_tags").isNull()) {
+                profile.setStrengthTags(root.get("strength_tags").asText());
+            }
             if (root.has("weakness_tags") && !root.get("weakness_tags").isNull()) {
                 profile.setWeaknessTags(root.get("weakness_tags").asText());
+            }
+            if (root.has("current_phase") && !root.get("current_phase").isNull()) {
+                profile.setCurrentPhase(root.get("current_phase").asText());
+            }
+            if (root.has("daily_capacity") && !root.get("daily_capacity").isNull()) {
+                profile.setDailyCapacity(java.math.BigDecimal.valueOf(root.get("daily_capacity").asDouble()));
             }
             if (root.has("strategy_notes") && !root.get("strategy_notes").isNull()) {
                 profile.setStrategyNotes(root.get("strategy_notes").asText());
@@ -1185,8 +1214,15 @@ public class MemoryService {
                 + "  \"ai_insight\": \"AI 核心洞察\",\n"
                 + "  \"has_report_suggestions\": true/false,\n"
                 + "  \"report_suggestion_summary\": \"有建议时的内容摘要\",\n"
-                + "  \"adjustment_asked\": true\n"
+                + "  \"adjustment_asked\": true,\n"
+                + "  \"profile_updates\": {\n"
+                + "    \"weakness_tags\": \"根据今日表现更新的弱点标签JSON（如有）\",\n"
+                + "    \"strength_tags\": \"根据今日表现更新的优势标签JSON（如有）\",\n"
+                + "    \"strategy_notes\": \"根据今日表现更新的策略建议（如有）\",\n"
+                + "    \"risk_factors\": \"根据今日表现更新的风险点（如有）\"\n"
+                + "  }\n"
                 + "}\n\n"
+                + "profile_updates 中的字段：只输出【有变化】的字段，没有变化就不要输出。\n"
                 + "规则：\n"
                 + "- 先输出日报总结文字，再输出 ===DAILY_REPORT_JSON=== JSON\n"
                 + "- JSON 只包在 ===DAILY_REPORT_JSON=== ... ===/DAILY_REPORT_JSON=== 之间\n"
@@ -1292,12 +1328,18 @@ public class MemoryService {
 
     /**
      * 更新信息包（⑨）：合并日报结论到 user_profiles。
+     *
+     * @param userId         用户 ID
+     * @param aiInsight      AI 洞察文本（追加到 summary）
+     * @param profileUpdates 结构化画像更新（weakness_tags/strength_tags/strategy_notes/risk_factors，可为 null）
      */
-    public void updateProfileFromDailyReport(String userId, String aiInsight) {
+    public void updateProfileFromDailyReport(String userId, String aiInsight,
+                                              java.util.Map<String, Object> profileUpdates) {
         try {
             UserProfile profile = userProfileMapper.findByUserId(userId);
             if (profile == null) return;
-            // 将日报 AI 洞察追加到 summary 末尾
+
+            // ⑨a: 将日报 AI 洞察追加到 summary 末尾
             String summary = profile.getSummary();
             if (summary == null) summary = "";
             String todayStr = LocalDate.now().toString();
@@ -1306,6 +1348,23 @@ public class MemoryService {
                 newSummary = "…（截断）" + newSummary.substring(newSummary.length() - 4500);
             }
             profile.setSummary(newSummary);
+
+            // ⑨b: 全字段 null-safe 更新（只更新 AI 输出的字段）
+            if (profileUpdates != null) {
+                if (profileUpdates.containsKey("weakness_tags") && profileUpdates.get("weakness_tags") != null) {
+                    profile.setWeaknessTags(String.valueOf(profileUpdates.get("weakness_tags")));
+                }
+                if (profileUpdates.containsKey("strength_tags") && profileUpdates.get("strength_tags") != null) {
+                    profile.setStrengthTags(String.valueOf(profileUpdates.get("strength_tags")));
+                }
+                if (profileUpdates.containsKey("strategy_notes") && profileUpdates.get("strategy_notes") != null) {
+                    profile.setStrategyNotes(String.valueOf(profileUpdates.get("strategy_notes")));
+                }
+                if (profileUpdates.containsKey("risk_factors") && profileUpdates.get("risk_factors") != null) {
+                    profile.setRiskFactors(String.valueOf(profileUpdates.get("risk_factors")));
+                }
+            }
+
             profile.setLastUpdated(LocalDateTime.now());
             profile.setVersion(incrementVersion(profile.getVersion() != null ? profile.getVersion() : "v1.0"));
             userProfileMapper.updateById(profile);

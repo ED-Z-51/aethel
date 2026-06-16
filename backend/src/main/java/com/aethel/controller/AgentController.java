@@ -554,8 +554,11 @@ public class AgentController {
             ));
             memoryService.saveDailyReport(userId, today, contentJson, aiInsight, adjustmentSummary);
 
-            // ⑨ 更新信息包（user_profiles）
-            memoryService.updateProfileFromDailyReport(userId, aiInsight);
+            // ⑨ 更新信息包（user_profiles）：取日报 JSON 中的 profile_updates
+            @SuppressWarnings("unchecked")
+            java.util.Map<String, Object> profileUpdates = (java.util.Map<String, Object>)
+                    jsonData.getOrDefault("profile_updates", new java.util.LinkedHashMap<>());
+            memoryService.updateProfileFromDailyReport(userId, aiInsight, profileUpdates);
 
             // ⑩ 清除已同步的 Agent 报告
             memoryService.clearSyncedAgentReports(userId);

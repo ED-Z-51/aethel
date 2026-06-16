@@ -1013,3 +1013,49 @@ f186716 refactor: 统一plan_tasks.type→task_category，废弃type字段
 ```
 （尚未提交 — 测试执行报告已更新）
 ```
+
+---
+
+## 2026-06-15 Session 20 — 阶段级每日可用小时（per-phase daily_hours）
+
+### 做了什么
+- **问题发现**：`plans.daily_hours` 是全局值，但不同阶段可用时长可能不同（如基础阶段6h/天、冲刺阶段10h/天）
+- **数据库**：`plan_phases` 表新增 `daily_hours DECIMAL(4,1) DEFAULT NULL`（NULL=继承 plans.daily_hours）
+- **后端实体+DTO**：`PlanPhase` + `CreatePhaseRequest` + `UpdatePhaseRequest` 新增 dailyHours
+- **PlanningService 7 处改动**：
+  - AI Prompt：指导 LLM 为每个阶段输出独立的 daily_hours
+  - `generatePlanDraft()` / `generatePlan()`：解析并持久化 per-phase daily_hours
+  - `savePlanFromConversation()`：解析 per-phase daily_hours
+  - `getCurrentPlan()`：返回结果含 phase.daily_hours
+  - `createPhase()` / `updatePhase()`：支持手动设置 daily_hours
+  - `syncProfileWithPlan()`：`user_profiles.daily_capacity` 改为取**当前活跃阶段**的 daily_hours
+- **MemoryService 3 处改动**：
+  - [SAVE_PLAN] 格式示例更新（phase 层级增加 daily_hours 字段）
+  - `generateProfileFromConversation()`：优先用第一阶段的 daily_hours
+  - buildFullPrompt：补充"每阶段可不同 daily_hours"说明
+- **AgentController**：extract-plan 示例格式同步更新
+- **前端 5 文件**：
+  - `types.ts`：ApiPlanPhase 新增 daily_hours?
+  - `api.ts`：createPhase/updatePhase 支持 dailyHours 参数
+  - `chat/page.tsx`：PlanSummaryCard 显示各阶段 h/天
+  - `planning/page.tsx`：阶段卡片展示 + 编辑模式输入每日可用小时
+
+### 决策记录
+- **`plans.daily_hours` 保留为全局默认值**：阶段没有设置 daily_hours 时继承该值，兼容已有数据（NULL）
+- **`syncProfileWithPlan` 改为取当前活跃阶段值**：AI 在 System Prompt 中看到的"每日可用"现在是当前阶段的值
+- **字段不是必需的**：plan_phases.daily_hours 允许 NULL，向后兼容
+
+### 当前进度
+- 第一阶段：✅ 100%
+- 第二阶段：✅ ~95%
+- 第三阶段：⏳ ~10%
+- 本次改动：per-phase daily_hours 完整实现 ✅
+
+### 编译状态
+- ✅ Maven compile 通过
+- ✅ TypeScript tsc --noEmit 通过
+
+### 本次 git log
+```
+795d35b feat(plan): 阶段级每日可用小时——plan_phases新增daily_hours字段
+```

@@ -1615,6 +1615,36 @@ public class PlanningService {
                 existing.setCurrentPhase(phaseName);
             }
 
+            // 从 plan 数据推导 strategy_notes 和 risk_factors
+            try {
+                List<PlanPhase> phases = planPhaseMapper.findByPlanId(plan.getPlanId());
+                if (!phases.isEmpty()) {
+                    StringBuilder strategySb = new StringBuilder();
+                    StringBuilder riskSb = new StringBuilder();
+                    for (PlanPhase p : phases) {
+                        if (p.getDescription() != null && !p.getDescription().isBlank()) {
+                            strategySb.append("【").append(p.getName()).append("】").append(p.getDescription()).append("\n");
+                        }
+                        // 检查 milestones 的日期密集度推断风险
+                        List<PlanTask> tasks = planTaskMapper.findByPhaseId(p.getPhaseId());
+                        long milestoneCount = tasks.stream().filter(t -> "milestone".equals(t.getTaskCategory())).count();
+                        int weeks = p.getWeekEnd() - p.getWeekStart() + 1;
+                        if (milestoneCount > 0 && weeks > 0 && (double) milestoneCount / weeks > 1.5) {
+                            riskSb.append("【").append(p.getName()).append("】关键节点密集（")
+                                  .append(milestoneCount).append("个节点/").append(weeks).append("周），需注意时间管理。\n");
+                        }
+                    }
+                    if (!strategySb.isEmpty()) {
+                        existing.setStrategyNotes(strategySb.toString().trim());
+                    }
+                    if (!riskSb.isEmpty()) {
+                        existing.setRiskFactors(riskSb.toString().trim());
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("推导规划策略/风险失败: {}", e.getMessage());
+            }
+
             existing.setLastUpdated(LocalDateTime.now());
             userProfileMapper.updateById(existing);
             log.info("用户 {} 画像已同步规划: goal={}, phase={}, daily_hours={}",
