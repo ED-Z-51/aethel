@@ -1299,29 +1299,28 @@ public class MemoryService {
 
     /**
      * 保存日报到 daily_reports 表（⑧）。
+     * 使用 REPLACE INTO 实现当日日报的覆盖更新。
      */
     public void saveDailyReport(String userId, LocalDate date, String content,
                                  String aiInsight, String adjustmentSummary) {
         try {
-            DailyReport existing = dailyReportMapper.findByUserIdAndDate(userId, date);
-            if (existing != null) {
-                existing.setContent(content);
-                existing.setAiInsight(aiInsight);
-                existing.setAdjustmentSummary(adjustmentSummary);
-                existing.setStatus("final");
-                dailyReportMapper.updateById(existing);
-            } else {
-                DailyReport report = new DailyReport();
-                report.setUserId(userId);
-                report.setReportDate(date);
-                report.setContent(content);
-                report.setAiInsight(aiInsight);
-                report.setAdjustmentSummary(adjustmentSummary);
-                report.setStatus("final");
-                dailyReportMapper.insert(report);
-            }
+            // 使用 REPLACE INTO 实现覆盖更新，利用 uk_user_date 唯一约束
+            // 存在则替换，不存在则插入，确保再次生成日报时能覆盖当天记录
+            String reportId = java.util.UUID.randomUUID().toString();
+            int affectedRows = dailyReportMapper.replaceDailyReport(
+                    reportId,
+                    userId,
+                    date,
+                    content,
+                    aiInsight,
+                    adjustmentSummary,
+                    "final",
+                    java.time.LocalDateTime.now()
+            );
+            log.debug("日报保存成功 user={}, date={}, affectedRows={}", userId, date, affectedRows);
         } catch (Exception e) {
             log.error("保存日报失败 user={}: {}", userId, e.getMessage());
+            throw e;
         }
     }
 

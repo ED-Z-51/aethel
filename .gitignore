@@ -98,3 +98,6 @@ docs/答辩文档-人员A*
 
 # Build cache
 *.tsbuildinfo
+
+
+**/.env

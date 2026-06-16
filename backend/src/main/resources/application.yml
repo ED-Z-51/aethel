@@ -17,7 +17,7 @@ spring:
   # 部署环境（未来）：PostgreSQL（Railway）— 需切换配置
   # ════════════════════════════════════════════════════════════
   datasource:
-    url: jdbc:mysql://localhost:3306/aethel?useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&characterEncoding=UTF-8
+    url: jdbc:mysql://localhost:3306/aethel?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&characterEncoding=UTF-8
     username: root
     password: 123456
     driver-class-name: com.mysql.cj.jdbc.Driver
@@ -33,7 +33,7 @@ spring:
   jackson:
     property-naming-strategy: SNAKE_CASE
     date-format: yyyy-MM-dd'T'HH:mm:ss'Z'
-    time-zone: UTC
+    time-zone: Asia/Shanghai
 
 # ── MyBatis Plus 配置 ──
 mybatis-plus:

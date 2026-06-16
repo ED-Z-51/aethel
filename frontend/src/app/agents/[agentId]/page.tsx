@@ -88,7 +88,8 @@ export default function AgentChatPage() {
     setLoadingHistory(true)
     nextId.current = 1
     try {
-      const saved = localStorage.getItem(`agent_chat_${id}`)
+      // 使用 conversationId 加载，确保切换会话能正确加载历史
+      const saved = localStorage.getItem(`agent_chat_${convId}`)
       if (saved) {
         const parsed = JSON.parse(saved)
         if (parsed.messages?.length > 0) {
@@ -113,7 +114,8 @@ export default function AgentChatPage() {
       if (res.code === 200 && res.data?.reply) {
         const greetingMsg: ChatMsg = { id: nextId.current++, role: "assistant", content: res.data.reply }
         setMessages([greetingMsg])
-        localStorage.setItem(`agent_chat_${id}`, JSON.stringify({ messages: [greetingMsg], agentInfo }))
+        // 使用 conversationId 保存问候语消息
+        localStorage.setItem(`agent_chat_${convId}`, JSON.stringify({ messages: [greetingMsg], agentInfo }))
         saveConvToList(id, convId, res.data.reply.slice(0, 20))
         setConvList(loadConvList(id))
       }
@@ -124,11 +126,11 @@ export default function AgentChatPage() {
   // 自动滚动
   useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: "smooth" }) }, [messages])
 
-  // 保存消息到 localStorage
+  // 保存消息到 localStorage（使用 conversationId 作为 key，确保切换会话能正确加载）
   useEffect(() => {
-    if (!agentId || messages.length === 0 || loadingHistory || greeting) return
-    localStorage.setItem(`agent_chat_${agentId}`, JSON.stringify({ messages, agentInfo }))
-  }, [messages, agentInfo, agentId, loadingHistory, greeting])
+    if (!agentId || !conversationId || messages.length === 0 || loadingHistory || greeting) return
+    localStorage.setItem(`agent_chat_${conversationId}`, JSON.stringify({ messages, agentInfo }))
+  }, [messages, agentInfo, agentId, conversationId, loadingHistory, greeting])
 
   const handleSend = async (text?: string) => {
     const msg = (text || input).trim()
