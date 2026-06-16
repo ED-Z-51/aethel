@@ -318,6 +318,11 @@ export default function ChatPage() {
 
   const handleAdjustPlan = () => {
     setPendingDraft(null)
+    setMessages(prev => {
+      const last = prev[prev.length - 1]
+      if (last && last.draft) return [...prev.slice(0, -1), { ...last, draft: undefined }]
+      return prev
+    })
     setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "好的，你觉得哪里不合适？比如时间太多、阶段划分不合理，或者目标需要调整？" }])
   }
 
@@ -425,13 +430,10 @@ export default function ChatPage() {
     } finally { setReportLoading(false) }
   }
 
-  /** 日报面板已移除 — 调整逻辑直接在对话流中完成 */
-  /** AI 在日报中判断是否需要调整，需要则输出 [SAVE_PLAN]，不需要则直接 finalize */
-
-  /** 「确认日报」按钮：如有未保存的规划先保存，再执行 ⑧⑨⑩ */
   /** 「确认日报」按钮：如有未保存的规划先保存，再执行 ⑧⑨⑩ */
   const handleFinalizeDailyReport = async () => {
     if (!dailyReportData || finalizing) return
+    const hadPendingDraft = !!pendingDraft
     setFinalizing(true)
     try {
       // 如果有未确认的规划草案，先保存（不显示规划保存的消息，避免干扰）
@@ -451,7 +453,7 @@ export default function ChatPage() {
       const res = await agentApi.finalizeDailyReview({
         reply: dailyReportData.reply,
         json_data: dailyReportData.json_data,
-        adjustment_summary: pendingDraft ? "用户确认了调整方案" : "无需调整",
+        adjustment_summary: hadPendingDraft ? "用户确认了调整方案" : "无需调整",
       })
       if (res.code === 200 && res.data?.saved) {
         setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "✅ 日报已保存！个人档案已更新。" }])
