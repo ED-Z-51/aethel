@@ -296,6 +296,11 @@ export default function ChatPage() {
     if (res.code === 200) {
       setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "✅ 规划已确认保存！可以在「我的规划」页面查看详情。\n\n个人档案已生成，可在个人中心查看和校正。" }])
       setHasProfile(true); setPendingDraft(null); loadConversationList()
+
+      // 日报模式下，规划保存后自动 finalize 日报
+      if (dailyReviewActive && dailyReportData) {
+        await handleFinalizeDailyReport()
+      }
     } else {
       setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "保存规划失败，请稍后再试。" }])
     }
