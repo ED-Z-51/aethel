@@ -380,6 +380,12 @@ export default function ChatPage() {
           setDailyReviewStep("done")
           setDailyReviewAction("finalize")
         }
+
+        // 不需要调整 → 直接显示「确认日报」按钮，跳过询问面板
+        if (data.auto_finalize) {
+          setDailyReviewStep("done")
+          setDailyReviewAction("finalize")
+        }
       } else {
         setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "暂无今日报告数据。" }])
         setDailyReviewActive(false)
@@ -566,46 +572,7 @@ export default function ChatPage() {
                 </div>
               )}
 
-              {/* 日报决策树响应面板 */}
-              {dailyReviewActive && dailyReviewStep === "waiting_response" && !reportLoading && (
-                <div className="max-w-3xl mx-auto mt-2">
-                  {!dailyShowAdjustInput ? (
-                    <div className="border border-border rounded-lg p-3 bg-card space-y-2">
-                      <p className="text-xs text-muted-foreground">📋 今日日报已生成，你需要调整规划吗？</p>
-                      <div className="flex gap-2">
-                        <button onClick={handleNoAdjustment} disabled={dailyProcessLoading}
-                          className="flex-1 px-3 py-2 rounded-md bg-green-600 text-white text-xs hover:bg-green-700 disabled:opacity-50 transition-colors">
-                          {dailyProcessLoading ? <LoaderCircle className="h-3 w-3 animate-spin inline mr-1" /> : null}
-                          没有调整，直接确认
-                        </button>
-                        <button onClick={() => setDailyShowAdjustInput(true)} disabled={dailyProcessLoading}
-                          className="flex-1 px-3 py-2 rounded-md border border-border text-xs text-muted-foreground hover:bg-muted transition-colors">
-                          需要调整
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="border border-border rounded-lg p-3 bg-card space-y-2">
-                      <p className="text-xs text-muted-foreground">请告诉我你想怎么调整：</p>
-                      <div className="flex gap-2">
-                        <input type="text" value={dailyAdjustmentInput}
-                          onChange={(e) => setDailyAdjustmentInput(e.target.value)}
-                          onKeyDown={(e) => e.key === "Enter" && handleAdjustmentReason()}
-                          placeholder="比如：每天学习时间改为6小时..."
-                          className="flex-1 px-3 py-2 rounded-md border border-input bg-background text-xs focus:outline-none focus:ring-2 focus:ring-ring" />
-                        <button onClick={handleAdjustmentReason} disabled={dailyProcessLoading || !dailyAdjustmentInput.trim()}
-                          className="px-3 py-2 rounded-md bg-primary text-primary-foreground text-xs hover:bg-primary/90 disabled:opacity-50 transition-colors">
-                          {dailyProcessLoading ? <LoaderCircle className="h-3 w-3 animate-spin" /> : "提交"}
-                        </button>
-                      </div>
-                      <button onClick={() => setDailyShowAdjustInput(false)}
-                        className="text-[10px] text-muted-foreground hover:underline">
-                        ← 返回
-                      </button>
-                    </div>
-                  )}
-                </div>
-              )}
+              {/* 日报面板已移除 — 调整逻辑直接在对话流中完成 */}
             </div>
           </div>
           <div className="p-4 pt-2 border-t border-border flex-shrink-0">

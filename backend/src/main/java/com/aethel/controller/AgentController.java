@@ -369,7 +369,14 @@ public class AgentController {
                     }
                 }
 
-                // 5. 存储日报上下文（供 process 端点使用）
+                // 5. 检测是否需要询问调整
+                boolean adjustmentAsked = false;
+                if (jsonData.containsKey("adjustment_asked")) {
+                    Object adj = jsonData.get("adjustment_asked");
+                    adjustmentAsked = adj instanceof Boolean ? (Boolean) adj : "true".equals(String.valueOf(adj));
+                }
+
+                // 6. 存储日报上下文（供 process 端点使用）
                 boolean hasReportSuggestions = false;
                 String reportSuggestionSummary = "";
                 if (jsonData.containsKey("has_report_suggestions")) {
@@ -384,13 +391,18 @@ public class AgentController {
                 context.put("report_suggestion_summary", reportSuggestionSummary);
                 context.put("daily_reply", cleanReply);
                 context.put("daily_json", jsonData);
+                context.put("adjustment_asked", adjustmentAsked);
                 dailyReviewContexts.put(userId, context);
 
-                // 6. 返回给前端
+                // 7. 返回给前端
                 Map<String, Object> result = new LinkedHashMap<>();
                 result.put("reply", cleanReply);
                 result.put("json_data", jsonData);
                 result.put("has_report", true);
+                // 不需要调整时，告诉前端跳过询问面板
+                if (!adjustmentAsked) {
+                    result.put("auto_finalize", true);
+                }
 
                 return ApiResponse.success(result);
 
