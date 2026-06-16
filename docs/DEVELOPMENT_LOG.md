@@ -1059,3 +1059,49 @@ f186716 refactor: 统一plan_tasks.type→task_category，废弃type字段
 ```
 795d35b feat(plan): 阶段级每日可用小时——plan_phases新增daily_hours字段
 ```
+
+---
+
+## 2026-06-16 Session 21 — user_profiles 全字段维护改造
+
+### 做了什么
+- **背景**：用户指出各维护入口只更新 user_profiles 的子集字段，但任何字段都可能在任何场景下变化
+- **分析确认**：MyBatis Plus 默认 NOT_NULL + 代码中 null-safe 模式已免疫"写空白"风险，可以安全扩展到全字段
+
+- **① syncProfileWithPlan** — 规划确认时：
+  - strategy_notes：从 plan_phases.description 聚合各阶段策略
+  - risk_factors：从 milestones 日期密集度推导风险
+
+- **③ innerTriggerSelfNote** — 自笔记（对话中）：
+  - LLM prompt 从 4 字段扩展到 10 字段：goal、target_school、target_major、background、strength_tags、weakness_tags、current_phase、daily_capacity、strategy_notes、risk_factors
+  - 规则："只输出【有变化】的字段"
+  - 解析代码全部 null-safe
+
+- **④ daily-review → finalize** — 日报确认时：
+  - daily-review prompt 的 JSON 增加 `profile_updates` 块（weakness_tags/strength_tags/strategy_notes/risk_factors）
+  - `updateProfileFromDailyReport()` 改为接受结构化 `Map<String,Object> profileUpdates` 参数
+  - finalize 端点从 json_data 提取 profile_updates 传入
+
+- **⑤ 用户手动校正**：
+  - MemoryController 新增 `PUT /api/memory/profile` 端点
+  - 支持手动更新所有画像字段（goal、target_school、target_major、background、tags、phase等）
+
+### 安全机制
+- 所有 LLM 数据来源入口使用 `if (root.has("x") && !root.get("x").isNull())` 模式
+- 结构化数据来源入口（syncProfileWithPlan）只写有值字段
+- MyBatis Plus 默认 NOT_NULL 策略：null 字段不写入数据库
+
+### 当前进度
+- 第一阶段：✅ 100%
+- 第二阶段：✅ ~95%
+- 第三阶段：⏳ ~10%
+- user_profiles 全字段维护：✅ 全部 6 个入口已打通
+
+### 编译状态
+- ✅ Maven compile 通过
+- ✅ TypeScript tsc --noEmit 通过
+
+### 本次 git log
+```
+059a410 refactor(profile): user_profiles全字段维护——各入口覆盖所有可更新属性
+```
