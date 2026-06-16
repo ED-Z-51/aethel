@@ -1,4 +1,4 @@
-﻿"use client"
+"use client"
 
 import { AppLayout } from "@/components/app-layout"
 import { Clock, Play, Pause, RotateCcw, CheckCircle, ListTodo, BarChart3, Zap, LoaderCircle, Kanban } from "lucide-react"
@@ -60,8 +60,11 @@ export default function TimerPage() {
     // 加载超时保护：5秒后不管结果都停止 loading
     const loadingTimeout = setTimeout(() => setLoading(false), 5000)
 
-    fetchCurrent().finally(() => clearTimeout(loadingTimeout))
-    fetchToday()
+    // 先获取当前计时器状态（可能触发自动完成），完成后再获取今日统计数据
+    fetchCurrent().finally(() => {
+      clearTimeout(loadingTimeout)
+      fetchToday()
+    })
 
     pollingRef.current = setInterval(() => {
       if (!actionRef.current) {
@@ -103,8 +106,8 @@ export default function TimerPage() {
     const interval = setInterval(() => {
       setRemaining((prev) => {
         if (prev <= 1) {
-          // 时间到了，重新查服务端确认
-          fetchCurrent()
+          // 时间到了，重新查服务端确认，并刷新今日统计数据
+          fetchCurrent().then(() => fetchToday())
           return 0
         }
         return prev - 1
@@ -113,6 +116,19 @@ export default function TimerPage() {
 
     return () => clearInterval(interval)
   }, [timer?.timer_id, timer?.status])
+
+  // 页面可见性变化时刷新数据（从其他页面切回时更新统计）
+  useEffect(() => {
+    const handleVisibilityChange = async () => {
+      if (document.visibilityState === "visible" && isLoggedIn) {
+        await fetchCurrent()
+        await fetchToday()
+      }
+    }
+
+    document.addEventListener("visibilitychange", handleVisibilityChange)
+    return () => document.removeEventListener("visibilitychange", handleVisibilityChange)
+  }, [isLoggedIn])
 
   // ========== 操作 ==========
 

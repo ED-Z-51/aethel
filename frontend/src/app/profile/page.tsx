@@ -177,6 +177,142 @@ function AgentCognitionTab({ profile, onCorrected }: { profile: ApiUserProfile |
   )
 }
 
+/** 日报历史 Tab */
+function DailyReportHistoryTab() {
+  const [reports, setReports] = useState<any[]>([])
+  const [loading, setLoading] = useState(true)
+  const [selectedReport, setSelectedReport] = useState<any | null>(null)
+
+  useEffect(() => { loadReports() }, [])
+  const loadReports = async () => {
+    setLoading(true)
+    try {
+      const res = await reportsApi.getDailyHistory(30)
+      if (res.code === 200 && Array.isArray(res.data)) setReports(res.data)
+    } catch { /* ignore */ } finally { setLoading(false) }
+  }
+
+  const formatDate = (dateStr: string) => {
+    try {
+      const date = new Date(dateStr)
+      const today = new Date()
+      const yesterday = new Date(today)
+      yesterday.setDate(yesterday.getDate() - 1)
+      
+      if (date.toDateString() === today.toDateString()) return "今天"
+      if (date.toDateString() === yesterday.toDateString()) return "昨天"
+      return date.toLocaleDateString("zh-CN", { month: "short", day: "numeric" })
+    } catch {
+      return dateStr
+    }
+  }
+
+  const formatTime = (dateStr: string) => {
+    try {
+      const date = new Date(dateStr)
+      return date.toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })
+    } catch {
+      return ""
+    }
+  }
+
+  if (loading) return <div className="flex justify-center py-16"><LoaderCircle className="h-6 w-6 animate-spin text-muted-foreground" /></div>
+
+  return (
+    <div className="space-y-4">
+      {reports.length === 0 ? (
+        <div className="p-8 text-center text-sm text-muted-foreground border border-border rounded-lg">
+          <FileText className="h-10 w-10 mx-auto mb-3 opacity-30" />
+          <p>暂无日报记录</p>
+          <p className="text-xs mt-1">在聊天页面点击「总结日报」生成首份日报</p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-3 gap-4">
+          {/* 日报列表 */}
+          <div className="col-span-1">
+            <div className="max-h-[600px] overflow-y-auto space-y-2 pr-2">
+              {reports.map((r) => (
+                <button
+                  key={r.report_id}
+                  onClick={() => setSelectedReport(r)}
+                  className={`w-full text-left p-3 rounded-lg border transition-colors ${
+                    selectedReport?.report_id === r.report_id
+                      ? "border-primary bg-primary/5"
+                      : "border-border hover:bg-muted"
+                  }`}
+                >
+                  <div className="flex items-center justify-between mb-1">
+                    <span className="text-sm font-medium">{formatDate(r.report_date)}</span>
+                    {r.created_at && <span className="text-xs text-muted-foreground">{formatTime(r.created_at)}</span>}
+                  </div>
+                  <p className="text-xs text-muted-foreground line-clamp-2">
+                    {r.ai_insight || "暂无洞察"}
+                  </p>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* 日报预览 */}
+          <div className="col-span-2">
+            {selectedReport ? (
+              <div className="p-6 rounded-lg border border-border bg-card">
+                <div className="flex items-center justify-between mb-4">
+                  <h3 className="font-semibold">日报预览</h3>
+                  <span className="text-sm text-muted-foreground">{selectedReport.report_date}</span>
+                </div>
+
+                <div className="space-y-4">
+                  {/* AI洞察 */}
+                  <div>
+                    <p className="text-xs font-medium text-muted-foreground mb-2">AI 洞察</p>
+                    <p className="text-sm leading-relaxed bg-muted/50 rounded-md p-3">
+                      {selectedReport.ai_insight || "暂无洞察内容"}
+                    </p>
+                  </div>
+
+                  {/* 调整摘要 */}
+                  {selectedReport.adjustment_summary && (
+                    <div>
+                      <p className="text-xs font-medium text-muted-foreground mb-2">调整摘要</p>
+                      <p className="text-sm text-primary bg-primary/5 rounded-md p-3">
+                        {selectedReport.adjustment_summary}
+                      </p>
+                    </div>
+                  )}
+
+                  {/* 状态 */}
+                  <div className="flex items-center gap-2">
+                    <span className={`px-2 py-0.5 rounded text-xs ${
+                      selectedReport.status === "final" 
+                        ? "bg-green-500/10 text-green-600" 
+                        : "bg-yellow-500/10 text-yellow-600"
+                    }`}>
+                      {selectedReport.status === "final" ? "已完成" : "草稿"}
+                    </span>
+                    {selectedReport.created_at && (
+                      <span className="text-xs text-muted-foreground">
+                        创建于 {formatTime(selectedReport.created_at)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            ) : (
+              <div className="h-full flex items-center justify-center border border-border rounded-lg bg-muted/30">
+                <div className="text-center text-sm text-muted-foreground">
+                  <FileText className="h-8 w-8 mx-auto mb-2 opacity-30" />
+                  <p>选择一份日报查看详情</p>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 /** 评估报告中心 Tab */
 function EvaluationReportTab() {
   const [reports, setReports] = useState<any[]>([])
@@ -360,7 +496,7 @@ function DataReportTab() {
 }
 
 export default function ProfilePage() {
-  const [activeTab, setActiveTab] = useState<"cognition" | "report" | "evaluation">("cognition")
+  const [activeTab, setActiveTab] = useState<"cognition" | "report" | "dailyHistory" | "evaluation">("cognition")
   const [profile, setProfile] = useState<ApiUserProfile | null>(null)
   const [loading, setLoading] = useState(true)
   const [exporting, setExporting] = useState(false)
@@ -448,6 +584,12 @@ export default function ProfilePage() {
             }`}
           ><BarChart3 className="h-4 w-4" /> 数据报告</button>
           <button
+            onClick={() => setActiveTab("dailyHistory")}
+            className={`flex items-center gap-1.5 px-4 py-1.5 rounded-md text-sm transition-colors ${
+              activeTab === "dailyHistory" ? "bg-background shadow-sm font-medium" : "text-muted-foreground hover:text-foreground"
+            }`}
+          ><FileText className="h-4 w-4" /> 日报历史</button>
+          <button
             onClick={() => setActiveTab("evaluation")}
             className={`flex items-center gap-1.5 px-4 py-1.5 rounded-md text-sm transition-colors ${
               activeTab === "evaluation" ? "bg-background shadow-sm font-medium" : "text-muted-foreground hover:text-foreground"
@@ -461,6 +603,8 @@ export default function ProfilePage() {
           <AgentCognitionTab profile={profile} onCorrected={(p) => setProfile(p)} />
         ) : activeTab === "report" ? (
           <DataReportTab />
+        ) : activeTab === "dailyHistory" ? (
+          <DailyReportHistoryTab />
         ) : (
           <EvaluationReportTab />
         )}

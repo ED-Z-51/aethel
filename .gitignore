@@ -94,3 +94,6 @@ docs/集成测试结果*
 
 # Build cache
 *.tsbuildinfo
+
+
+**/.env

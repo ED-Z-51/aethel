@@ -20,6 +20,8 @@ public class DashboardService {
 
     private final PlanMapper planMapper;
     private final PlanPhaseMapper planPhaseMapper;
+    private final PlanTaskMapper planTaskMapper;
+    private final com.aethel.mapper.TaskCompletionMapper taskCompletionMapper;
     private final TodoMapper todoMapper;
     private final PomodoroRecordMapper pomodoroRecordMapper;
     private final AdjustmentMapper adjustmentMapper;
@@ -51,9 +53,38 @@ public class DashboardService {
 
     private Map<String, Object> getTodayTasks(String userId, LocalDate today) {
         List<com.aethel.entity.Todo> todos = todoMapper.findByFilters(userId, null, null, today);
+        
+        Set<String> todoTitles = new HashSet<>();
         long total = todos.size();
         long completedCount = todos.stream()
-                .filter(t -> "completed".equals(t.getStatus())).count();
+                .filter(t -> {
+                    todoTitles.add(t.getTitle());
+                    return "completed".equals(t.getStatus());
+                }).count();
+
+        List<Plan> activePlans = planMapper.findByUserIdAndStatus(userId, "active");
+        for (Plan plan : activePlans) {
+            List<com.aethel.entity.PlanPhase> phases = planPhaseMapper.findActivePhasesByDate(plan.getPlanId(), today);
+            for (com.aethel.entity.PlanPhase phase : phases) {
+                List<com.aethel.entity.PlanTask> dailyTasks = planTaskMapper
+                        .findByPhaseIdAndCategory(phase.getPhaseId(), "daily_recurring");
+                for (com.aethel.entity.PlanTask task : dailyTasks) {
+                    if (!todoTitles.contains(task.getTitle())) {
+                        int done = taskCompletionMapper.countCompletedByUserAndTaskAndDate(
+                                userId, task.getTaskId(), today);
+                        int ignored = taskCompletionMapper.countAnyByUserAndTaskAndDate(
+                                userId, task.getTaskId(), today);
+                        if (!(ignored > 0 && done == 0)) {
+                            total++;
+                            if (done > 0) {
+                                completedCount++;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("total", total);
         result.put("completed", completedCount);
@@ -110,7 +141,7 @@ public class DashboardService {
     private List<Map<String, Object>> getRecentAdjustments(String userId) {
         return adjustmentMapper.findRecentByUserId(userId, 3).stream().map(a -> {
             Map<String, Object> item = new LinkedHashMap<>();
-            item.put("adjustment_id", a.getAdjustmentId());
+            item.put("id", a.getAdjustmentId());
             item.put("reason", a.getReason());
             item.put("intention_tag", a.getIntentionTag());
             item.put("status", a.getStatus());

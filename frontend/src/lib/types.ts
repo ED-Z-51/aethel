@@ -96,7 +96,7 @@ export interface Message {
 
 // ========== 规划调整相关类型 ==========
 
-export type AdjustmentStatus = 'pending' | 'accepted' | 'rejected' | 'modified'
+export type AdjustmentStatus = 'pending' | 'accepted' | 'rejected' | 'modified' | 'manual'
 
 export interface PlanAdjustment {
   id: string
@@ -164,6 +164,7 @@ export interface ApiChatResponse {
   reply: string
   has_profile: boolean
   hint: string | null
+  conversation_id: string
 }
 
 export interface ApiPlan {

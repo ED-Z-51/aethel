@@ -167,7 +167,9 @@ public class ReportsService {
     private double calculateAdoptionRate(String userId) {
         var recent = adjustmentMapper.findRecentByUserId(userId, 50);
         if (recent.isEmpty()) return 0.0;
-        long accepted = recent.stream().filter(a -> "accepted".equals(a.getStatus())).count();
+        long accepted = recent.stream()
+                .filter(a -> "accepted".equals(a.getStatus()) || "manual".equals(a.getStatus()))
+                .count();
         return (double) accepted / recent.size();
     }
 

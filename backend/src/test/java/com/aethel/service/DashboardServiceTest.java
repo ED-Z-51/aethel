@@ -3,7 +3,9 @@ package com.aethel.service;
 import com.aethel.mapper.AdjustmentMapper;
 import com.aethel.mapper.PlanMapper;
 import com.aethel.mapper.PlanPhaseMapper;
+import com.aethel.mapper.PlanTaskMapper;
 import com.aethel.mapper.PomodoroRecordMapper;
+import com.aethel.mapper.TaskCompletionMapper;
 import com.aethel.mapper.TodoMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -30,6 +32,8 @@ class DashboardServiceTest {
 
     @Mock private PlanMapper planMapper;
     @Mock private PlanPhaseMapper planPhaseMapper;
+    @Mock private PlanTaskMapper planTaskMapper;
+    @Mock private TaskCompletionMapper taskCompletionMapper;
     @Mock private TodoMapper todoMapper;
     @Mock private PomodoroRecordMapper pomodoroRecordMapper;
     @Mock private AdjustmentMapper adjustmentMapper;
@@ -39,7 +43,7 @@ class DashboardServiceTest {
     @BeforeEach
     void setUp() {
         dashboardService = new DashboardService(planMapper, planPhaseMapper,
-                todoMapper, pomodoroRecordMapper, adjustmentMapper);
+                planTaskMapper, taskCompletionMapper, todoMapper, pomodoroRecordMapper, adjustmentMapper);
 
         // 模拟 Spring Security 上下文
         Authentication auth = mock(Authentication.class);

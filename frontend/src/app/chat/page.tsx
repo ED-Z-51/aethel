@@ -95,7 +95,24 @@ export default function ChatPage() {
   }, [])
 
   useEffect(() => {
-    if (currentId) loadConversationMessages()
+    if (currentId) {
+      loadConversationMessages()
+      // 保存当前会话ID到 localStorage，确保刷新或切换页面后能恢复
+      localStorage.setItem("aethel_current_conv", currentId)
+    }
+  }, [currentId])
+
+  // 页面可见性变化时刷新数据（从其他页面切回时更新会话）
+  useEffect(() => {
+    const handleVisibilityChange = async () => {
+      if (document.visibilityState === "visible") {
+        await loadConversationList()
+        if (currentId) await loadConversationMessages()
+      }
+    }
+
+    document.addEventListener("visibilitychange", handleVisibilityChange)
+    return () => document.removeEventListener("visibilitychange", handleVisibilityChange)
   }, [currentId])
 
   useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: "smooth" }) }, [messages])
@@ -161,6 +178,10 @@ export default function ChatPage() {
     setSending(true)
     try {
       const res = await agentApi.chat(msg, currentId || undefined)
+      // 保存会话 ID，确保切页后能恢复对话上下文
+      if (res.data?.conversation_id) {
+        setCurrentId(res.data.conversation_id)
+      }
       // 发送成功后清空输入框（失败后保留用户输入，避免重打全文）
       setInput("")
       if (res.data) {

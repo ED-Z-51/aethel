@@ -1,0 +1,5 @@
+﻿将日报 AI 洞察追加到 summary 末尾
+            String summary = profile.getSummary();
+            if (summary == null) summary = "";
+            String todayStr = LocalDate.now().toString();
+            String newSummary = summary + "\n\n【" + todayStr + " 日报】\n" + aiInsight;

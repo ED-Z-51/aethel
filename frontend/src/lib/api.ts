@@ -473,6 +473,12 @@ export const reportsApi = {
       `/reports/adjustment-patterns?days=${days}`
     )
   },
+  /** 获取日报历史列表 */
+  getDailyHistory(limit: number = 30) {
+    return get<{ report_id: string; report_date: string; ai_insight: string; adjustment_summary: string; status: string; created_at: string }[]>(
+      `/reports/daily-history?limit=${limit}`
+    )
+  },
 }
 
 // ========== 日历 API ==========

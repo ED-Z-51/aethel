@@ -76,7 +76,7 @@ public class AgentController {
             // 返回是否有画像供前端判断冷启动
             boolean hasProfile = memoryService.getUserProfile(userId) != null;
             ChatResponse data = new ChatResponse(reply, hasProfile,
-                    hasProfile ? null : "COLD_START_NEEDED");
+                    hasProfile ? null : "COLD_START_NEEDED", conversationId);
             return ApiResponse.success(data);
         } catch (IOException e) {
             log.error("AI 对话失败(IO异常): {}", e.getMessage());
@@ -515,12 +515,7 @@ public class AgentController {
 
             String adjustmentSummary = (String) request.getOrDefault("adjustment_summary", "");
 
-            // 防止重复 finalize
-            if (memoryService.hasDailyReportToday(userId)) {
-                return ApiResponse.success(Map.of("already_finalized", true, "message", "今日日报已保存"));
-            }
-
-            // ⑧ 保存日报到 daily_reports 表
+            // ⑧ 保存日报到 daily_reports 表（如已有当日记录则覆盖更新）
             String contentJson = objectMapper.writeValueAsString(Map.of(
                     "reply", reply,
                     "json_data", jsonData
