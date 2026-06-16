@@ -79,9 +79,6 @@ export default function ChatPage() {
   const [dailyReviewActive, setDailyReviewActive] = useState(false)
   const [dailyReviewStep, setDailyReviewStep] = useState<"initial" | "waiting_response" | "processing" | "done" | null>(null)
   const [dailyReviewAction, setDailyReviewAction] = useState<"finalize" | "show_plan" | "user_adjust" | null>(null)
-  const [dailyProcessLoading, setDailyProcessLoading] = useState(false)
-  const [dailyShowAdjustInput, setDailyShowAdjustInput] = useState(false)
-  const [dailyAdjustmentInput, setDailyAdjustmentInput] = useState("")
   const [dailyReportData, setDailyReportData] = useState<{ reply: string; json_data: any } | null>(null)
   const messagesEndRef = useRef<HTMLDivElement>(null)
   const nextId = useRef(1)
@@ -181,25 +178,22 @@ export default function ChatPage() {
       setInput("")
       if (res.data) {
         const reply = res.data.reply
-        // 日报模式下不自动解析 [SAVE_PLAN]（由 process 端点通过 structured data 返回）
+        // 解析 [SAVE_PLAN]{...}（兼容多行JSON、带或不带 [/SAVE_PLAN]）
         let planJson: string | null = null
-        if (!dailyReviewActive) {
-          // 解析 [SAVE_PLAN]{...}（兼容多行JSON、带或不带 [/SAVE_PLAN]）
-          // 方式1：有 [/SAVE_PLAN] 结束标签
-          const tagPairMatch = reply.match(/\[SAVE_PLAN\][^\{]*(\{[\s\S]*?\})\s*\[\/SAVE_PLAN\]/)
-          if (tagPairMatch) {
-            planJson = tagPairMatch[1]
-          } else {
-            // 方式2：只有 [SAVE_PLAN] 没结束标签 → 取第一个 { 到最后一个 }
-            const openIdx = reply.indexOf("[SAVE_PLAN]")
-            if (openIdx !== -1) {
-              const afterTag = reply.substring(openIdx + "[SAVE_PLAN]".length)
-              const braceStart = afterTag.indexOf("{")
-              if (braceStart !== -1) {
-                const braceEnd = afterTag.lastIndexOf("}")
-                if (braceEnd > braceStart) {
-                  planJson = afterTag.substring(braceStart, braceEnd + 1)
-                }
+        // 方式1：有 [/SAVE_PLAN] 结束标签
+        const tagPairMatch = reply.match(/\[SAVE_PLAN\][^\{]*(\{[\s\S]*?\})\s*\[\/SAVE_PLAN\]/)
+        if (tagPairMatch) {
+          planJson = tagPairMatch[1]
+        } else {
+          // 方式2：只有 [SAVE_PLAN] 没结束标签 → 取第一个 { 到最后一个 }
+          const openIdx = reply.indexOf("[SAVE_PLAN]")
+          if (openIdx !== -1) {
+            const afterTag = reply.substring(openIdx + "[SAVE_PLAN]".length)
+            const braceStart = afterTag.indexOf("{")
+            if (braceStart !== -1) {
+              const braceEnd = afterTag.lastIndexOf("}")
+              if (braceEnd > braceStart) {
+                planJson = afterTag.substring(braceStart, braceEnd + 1)
               }
             }
           }
@@ -302,7 +296,8 @@ export default function ChatPage() {
         await handleFinalizeDailyReport()
       }
     } else {
-      setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "保存规划失败，请稍后再试。" }])
+      console.error("[SavePlanError]", res)
+      setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "保存规划失败：" + (res.message || "请稍后再试") }])
     }
   }
 
@@ -361,8 +356,6 @@ export default function ChatPage() {
     setDailyReviewActive(true)
     setDailyReviewStep("waiting_response")
     setDailyReviewAction(null)
-    setDailyShowAdjustInput(false)
-    setDailyAdjustmentInput("")
     try {
       const res = await agentApi.dailyReview()
       if (res.code === 200 && res.data) {
@@ -384,6 +377,20 @@ export default function ChatPage() {
           // fallback 时直接允许确认
           setDailyReviewStep("done")
           setDailyReviewAction("finalize")
+        }
+
+        // 有调整方案 → 显示 PlanSummaryCard 让用户确认
+        if (data.plan_draft) {
+          const draft = data.plan_draft
+          setPendingDraft(draft)
+          setMessages(prev => {
+            const lastMsg = prev[prev.length - 1]
+            if (lastMsg && lastMsg.role === "assistant") {
+              // 给最后一条消息附加 draft 字段，触发卡片渲染
+              return [...prev.slice(0, -1), { ...lastMsg, draft }]
+            }
+            return prev
+          })
         }
 
         // 不需要调整 → 直接显示「确认日报」按钮，跳过询问面板

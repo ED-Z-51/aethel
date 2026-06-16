@@ -347,6 +347,25 @@ public class AgentController {
                     cleanReply = llmReply.substring(0, jsonStart).trim();
                 }
 
+                // 提取 [SAVE_PLAN] 规划（分支 B 需要调整时 AI 输出的调整方案）
+                String planJson = null;
+                int spStart = llmReply.indexOf("[SAVE_PLAN]");
+                if (spStart != -1) {
+                    int closeTag = llmReply.indexOf("[/SAVE_PLAN]", spStart);
+                    int contentStart = spStart + "[SAVE_PLAN]".length();
+                    if (closeTag != -1) {
+                        planJson = llmReply.substring(contentStart, closeTag).trim();
+                    } else {
+                        int braceStart = llmReply.indexOf("{", contentStart);
+                        int braceEnd = llmReply.lastIndexOf("}");
+                        if (braceStart != -1 && braceEnd > braceStart) {
+                            planJson = llmReply.substring(braceStart, braceEnd + 1).trim();
+                        }
+                    }
+                    // 从回复中移除 [SAVE_PLAN] 部分（前端已有卡片展示逻辑）
+                    cleanReply = llmReply.substring(0, spStart).trim();
+                }
+
                 // 4. 解析 JSON
                 Map<String, Object> jsonData = new LinkedHashMap<>();
                 if (reportJson != null) {
@@ -399,6 +418,20 @@ public class AgentController {
                 result.put("reply", cleanReply);
                 result.put("json_data", jsonData);
                 result.put("has_report", true);
+
+                // 如果有规划调整方案，一并返回
+                if (planJson != null && !planJson.isBlank()) {
+                    try {
+                        String normalized = planJson.replace("\n", "").replaceAll("\\s+", " ")
+                                .replaceAll(",\\s*([}\\]])", "$1");
+                        Object planDraft = objectMapper.readValue(normalized, Object.class);
+                        result.put("plan_draft", planDraft);
+                    } catch (Exception e) {
+                        log.warn("解析日报 SAVE_PLAN 失败: {}", e.getMessage());
+                        result.put("plan_draft_raw", planJson);
+                    }
+                }
+
                 // 不需要调整时，告诉前端跳过询问面板
                 if (!adjustmentAsked) {
                     result.put("auto_finalize", true);
