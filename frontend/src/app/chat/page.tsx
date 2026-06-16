@@ -290,11 +290,6 @@ export default function ChatPage() {
     if (res.code === 200) {
       setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "✅ 规划已确认保存！可以在「我的规划」页面查看详情。\n\n个人档案已生成，可在个人中心查看和校正。" }])
       setHasProfile(true); setPendingDraft(null); loadConversationList()
-
-      // 日报模式下，规划保存后自动 finalize 日报
-      if (dailyReviewActive && dailyReportData) {
-        await handleFinalizeDailyReport()
-      }
     } else {
       setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "保存规划失败，请稍后再试。" }])
     }
@@ -412,15 +407,30 @@ export default function ChatPage() {
   /** 日报面板已移除 — 调整逻辑直接在对话流中完成 */
   /** AI 在日报中判断是否需要调整，需要则输出 [SAVE_PLAN]，不需要则直接 finalize */
 
-  /** 「确认日报」按钮：执行 ⑧⑨⑩ */
+  /** 「确认日报」按钮：如有未保存的规划先保存，再执行 ⑧⑨⑩ */
+  /** 「确认日报」按钮：如有未保存的规划先保存，再执行 ⑧⑨⑩ */
   const handleFinalizeDailyReport = async () => {
     if (!dailyReportData || finalizing) return
     setFinalizing(true)
     try {
+      // 如果有未确认的规划草案，先保存（不显示规划保存的消息，避免干扰）
+      if (pendingDraft) {
+        const draft = pendingDraft
+        if (draft.goal && draft.duration_weeks && draft.daily_hours) {
+          await agentApi.generatePlan({
+            goal: draft.goal,
+            duration_weeks: draft.duration_weeks,
+            daily_hours: draft.daily_hours,
+            phases: draft.phases,
+          })
+          setPendingDraft(null)
+        }
+      }
+
       const res = await agentApi.finalizeDailyReview({
         reply: dailyReportData.reply,
         json_data: dailyReportData.json_data,
-        adjustment_summary: dailyReviewAction === "user_adjust" ? "用户自行调整" : "",
+        adjustment_summary: pendingDraft ? "用户确认了调整方案" : "无需调整",
       })
       if (res.code === 200 && res.data?.saved) {
         setMessages(prev => [...prev, { id: nextId.current++, role: "assistant", content: "✅ 日报已保存！个人档案已更新。" }])
@@ -529,7 +539,7 @@ export default function ChatPage() {
                     总结日报
                   </button>
                 )}
-                {(dailyReviewStep === "done" || dailyReviewAction === "finalize") && dailyReportData && (
+                {dailyReviewActive && dailyReportData && (
                   <button onClick={handleFinalizeDailyReport} disabled={finalizing}
                     className="flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs bg-green-600 text-white hover:bg-green-700 transition-colors disabled:opacity-50">
                     {finalizing ? <LoaderCircle className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />}

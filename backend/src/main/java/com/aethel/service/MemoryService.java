@@ -500,11 +500,14 @@ public class MemoryService {
                 sb.append("\n");
             }
 
-            // ── Part 6c: 定制 Agent 能力报告 ──
+            // ── Part 6c: 定制 Agent 能力报告（仅待处理的，已同步的不重复注入） ──
             var agentReports = safeList(agentReportMapper.findRecentByUserId(userId, 5));
-            if (!agentReports.isEmpty()) {
-                sb.append("【定制Agent能力报告】\n");
-                for (var report : agentReports) {
+            var pendingReports = agentReports.stream()
+                    .filter(r -> "pending".equals(r.getStatus()))
+                    .toList();
+            if (!pendingReports.isEmpty()) {
+                sb.append("【待处理的Agent能力报告】\n");
+                for (var report : pendingReports) {
                     String agentName = "未知";
                     String agentRole = "未知";
                     try {
