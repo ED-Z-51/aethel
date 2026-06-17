@@ -249,12 +249,15 @@ watch(() => timer.value?.timer_id, () => {
 
 onMounted(() => {
   auth.restoreSession()
+  const fallbackTimeout = setTimeout(() => loading.value = false, 5000)
   if (isLoggedIn.value) {
-    const timeout = setTimeout(() => loading.value = false, 5000)
-    fetchCurrent().finally(() => { clearTimeout(timeout); fetchToday() })
+    fetchCurrent().finally(() => { clearTimeout(fallbackTimeout); fetchToday() })
     pollInterval = setInterval(() => { if (!actionRef.value) fetchCurrent() }, 2000)
+  } else {
+    clearTimeout(fallbackTimeout)
+    loading.value = false
   }
-  // visibilitychange: 切回页面时刷新数据
+  document.addEventListener("visibilitychange", handleVisibilityChange)
   document.addEventListener("visibilitychange", handleVisibilityChange)
 })
 
