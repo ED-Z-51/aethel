@@ -223,6 +223,10 @@ async function handleComplete() { if (!timer.value) return; actionRef.value = tr
 async function handleCancel() { if (!timer.value) return; actionRef.value = true; await timerApi.complete(timer.value.timer_id); actionRef.value = false; timer.value = null; remaining.value = 0; taskName.value = ""; duration.value = 25; fetchToday() }
 function handleReset() { timer.value = null; remaining.value = 0; taskName.value = ""; duration.value = 25 }
 
+function handleVisibilityChange() {
+  if (document.visibilityState === "visible" && isLoggedIn.value) { fetchCurrent(); fetchToday() }
+}
+
 watch(showForm, async (v) => {
   if (v && isLoggedIn.value) {
     try {
@@ -250,10 +254,13 @@ onMounted(() => {
     fetchCurrent().finally(() => { clearTimeout(timeout); fetchToday() })
     pollInterval = setInterval(() => { if (!actionRef.value) fetchCurrent() }, 2000)
   }
+  // visibilitychange: 切回页面时刷新数据
+  document.addEventListener("visibilitychange", handleVisibilityChange)
 })
 
 onUnmounted(() => {
   if (pollInterval) clearInterval(pollInterval)
   if (countdownInterval) clearInterval(countdownInterval)
+  document.removeEventListener("visibilitychange", handleVisibilityChange)
 })
 </script>
