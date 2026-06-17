@@ -224,7 +224,7 @@ async function handlePause() { if (!timer.value) return; actionRef.value = true;
 async function handleResume() { if (!timer.value) return; actionRef.value = true; const res = await timerApi.resume(timer.value.timer_id); actionRef.value = false; if (res.code === 200 && res.data) { timer.value = res.data; remaining.value = res.data.remaining_seconds } }
 async function handleComplete() { if (!timer.value) return; actionRef.value = true; await timerApi.complete(timer.value.timer_id); actionRef.value = false; timer.value = null; remaining.value = 0; taskName.value = ""; fetchToday() }
 async function handleCancel() { if (!timer.value) return; actionRef.value = true; await timerApi.complete(timer.value.timer_id); actionRef.value = false; timer.value = null; remaining.value = 0; taskName.value = ""; duration.value = 25; fetchToday() }
-function handleReset() { timer.value = null; remaining.value = 0; taskName.value = ""; duration.value = 25 }
+async function handleReset() { if (timer.value) { await timerApi.complete(timer.value.timer_id) }; timer.value = null; remaining.value = 0; taskName.value = ""; duration.value = 25; fetchToday() }
 
 function handleVisibilityChange() {
   if (document.visibilityState === "visible" && isLoggedIn.value) { fetchCurrent(); fetchToday() }
