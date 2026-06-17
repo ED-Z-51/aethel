@@ -21,7 +21,7 @@
       </router-link>
 
       <!-- 定制Agent -->
-      <div>
+      <div class="group">
         <div class="flex items-center">
           <router-link to="/agents"
             :class="['flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors flex-1 hover:bg-muted', isActive('/agents') ? 'bg-muted text-foreground' : 'text-muted-foreground']">
@@ -29,7 +29,7 @@
             <span class="whitespace-nowrap">定制Agent</span>
           </router-link>
           <button @click="agentsExpanded = !agentsExpanded"
-            :class="['p-1.5 mr-1 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-all', agents.length > 0 ? 'opacity-100' : 'opacity-0']"
+            :class="['p-1.5 mr-1 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-all opacity-0 group-hover:opacity-100', agents.length > 0 ? '' : '']"
             :title="agentsExpanded ? '收起' : '展开'">
             <svg class="h-3.5 w-3.5 transition-transform" :class="agentsExpanded ? 'rotate-180' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
           </button>
