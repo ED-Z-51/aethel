@@ -161,14 +161,14 @@ watch(pendingDraft, (v) => {
 onMounted(async () => {
   const saved = localStorage.getItem("aethel_pending_draft")
   if (saved) { try { pendingDraft.value = JSON.parse(saved) } catch {} }
-  const savedConv = localStorage.getItem("aethel_current_conv")
-  if (savedConv) conv.setCurrentId(savedConv)
-  else conv.createNewConversation()
+  // 检查currentId是否已存在（store从localStorage恢复）
+  if (!conv.currentId) conv.createNewConversation()
+  await loadMessages()  // 始终主动加载，不依赖watch
   await loadConversationList()
 })
 
-watch(() => conv.currentId, async () => {
-  if (conv.currentId) { pendingDraft.value = null; pendingSupplement.value = null; await loadMessages() }
+watch(() => conv.currentId, async (newId, oldId) => {
+  if (newId && newId !== oldId) { pendingDraft.value = null; pendingSupplement.value = null; await loadMessages() }
 })
 
 async function loadConversationList() {
