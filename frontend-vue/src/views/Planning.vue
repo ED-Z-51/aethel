@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <AppLayout>
     <div v-if="loading" class="flex items-center justify-center min-h-[60vh]"><div class="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full"></div></div>
     <div v-else-if="!hasPlan" class="p-6">
@@ -20,11 +20,11 @@
             <p class="text-sm text-muted-foreground">{{ planGoal || "暂无目标" }}</p>
           </div>
           <div class="flex items-center gap-2">
-            <button @click="showHistory=!showHistory" class="flex items-center gap-2 px-3 py-2 rounded-md border border-border hover:bg-muted text-sm">
+            <button @click="showHistory=!showHistory" class="flex items-center gap-2 px-3 py-2 rounded-md border border-border hover:bg-muted transition-colors text-sm">
               <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
               <span>历史版本</span>
             </button>
-            <button @click="editMode=!editMode" class="flex items-center gap-2 px-4 py-2 rounded-md border border-border hover:bg-muted">
+            <button @click="editMode=!editMode" class="flex items-center gap-2 px-4 py-2 rounded-md border border-border hover:bg-muted transition-colors">
               <svg v-if="editMode" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
               <svg v-else class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
               <span>{{ editMode ? "退出编辑" : "编辑规划" }}</span>
@@ -48,7 +48,7 @@
       <!-- edit toolbar -->
       <div v-if="editMode" class="mb-4 p-3 rounded-lg border border-primary/20 bg-primary/5 space-y-3">
         <div class="flex items-center justify-between">
-          <span class="text-sm font-medium text-primary">✏️ 编辑模式</span>
+          <span class="text-sm font-medium text-primary">?? 编辑模式</span>
           <div class="flex gap-2">
             <button @click="showNewStage=true;showNewTaskFor=null" class="flex items-center gap-1 px-3 py-1 rounded-md bg-primary/10 text-primary text-xs hover:bg-primary/20">
               <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>新增阶段
@@ -179,7 +179,7 @@ const stages = ref([]); const loading = ref(true); const editMode = ref(false); 
 const versionHistory = ref([]); const showNewStage = ref(false); const newStageName = ref(""); const newStageStart = ref(""); const newStageEnd = ref("")
 const showNewTaskFor = ref(null); const newTaskTitle = ref(""); const newTaskCategory = ref("daily_recurring")
 const newItemIds = ref(new Set())
-const catOptions = [{value:"phase_goal",label:"🎯 阶段目标"},{value:"daily_recurring",label:"📋 每日任务"},{value:"milestone",label:"📅 重要节点"}]
+const catOptions = [{value:"phase_goal",label:"?? 阶段目标"},{value:"daily_recurring",label:"?? 每日任务"},{value:"milestone",label:"?? 重要节点"}]
 
 function formatDate(d) { if(!d) return ""; const dt = new Date(d); return dt.getFullYear()+"."+String(dt.getMonth()+1).padStart(2,"0")+"."+String(dt.getDate()).padStart(2,"0") }
 
@@ -226,6 +226,22 @@ async function handleAddTask(si) {
 }
 
 async function handleDeleteTask(tid) { if(!confirm("确定删除？")) return; await planningApi.deleteTask(tid); await loadPlan() }
+async function toggleTaskCompletion(type, item) {
+  const newCompleted = !item.completed
+  item.completed = newCompleted
+  try {
+    await planningApi.updateTask({ taskId: item.taskId, completed: newCompleted })
+    const stage = stages.value.find(s => s.goals.some(g => g.taskId === item.taskId) || s.milestones.some(m => m.taskId === item.taskId))
+    if (stage) {
+      const allItems = [...stage.goals, ...stage.milestones]
+      const done = allItems.filter(x => x.completed).length
+      stage.progress = allItems.length > 0 ? done / allItems.length : 0
+      await planningApi.updatePhase({ phaseId: stage.phaseId, progress: stage.progress })
+    }
+  } catch {
+    item.completed = !newCompleted
+  }
+}
 
 function savePhase(s) { planningApi.updatePhase({phaseId:s.phaseId,name:s.name,startDate:s.startDate||undefined,endDate:s.endDate||undefined,status:s.status}) }
 
