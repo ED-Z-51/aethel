@@ -21,19 +21,17 @@
       </router-link>
 
       <!-- 定制Agent -->
+      <!-- 定制Agent -->
       <div class="group">
-        <div class="flex items-center">
-          <router-link to="/agents"
-            :class="['flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors flex-1 hover:bg-muted', isActive('/agents') ? 'bg-muted text-foreground' : 'text-muted-foreground']">
-            <svg class="h-4 w-4 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-            <span class="whitespace-nowrap">定制Agent</span>
-          </router-link>
-          <button @click="agentsExpanded = !agentsExpanded"
-            :class="['p-1.5 mr-1 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-all opacity-0 group-hover:opacity-100', agents.length > 0 ? '' : '']"
-            :title="agentsExpanded ? '收起' : '展开'">
-            <svg class="h-3.5 w-3.5 transition-transform" :class="agentsExpanded ? 'rotate-180' : ''" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
-          </button>
-        </div>
+        <router-link to="/agents"
+          :class="['flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-colors w-full hover:bg-muted', isActive('/agents') ? 'bg-muted text-foreground' : 'text-muted-foreground']">
+          <svg class="h-4 w-4 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span class="whitespace-nowrap flex-1">定制Agent</span>
+          <svg @click.stop="agentsExpanded = !agentsExpanded"
+            class="h-3.5 w-3.5 text-muted-foreground transition-all cursor-pointer opacity-0 group-hover:opacity-100 hover:text-foreground"
+            :class="agentsExpanded ? 'rotate-180' : ''"
+            viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg>
+        </router-link>
         <div v-if="agentsExpanded && agents.length > 0" class="ml-6 space-y-0.5 mt-0.5 mb-1">
           <router-link v-for="agent in agents" :key="agent.agent_id" :to="'/agents/' + agent.agent_id"
             :class="['flex items-center gap-2 px-3 py-1.5 rounded-md text-xs transition-colors hover:bg-muted', isActive('/agents/' + agent.agent_id) ? 'bg-muted text-foreground font-medium' : 'text-muted-foreground']">
