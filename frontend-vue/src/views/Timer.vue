@@ -241,7 +241,7 @@ watch(showForm, async (v) => {
   }
 })
 
-watch(() => timer.value?.timer_id, () => {
+watch(() => timer.value?.status, () => {
   if (countdownInterval) clearInterval(countdownInterval)
   if (!timer.value || timer.value.status !== "running") return
   countdownInterval = setInterval(() => {
