@@ -1,96 +1,130 @@
-<template>
+ï»¿<template>
   <AppLayout>
     <div class="h-[calc(100vh-3rem)] relative">
       <div class="h-full flex flex-col">
         <div class="flex-1 overflow-y-auto p-6">
           <div class="max-w-3xl mx-auto space-y-4">
             <div v-if="loadingHistory" class="flex items-center justify-center py-20">
-              <svg class="h-6 w-6 animate-spin text-muted-foreground" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg>
+              <svg class="h-6 w-6 animate-spin text-muted-foreground" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" stroke-dasharray="32"/></svg>
             </div>
             <template v-else>
               <div v-for="msg in messages" :key="msg.id" class="flex gap-3" :class="msg.role === 'user' ? 'justify-end' : 'justify-start'">
-                <div v-if="msg.role === 'assistant'"
-                  class="flex-shrink-0 w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center mt-[5px]">
-                  <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+                <div v-if="msg.role === 'assistant'" class="flex-shrink-0 w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center mt-[5px]">
+                  <svg class="h-4 w-4 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063A2 2 0 0 0 14.063 15.5l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg>
                 </div>
                 <div class="max-w-[80%]">
                   <div class="px-4 py-3 rounded-lg whitespace-pre-line text-sm" :class="msg.role === 'user' ? 'bg-primary text-primary-foreground' : 'bg-muted'">
                     {{ msg.content }}
                   </div>
-                  <!-- ¹æ»®²İ°¸¿¨Æ¬ -->
+                  <!-- PlanSummaryCard: è§„åˆ’è‰æ¡ˆå¡ç‰‡ -->
                   <div v-if="msg.draft" class="mt-2 border border-border rounded-lg p-4 bg-card space-y-3">
                     <div class="flex items-center gap-2 mb-1">
-                      <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-                      <span class="text-sm font-medium">¹æ»®²İ°¸</span>
-                      <span class="text-[10px] px-1.5 py-0.5 rounded-full bg-primary/10 text-primary">{{ msg.draft.duration_weeks || "?" }}ÖÜ</span>
+                      <svg class="h-4 w-4 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+                      <span class="text-sm font-medium">è§„åˆ’è‰æ¡ˆ</span>
+                      <span class="text-[10px] px-1.5 py-0.5 rounded-full bg-primary/10 text-primary">{{ msg.draft.duration_weeks || "?" }}å‘¨</span>
                     </div>
-                    <p v-if="msg.draft.goal" class="text-xs text-muted-foreground">Ä¿±ê£º{{ msg.draft.goal }}</p>
-                    <p v-if="msg.draft.daily_hours || msg.draft.dailyHours" class="text-xs text-muted-foreground">Ã¿ÈÕ¿ÉÓÃ£º{{ msg.draft.daily_hours || msg.draft.dailyHours }}h</p>
+                    <p v-if="msg.draft.goal" class="text-xs text-muted-foreground">ç›®æ ‡ï¼š{{ msg.draft.goal }}</p>
+                    <p v-if="msg.draft.daily_hours || msg.draft.dailyHours" class="text-xs text-muted-foreground">æ¯æ—¥å¯ç”¨ï¼š{{ msg.draft.daily_hours || msg.draft.dailyHours }}h</p>
                     <div class="space-y-2 max-h-48 overflow-y-auto">
                       <div v-for="(ph, i) in (msg.draft.phases || [])" :key="i" class="p-2 rounded-md border border-border bg-background/50">
                         <p class="text-xs font-medium">{{ ph.name }}</p>
                         <p v-if="ph.description" class="text-[10px] text-muted-foreground mt-0.5">{{ ph.description }}</p>
-                        <p class="text-[10px] text-muted-foreground mt-0.5">µÚ{{ ph.week_start }}-{{ ph.week_end }}ÖÜ{{ (ph.daily_hours || ph.dailyHours) ? " ¡¤ " + (ph.daily_hours || ph.dailyHours) + "h/Ìì" : "" }}</p>
-                        <div v-if="ph.goals?.length" class="mt-1"><p class="text-[10px] text-blue-600">?? Ä¿±ê£º{{ ph.goals.map(g => g.title + (g.target ? "¡ú" + g.target : "")).join("¡¢") }}</p></div>
-                        <div v-if="ph.daily_tasks?.length" class="mt-1"><p class="text-[10px] text-green-600">?? Ã¿ÈÕ£º{{ ph.daily_tasks.map(d => d.title).join("¡¢") }}</p></div>
-                        <div v-if="ph.milestones?.length" class="mt-1"><p class="text-[10px] text-red-600">?? ½Úµã£º{{ ph.milestones.map(m => (m.date || "") + " " + m.title).join("¡¢") }}</p></div>
+                        <p class="text-[10px] text-muted-foreground mt-0.5">ç¬¬{{ ph.week_start }}-{{ ph.week_end }}å‘¨{{ (ph.daily_hours || ph.dailyHours) ? " Â· " + (ph.daily_hours || ph.dailyHours) + "h/å¤©" : "" }}</p>
+                        <div class="mt-1 space-y-0.5">
+                          <p v-if="(ph.goals||[]).length > 0" class="text-[10px] text-blue-600">ğŸ“Œ ç›®æ ‡ï¼š{{ ph.goals.map(g => g.title + (g.target ? "â†’" + g.target : "")).join("ã€") }}</p>
+                          <p v-if="(ph.daily_tasks||[]).length > 0" class="text-[10px] text-green-600">ğŸ“‹ æ¯æ—¥ï¼š{{ ph.daily_tasks.map(d => d.title).join("ã€") }}</p>
+                          <p v-if="(ph.milestones||[]).length > 0" class="text-[10px] text-red-600">ğŸ“… èŠ‚ç‚¹ï¼š{{ ph.milestones.map(m => (m.date||"") + " " + m.title).join("ã€") }}</p>
+                        </div>
+                        <p v-if="!(ph.goals||[]).length && !(ph.daily_tasks||[]).length && !(ph.milestones||[]).length" class="text-[10px] text-muted-foreground mt-0.5">{{ (ph.tasks||[]).length }}é¡¹ä»»åŠ¡</p>
                       </div>
                     </div>
                     <div class="flex gap-2 pt-1">
-                      <button @click="confirmPlan(msg)" :disabled="savingDraft"
+                      <button @click="confirmPlan()" :disabled="savingDraft"
                         class="flex items-center gap-1 px-3 py-1.5 rounded-md bg-primary text-primary-foreground text-xs hover:bg-primary/90 disabled:opacity-50 transition-colors">
-                        <svg v-if="savingDraft" class="h-3 w-3 animate-spin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="4" stroke-dasharray="32" stroke-linecap="round"/></svg>
-                        <svg v-else xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-                        È·ÈÏ¹æ»®
+                        <svg v-if="savingDraft" class="h-3 w-3 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" stroke-dasharray="32"/></svg>
+                        <svg v-else class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                        ç¡®è®¤è§„åˆ’
                       </button>
                       <button @click="adjustPlan(msg)"
                         class="flex items-center gap-1 px-3 py-1.5 rounded-md border border-border text-xs text-muted-foreground hover:bg-muted transition-colors">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-                        ÔÙµ÷Õû
+                        <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                        å†è°ƒæ•´
                       </button>
                     </div>
                   </div>
                 </div>
               </div>
+              <!-- pendingSupplement: AIè¡¥å……ç¡®è®¤å¡ç‰‡ -->
+              <div v-if="pendingSupplement" class="max-w-3xl mx-auto">
+                <div class="border border-amber-200 dark:border-amber-800 rounded-lg p-4 bg-amber-50 dark:bg-amber-950/20 mt-4 space-y-3">
+                  <div class="flex items-center gap-2">
+                    <svg class="h-4 w-4 text-amber-600" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063A2 2 0 0 0 14.063 15.5l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg>
+                    <span class="text-sm font-medium text-amber-800 dark:text-amber-200">AI è¡¥å……äº†ä»¥ä¸‹å†…å®¹</span>
+                  </div>
+                  <p class="text-xs text-amber-700 dark:text-amber-300">ä½ çš„è§„åˆ’ç¼ºå°‘éƒ¨åˆ†ç»´åº¦çš„å†…å®¹ï¼ŒAI å·²è‡ªåŠ¨è¡¥å……ã€‚è¯·åœ¨ç¡®è®¤å‰æŸ¥çœ‹ï¼š</p>
+                  <div class="space-y-2 max-h-48 overflow-y-auto">
+                    <div v-for="(check, i) in pendingSupplement.supplements" :key="i" class="p-2 rounded-md border border-amber-200 dark:border-amber-700 bg-white dark:bg-amber-950/40">
+                      <p class="text-xs font-medium">{{ check.name }}</p>
+                      <div class="mt-1 space-y-0.5">
+                        <p v-if="!check.has_goals" class="text-[10px] text-amber-600">ğŸ†• è¡¥å……äº†é˜¶æ®µç›®æ ‡</p>
+                        <p v-if="!check.has_daily_tasks" class="text-[10px] text-amber-600">ğŸ†• è¡¥å……äº†æ¯æ—¥ä»»åŠ¡</p>
+                        <p v-if="!check.has_milestones" class="text-[10px] text-amber-600">ğŸ†• è¡¥å……äº†é‡è¦èŠ‚ç‚¹</p>
+                      </div>
+                    </div>
+                  </div>
+                  <div class="flex gap-2 pt-1">
+                    <button @click="confirmSupplement" :disabled="savingDraft"
+                      class="flex items-center gap-1 px-3 py-1.5 rounded-md bg-amber-600 text-white text-xs hover:bg-amber-700 disabled:opacity-50 transition-colors">
+                      <svg v-if="savingDraft" class="h-3 w-3 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" stroke-dasharray="32"/></svg>
+                      <svg v-else class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                      ç¡®è®¤è¡¥å……å†…å®¹å¹¶ä¿å­˜
+                    </button>
+                    <button @click="rejectSupplement" :disabled="savingDraft"
+                      class="flex items-center gap-1 px-3 py-1.5 rounded-md border border-border text-xs text-muted-foreground hover:bg-muted transition-colors">
+                      <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                      å†è°ƒæ•´
+                    </button>
+                  </div>
+                </div>
+              </div>
             </template>
-            <div ref="messagesEnd"></div>
+            <div ref="messagesEndRef"></div>
           </div>
         </div>
+
+        <!-- åº•éƒ¨è¾“å…¥åŒº -->
         <div class="p-4 pt-2 border-t border-border flex-shrink-0">
           <div class="max-w-3xl mx-auto">
-            <!-- ¹¤¾ßÀ¸ -->
             <div class="flex items-center gap-2 mb-2 px-0.5">
-              <span v-if="hasPendingDraft" class="text-[10px] text-green-600 bg-green-50 dark:bg-green-950/30 px-1.5 py-0.5 rounded-full border border-green-200 dark:border-green-800">
-                ÓĞ´ıÈ·ÈÏµÄ¹æ»®
-              </span>
+              <span v-if="pendingDraft" class="text-[10px] text-green-600 bg-green-50 dark:bg-green-950/30 px-1.5 py-0.5 rounded-full border border-green-200 dark:border-green-800">æœ‰å¾…ç¡®è®¤çš„è§„åˆ’</span>
               <div class="flex-1"></div>
-              <button @click="extractPlan" :disabled="!conv.currentId || extractLoading || sending"
+              <button @click="handleExtractPlan" :disabled="!conv.currentId || extractLoading || sending"
                 class="flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs border border-border hover:bg-muted transition-colors disabled:opacity-30 disabled:cursor-not-allowed">
-                <svg v-if="extractLoading" class="h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="4" stroke-dasharray="32" stroke-linecap="round"/></svg>
-                <svg v-else xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
-                È·ÈÏAI¹æ»®
+                <svg v-if="extractLoading" class="h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" stroke-dasharray="32"/></svg>
+                <svg v-else class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                ç¡®è®¤AIè§„åˆ’
               </button>
-              <button v-if="!dailyReviewActive" @click="dailyReport" :disabled="reportLoading || sending"
+              <button v-if="!dailyReviewActive" @click="handleDailyReport" :disabled="reportLoading || sending"
                 class="flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs border border-border hover:bg-muted transition-colors disabled:opacity-30">
-                <svg v-if="reportLoading" class="h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="4" stroke-dasharray="32" stroke-linecap="round"/></svg>
-                <svg v-else xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2h2"/></svg>
-                ×Ü½áÈÕ±¨
+                <svg v-if="reportLoading" class="h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" stroke-dasharray="32"/></svg>
+                <svg v-else class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2h2"/></svg>
+                æ€»ç»“æ—¥æŠ¥
               </button>
-              <button v-if="dailyReviewActive && dailyReportData" @click="finalizeDailyReport" :disabled="finalizing"
+              <button v-if="dailyReviewActive && dailyReportData" @click="handleFinalizeDailyReport" :disabled="finalizing"
                 class="flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs bg-green-600 text-white hover:bg-green-700 disabled:opacity-50">
-                <svg v-if="finalizing" class="h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="4" stroke-dasharray="32" stroke-linecap="round"/></svg>
-                <svg v-else xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
-                È·ÈÏÈÕ±¨
+                <svg v-if="finalizing" class="h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" stroke-dasharray="32"/></svg>
+                <svg v-else class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                ç¡®è®¤æ—¥æŠ¥
               </button>
             </div>
             <div class="flex gap-2">
-              <input v-model="input" @keyup.enter="handleSend" :disabled="sending"
-                :placeholder="hasProfile ? 'ÊäÈëÄãµÄÎÊÌâ...' : 'ÊäÈëÄãµÄÄ¿±ê£¬»òÖ±½ÓÌáÎÊ...'"
+              <input v-model="input" @keyup.enter="handleSend()" :disabled="sending"
+                :placeholder="hasProfile ? 'è¾“å…¥ä½ çš„é—®é¢˜...' : 'è¾“å…¥ä½ çš„ç›®æ ‡ï¼Œæˆ–ç›´æ¥æé—®...'"
                 class="flex-1 px-4 py-2.5 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50" />
-              <button @click="handleSend" :disabled="sending || !input.trim()"
+              <button @click="handleSend()" :disabled="sending || !input.trim()"
                 class="px-4 py-2.5 rounded-md bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50">
-                <svg v-if="sending" class="h-4 w-4 animate-spin" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" stroke-width="4" stroke-dasharray="32" stroke-linecap="round"/></svg>
-                <svg v-else xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>
+                <svg v-if="sending" class="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" stroke-dasharray="32"/></svg>
+                <svg v-else class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 2L11 13M22 2l-7 20-4-9-9-4 20-7z"/></svg>
               </button>
             </div>
           </div>
@@ -102,48 +136,49 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, nextTick, watch } from "vue"
+import { ref, watch, onMounted, nextTick } from "vue"
 import AppLayout from "@/components/AppLayout.vue"
 import ConversationList from "@/components/ConversationList.vue"
-import { agentApi, memoryApi, planningApi } from "@/api/index.js"
+import { agentApi, memoryApi } from "@/api/index.js"
 import { useConversationStore } from "@/store/index.js"
 
 const conv = useConversationStore()
-const messages = ref([])
-const input = ref("")
-const sending = ref(false)
-const loadingHistory = ref(true)
-const convLoading = ref(true)
-const hasProfile = ref(null)
-const savingDraft = ref(false)
-const extractLoading = ref(false)
-const reportLoading = ref(false)
-const finalizing = ref(false)
-const dailyReviewActive = ref(false)
-const dailyReportData = ref(null)
-const messagesEnd = ref(null)
-let nextId = 1
+const messages = ref([]); const input = ref(""); const sending = ref(false)
+const loadingHistory = ref(true); const convLoading = ref(true)
+const hasProfile = ref(null); const savingDraft = ref(false)
+const pendingDraft = ref(null); const pendingSupplement = ref(null)
+const lastUpdated = ref(null); const extractLoading = ref(false)
+const reportLoading = ref(false); const finalizing = ref(false)
+const dailyReviewActive = ref(false); const dailyReportData = ref(null)
+const messagesEndRef = ref(null); let nextId = 1
 
-const hasPendingDraft = computed(() => messages.value.some(m => m.draft))
-
-onMounted(async () => {
-  if (!conv.currentId) conv.createNewConversation()
-  await loadConversationList()
-  await loadMessages()
+// pendingDraft æŒä¹…åŒ–
+watch(pendingDraft, (v) => {
+  if (v) localStorage.setItem("aethel_pending_draft", JSON.stringify(v))
+  else localStorage.removeItem("aethel_pending_draft")
 })
 
-watch(() => conv.currentId, () => { if (conv.currentId) loadMessages() })
+onMounted(async () => {
+  const saved = localStorage.getItem("aethel_pending_draft")
+  if (saved) { try { pendingDraft.value = JSON.parse(saved) } catch {} }
+  const savedConv = localStorage.getItem("aethel_current_conv")
+  if (savedConv) conv.setCurrentId(savedConv)
+  else conv.createNewConversation()
+  await loadConversationList()
+})
+
+watch(() => conv.currentId, async () => {
+  if (conv.currentId) { pendingDraft.value = null; pendingSupplement.value = null; await loadMessages() }
+})
 
 async function loadConversationList() {
   convLoading.value = true
   try {
     const res = await memoryApi.getRecentConversations(20)
-    if (res.data?.conversations) {
-      conv.setConversations(res.data.conversations.map(c => ({
-        id: c.conversation_id, title: c.messages?.[0]?.content?.slice(0, 20) || "ĞÂ¶Ô»°", date: c.created_at || new Date().toISOString(),
-      })))
-    }
-  } catch { /* ignore */ }
+    if (res.data?.conversations) conv.setConversations(res.data.conversations.map(c => ({
+      id: c.conversation_id, title: c.messages?.[0]?.content?.slice(0,20) || "æ–°å¯¹è¯", date: c.created_at || new Date().toISOString()
+    })))
+  } catch {}
   finally { convLoading.value = false }
 }
 
@@ -151,41 +186,43 @@ async function loadMessages() {
   loadingHistory.value = true; nextId = 1; messages.value = []
   try {
     const profileRes = await memoryApi.getProfile()
-    hasProfile.value = profileRes.code === 200 && profileRes.data !== null
+    const exists = profileRes.code === 200 && profileRes.data !== null
+    hasProfile.value = exists
+    if (exists && profileRes.data?.lastUpdated) lastUpdated.value = profileRes.data.lastUpdated
     const res = await memoryApi.getRecentConversations(20)
+    const historyMsgs = []
     if (res.data?.conversations) {
-      for (const convItem of res.data.conversations) {
-        if (convItem.conversation_id === conv.currentId) {
-          for (const msg of convItem.messages) messages.value.push({ id: nextId++, role: msg.role, content: msg.content })
+      for (const c of res.data.conversations) {
+        if (c.conversation_id === conv.currentId) {
+          for (const m of c.messages) historyMsgs.push({ id: nextId++, role: m.role, content: m.content })
           break
         }
       }
     }
-    if (messages.value.length === 0) {
-      if (!hasProfile.value) {
-        messages.value.push({ id: nextId++, role: "assistant", content: "ÄãºÃ£¡ÎÒÊÇÄãµÄ private agent ??\n\n¿´ÆğÀ´Äã»¹Ã»ÓĞÉè¶¨Ä¿±ê¡£Äã¿ÉÒÔ£º\n- Ò»¾ä»°¸æËßÎÒÄãµÄÄ¿±ê£¬ÎÒÖ±½ÓÉú³É·½°¸\n- »òÕßÎÒÌáÎÊÄã»Ø´ğ£¬ÎÒÃÇÒ»ÆğÍêÉÆ¹æ»®\n\nÊÔ×Å¸æËßÎÒÄãµÄÏë·¨°É£¡" })
-      } else {
-        messages.value.push({ id: nextId++, role: "assistant", content: "ÄãºÃ£¡ÎÒÊÇÄãµÄ private agent ??\n½ñÌìÓĞÊ²Ã´ÎÒ¿ÉÒÔ°ïÖúÄãµÄÂğ£¿" })
-      }
-    }
-  } catch { messages.value.push({ id: nextId++, role: "assistant", content: "ÄãºÃ£¡ÎÒÊÇÄãµÄ private agent ??\n½ñÌìÓĞÊ²Ã´ÎÒ¿ÉÒÔ°ïÖúÄãµÄÂğ£¿" }); hasProfile.value = false }
-  finally { loadingHistory.value = false; scrollToBottom() }
+    if (historyMsgs.length > 0) messages.value = historyMsgs
+    else if (!exists) messages.value = [{ id: nextId++, role: "assistant", content: "ä½ å¥½ï¼æˆ‘æ˜¯ä½ çš„ private agent ğŸ‘‹\n\nçœ‹èµ·æ¥ä½ è¿˜æ²¡æœ‰è®¾å®šç›®æ ‡ã€‚ä½ å¯ä»¥ï¼š\n- ä¸€å¥è¯å‘Šè¯‰æˆ‘ä½ çš„ç›®æ ‡ï¼Œæˆ‘ç›´æ¥ç”Ÿæˆæ–¹æ¡ˆ\n- æˆ–è€…æˆ‘æé—®ä½ å›ç­”ï¼Œæˆ‘ä»¬ä¸€èµ·å®Œå–„è§„åˆ’\n\nè¯•ç€å‘Šè¯‰æˆ‘ä½ çš„æƒ³æ³•å§ï¼" }]
+    else messages.value = [{ id: nextId++, role: "assistant", content: "ä½ å¥½ï¼æˆ‘æ˜¯ä½ çš„ private agent ğŸ‘‹\nä»Šå¤©æœ‰ä»€ä¹ˆæˆ‘å¯ä»¥å¸®åŠ©ä½ çš„å—ï¼Ÿ" }]
+  } catch {
+    messages.value = [{ id: nextId++, role: "assistant", content: "ä½ å¥½ï¼æˆ‘æ˜¯ä½ çš„ private agent ğŸ‘‹\nä»Šå¤©æœ‰ä»€ä¹ˆæˆ‘å¯ä»¥å¸®åŠ©ä½ çš„å—ï¼Ÿ" }]
+    hasProfile.value = false
+  } finally { loadingHistory.value = false; scrollToBottom() }
 }
 
-function scrollToBottom() { nextTick(() => messagesEnd.value?.scrollIntoView({ behavior: "smooth" })) }
+function scrollToBottom() { nextTick(() => messagesEndRef.value?.scrollIntoView({ behavior: "smooth" })) }
 
-async function handleSend() {
-  const text = input.value.trim()
-  if (!text || sending.value) return
-  if (hasPendingDraft.value && (text === "È·ÈÏ" || text === "È·ÈÏ¹æ»®")) {
-    try { await confirmPlan() } catch { /* ignore */ }
-    input.value = ""; return
+async function handleSend(text) {
+  const msg = (text || input.value).trim()
+  if (!msg || sending.value) return
+  // ç¡®è®¤è§„åˆ’å¿«æ·è¾“å…¥
+  if (pendingDraft.value && (msg === "ç¡®è®¤" || msg === "ç¡®è®¤è§„åˆ’")) {
+    try { await confirmPlan(); input.value = "" } catch {}
+    return
   }
-  messages.value.push({ id: nextId++, role: "user", content: text })
-  input.value = ""; sending.value = true
+  messages.value.push({ id: nextId++, role: "user", content: msg }); sending.value = true
   try {
-    const res = await agentApi.chat(text, conv.currentId || undefined)
+    const res = await agentApi.chat(msg, conv.currentId || undefined)
     if (res.data?.conversation_id) conv.setCurrentId(res.data.conversation_id)
+    input.value = ""
     if (res.data) {
       const reply = res.data.reply
       let planJson = null
@@ -196,115 +233,131 @@ async function handleSend() {
         if (openIdx !== -1) {
           const afterTag = reply.substring(openIdx + "[SAVE_PLAN]".length)
           const braceStart = afterTag.indexOf("{")
-          if (braceStart !== -1) {
-            const braceEnd = afterTag.lastIndexOf("}")
-            if (braceEnd > braceStart) planJson = afterTag.substring(braceStart, braceEnd + 1)
-          }
+          if (braceStart !== -1) { const braceEnd = afterTag.lastIndexOf("}"); if (braceEnd > braceStart) planJson = afterTag.substring(braceStart, braceEnd + 1) }
         }
       }
       if (planJson) {
         try {
-          const normalized = planJson.replace(/\n/g, "").replace(/\s+/g, " ").replace(/,(\s*[}\]])/g, "$1")
-          const planData = JSON.parse(normalized)
-          const cleanReply = reply.replace(/\[SAVE_PLAN\][\s\S]*?(\[\/SAVE_PLAN\]|$)/, "").trim() || "¹æ»®²İ°¸ÒÑÉú³É£¬Çë²é¿´ÏÂ·½¿¨Æ¬È·ÈÏ¡£"
-          messages.value.push({ id: nextId++, role: "assistant", content: cleanReply, draft: planData })
+          const norm = planJson.replace(/\n/g,"").replace(/\s+/g," ").replace(/,(\s*[}\]])/g,"$1")
+          const data = JSON.parse(norm); pendingDraft.value = data
+          const clean = reply.replace(/\[SAVE_PLAN\][\s\S]*?(\[\/SAVE_PLAN\]|$)/,"").trim() || "è§„åˆ’è‰æ¡ˆå·²ç”Ÿæˆï¼Œè¯·æŸ¥çœ‹ä¸‹æ–¹å¡ç‰‡ç¡®è®¤ã€‚"
+          messages.value.push({ id: nextId++, role: "assistant", content: clean, draft: data })
         } catch { messages.value.push({ id: nextId++, role: "assistant", content: reply }) }
-      } else {
-        messages.value.push({ id: nextId++, role: "assistant", content: reply })
-      }
+      } else { messages.value.push({ id: nextId++, role: "assistant", content: reply }) }
       if (res.data.has_profile) hasProfile.value = true
       loadConversationList()
-    }
-  } catch {
-    messages.value.push({ id: nextId++, role: "assistant", content: "ÍøÂçÁ¬½ÓÊ§°Ü£¬Çë¼ì²éÍøÂçºóÖØÊÔ¡£" })
-  }
-  finally { sending.value = false; scrollToBottom() }
+    } else { messages.value.push({ id: nextId++, role: "assistant", content: res.message || "æŠ±æ­‰ï¼Œæˆ‘æš‚æ—¶æ— æ³•å›å¤ã€‚" }) }
+  } catch (err) {
+    console.error("[ChatError]", err?.name, err?.message, err)
+    if (err?.name === "AbortError" || err?.name === "TimeoutError") { messages.value.push({ id: nextId++, role: "assistant", content: "è¯·æ±‚è¶…æ—¶ï¼Œå›å¤å¯èƒ½å·²ä¿å­˜ï¼Œåˆ·æ–°é¡µé¢æŸ¥çœ‹æœ€æ–°æ¶ˆæ¯ã€‚" }) }
+    else if (err?.name === "SyntaxError") { messages.value.push({ id: nextId++, role: "assistant", content: "æœåŠ¡å™¨è¿”å›äº†å¼‚å¸¸æ ¼å¼ï¼Œæ•°æ®å·²ä¿å­˜ï¼Œåˆ·æ–°é¡µé¢å¯æŸ¥çœ‹æœ€æ–°å›å¤ã€‚" }) }
+    else if (err?.message && (err.message.includes("400") || err.message.includes("500") || err.message.includes("401"))) { messages.value.push({ id: nextId++, role: "assistant", content: err.message }) }
+    else { messages.value.push({ id: nextId++, role: "assistant", content: "ç½‘ç»œè¿æ¥å¤±è´¥ï¼Œè¯·æ£€æŸ¥ç½‘ç»œåé‡è¯•ã€‚" }) }
+  } finally { sending.value = false; scrollToBottom() }
 }
 
 async function confirmPlan() {
-  const draftMsg = messages.value.find(m => m.draft)
-  if (!draftMsg) return
-  savingDraft.value = true
-  const draft = draftMsg.draft
+  if (!pendingDraft.value) return; savingDraft.value = true
   try {
-    const checkRes = await agentApi.checkDraft({ phases: draft.phases })
-    if (checkRes.data && !checkRes.data.complete) {
-      messages.value.push({ id: nextId++, role: "assistant", content: "¹æ»®²¹³äÖĞ£¬ÇëÉÔºò..." })
-      return
+    const check = await agentApi.checkDraft({ phases: pendingDraft.value.phases })
+    if (check.data && !check.data.complete) {
+      pendingSupplement.value = { draft: { ...pendingDraft.value, phases: check.data.phases }, supplements: check.data.phase_checks }
+      pendingDraft.value = null; savingDraft.value = false; return
     }
-    if (!draft.goal || !draft.duration_weeks || !draft.daily_hours) {
-      messages.value.push({ id: nextId++, role: "assistant", content: "?? ¹æ»®Êı¾İ²»ÍêÕû£¬ÇëÖØĞÂÈ·ÈÏ¡£" })
-      return
-    }
-    const res = await agentApi.generatePlan({
-      goal: draft.goal, duration_weeks: draft.duration_weeks, daily_hours: draft.daily_hours, phases: draft.phases,
-    })
-    if (res.code === 200) {
-      draftMsg.draft = null  // Çå³ı¿¨Æ¬
-      messages.value.push({ id: nextId++, role: "assistant", content: "? ¹æ»®ÒÑÈ·ÈÏ±£´æ£¡¿ÉÒÔÔÚ¡¸ÎÒµÄ¹æ»®¡¹Ò³Ãæ²é¿´ÏêÇé¡£\n\n¸öÈËµµ°¸ÒÑÉú³É£¬¿ÉÔÚ¸öÈËÖĞĞÄ²é¿´ºÍĞ£Õı¡£" })
-      hasProfile.value = true; loadConversationList()
-    } else {
-      messages.value.push({ id: nextId++, role: "assistant", content: "±£´æ¹æ»®Ê§°Ü£º" + (res.message || "ÇëÉÔºóÔÙÊÔ") })
-    }
-  } catch { messages.value.push({ id: nextId++, role: "assistant", content: "ÍøÂç´íÎó£¬ÇëÉÔºóÔÙÊÔ¡£" }) }
-  finally { savingDraft.value = false; scrollToBottom() }
+    await savePlan(pendingDraft.value)
+  } catch { messages.value.push({ id: nextId++, role: "assistant", content: "ç½‘ç»œé”™è¯¯ï¼Œè¯·ç¨åå†è¯•ã€‚" }) }
+  finally { savingDraft.value = false }
+}
+
+async function confirmSupplement() {
+  if (!pendingSupplement.value) return; savingDraft.value = true
+  try { await savePlan(pendingSupplement.value.draft); pendingSupplement.value = null }
+  catch { messages.value.push({ id: nextId++, role: "assistant", content: "ä¿å­˜å¤±è´¥ï¼Œè¯·ç¨åå†è¯•ã€‚" }) }
+  finally { savingDraft.value = false }
+}
+
+function rejectSupplement() {
+  if (!pendingSupplement.value) return
+  pendingDraft.value = pendingSupplement.value.draft; pendingSupplement.value = null
+  messages.value.push({ id: nextId++, role: "assistant", content: "å¥½çš„ï¼Œä½ è§‰å¾—å“ªé‡Œä¸åˆé€‚ï¼Ÿæ¯”å¦‚æ—¶é—´å¤ªå¤šã€é˜¶æ®µåˆ’åˆ†ä¸åˆç†ï¼Œæˆ–è€…ç›®æ ‡éœ€è¦è°ƒæ•´ï¼Ÿ" })
+}
+
+async function savePlan(draft) {
+  if (!draft.goal || !draft.duration_weeks || !draft.daily_hours) {
+    messages.value.push({ id: nextId++, role: "assistant", content: "âš ï¸ è§„åˆ’æ•°æ®ä¸å®Œæ•´ï¼Œç¼ºå°‘å¿…è¦å­—æ®µï¼ˆç›®æ ‡/å‘¨æ•°/æ¯æ—¥æ—¶é•¿ï¼‰ï¼Œè¯·é‡æ–°ç¡®è®¤ã€‚" }); return
+  }
+  const res = await agentApi.generatePlan({ goal: draft.goal, duration_weeks: draft.duration_weeks, daily_hours: draft.daily_hours, phases: draft.phases })
+  if (res.code === 200) {
+    messages.value.push({ id: nextId++, role: "assistant", content: "âœ… è§„åˆ’å·²ç¡®è®¤ä¿å­˜ï¼å¯ä»¥åœ¨ã€Œæˆ‘çš„è§„åˆ’ã€é¡µé¢æŸ¥çœ‹è¯¦æƒ…ã€‚\n\nä¸ªäººæ¡£æ¡ˆå·²ç”Ÿæˆï¼Œå¯åœ¨ä¸ªäººä¸­å¿ƒæŸ¥çœ‹å’Œæ ¡æ­£ã€‚" })
+    hasProfile.value = true; pendingDraft.value = null; loadConversationList()
+  } else { messages.value.push({ id: nextId++, role: "assistant", content: "ä¿å­˜è§„åˆ’å¤±è´¥ï¼Œè¯·ç¨åå†è¯•ã€‚" }) }
 }
 
 function adjustPlan(msg) {
-  msg.draft = null  // Çå³ı¿¨Æ¬
-  messages.value.push({ id: nextId++, role: "assistant", content: "ºÃµÄ£¬Äã¾õµÃÄÄÀï²»ºÏÊÊ£¿±ÈÈçÊ±¼äÌ«¶à¡¢½×¶Î»®·Ö²»ºÏÀí£¬»òÕßÄ¿±êĞèÒªµ÷Õû£¿" })
+  pendingDraft.value = null
+  messages.value = messages.value.map(m => m === msg ? { ...m, draft: undefined } : m)
+  messages.value.push({ id: nextId++, role: "assistant", content: "å¥½çš„ï¼Œä½ è§‰å¾—å“ªé‡Œä¸åˆé€‚ï¼Ÿæ¯”å¦‚æ—¶é—´å¤ªå¤šã€é˜¶æ®µåˆ’åˆ†ä¸åˆç†ï¼Œæˆ–è€…ç›®æ ‡éœ€è¦è°ƒæ•´ï¼Ÿ" })
   scrollToBottom()
 }
 
-async function extractPlan() {
-  if (!conv.currentId || extractLoading.value) return
-  extractLoading.value = true
+async function handleExtractPlan() {
+  if (!conv.currentId || extractLoading.value) return; extractLoading.value = true
   try {
     const res = await agentApi.extractPlan(conv.currentId)
     if (res.code === 200 && res.data) {
-      const data = res.data
-      const draft = { goal: data.goal || "", duration_weeks: data.duration_weeks || 12, daily_hours: data.daily_hours || 3, phases: data.phases || [] }
-      messages.value.push({ id: nextId++, role: "assistant", content: "ÒÑ¸ù¾İ¶Ô»°ÄÚÈİÉú³É¹æ»®²İ°¸£¬ÇëÈ·ÈÏÏÂ·½¹æ»®ÊÇ·ñºÏÊÊ£º", draft })
-    } else {
-      messages.value.push({ id: nextId++, role: "assistant", content: "ÌáÈ¡¹æ»®Ê§°Ü£º" + (res.message || "ÇëÉÔºóÔÙÊÔ") })
-    }
-  } catch { messages.value.push({ id: nextId++, role: "assistant", content: "ÌáÈ¡¹æ»®Ê§°Ü£¬ÇëÉÔºóÔÙÊÔ¡£" }) }
-  finally { extractLoading.value = false; scrollToBottom() }
+      const d = res.data; const draft = { goal: d.goal || "", duration_weeks: d.duration_weeks || 12, daily_hours: d.daily_hours || 3, phases: d.phases || [] }
+      pendingDraft.value = draft
+      messages.value.push({ id: nextId++, role: "assistant", content: "å·²æ ¹æ®å¯¹è¯å†…å®¹ç”Ÿæˆè§„åˆ’è‰æ¡ˆï¼Œè¯·ç¡®è®¤ä¸‹æ–¹è§„åˆ’æ˜¯å¦åˆé€‚ï¼š", draft })
+    } else { messages.value.push({ id: nextId++, role: "assistant", content: "æå–è§„åˆ’å¤±è´¥ï¼š" + (res.message || "è¯·ç¨åå†è¯•") }) }
+  } catch (err) {
+    console.error("[ExtractPlanError]", err?.name, err?.message)
+    messages.value.push({ id: nextId++, role: "assistant", content: err?.name === "AbortError" ? "æå–è§„åˆ’è¶…æ—¶ï¼ŒAIç”Ÿæˆçš„å†…å®¹ä»åœ¨å¯¹è¯ä¸­ï¼Œå¯åˆ·æ–°åé‡è¯•ã€‚" : "æå–è§„åˆ’å¤±è´¥ï¼Œè¯·ç¨åå†è¯•ã€‚" })
+  } finally { extractLoading.value = false; scrollToBottom() }
 }
 
-async function dailyReport() {
-  if (reportLoading.value) return
-  reportLoading.value = true; dailyReviewActive.value = true
+async function handleDailyReport() {
+  if (reportLoading.value) return; reportLoading.value = true; dailyReviewActive.value = true
   try {
     const res = await agentApi.dailyReview()
     if (res.code === 200 && res.data) {
-      dailyReportData.value = res.data
-      messages.value.push({ id: nextId++, role: "assistant", content: res.data.reply || "ÒÑÉú³ÉÈÕ±¨¡£" })
-      if (res.data.plan_draft) {
-        messages.value[messages.value.length - 1].draft = res.data.plan_draft
+      const data = res.data; const reply = data.reply || "å·²ç”Ÿæˆæ—¥æŠ¥ã€‚"
+      dailyReportData.value = { reply, json_data: data.json_data || {} }
+      messages.value.push({ id: nextId++, role: "assistant", content: reply })
+      if (data.fallback) {
+        const fb = ["ï¼ˆAI æ´å¯Ÿæš‚ä¸å¯ç”¨ï¼Œæ˜¾ç¤ºåŸå§‹æ•°æ®ï¼‰"]
+        if (data.json_data?.pomodoro_count !== undefined) fb.push("ğŸ… ç•ªèŒ„é’Ÿï¼š" + data.json_data.pomodoro_count + " ä¸ªï¼ˆ" + data.json_data.pomodoro_minutes + "minï¼‰")
+        if (data.json_data?.todo_total !== undefined) fb.push("ğŸ“‹ å¾…åŠï¼š" + data.json_data.todo_completed + "/" + data.json_data.todo_total)
+        messages.value.push({ id: nextId++, role: "assistant", content: fb.join("\n") })
+      }
+      if (data.plan_draft) {
+        const draft = data.plan_draft; pendingDraft.value = draft
+        const last = messages.value[messages.value.length - 1]
+        if (last && last.role === "assistant") { messages.value = [...messages.value.slice(0,-1), { ...last, draft }] }
       }
     } else {
-      messages.value.push({ id: nextId++, role: "assistant", content: "ÔİÎŞ½ñÈÕ±¨¸æÊı¾İ¡£" })
-      dailyReviewActive.value = false
+      messages.value.push({ id: nextId++, role: "assistant", content: "æš‚æ— ä»Šæ—¥æŠ¥å‘Šæ•°æ®ã€‚" }); dailyReviewActive.value = false
     }
-  } catch { messages.value.push({ id: nextId++, role: "assistant", content: "»ñÈ¡ÈÕ±¨Ê§°Ü£¬ÇëÉÔºóÔÙÊÔ¡£" }); dailyReviewActive.value = false }
+  } catch { messages.value.push({ id: nextId++, role: "assistant", content: "è·å–æ—¥æŠ¥å¤±è´¥ï¼Œè¯·ç¨åå†è¯•ã€‚" }); dailyReviewActive.value = false }
   finally { reportLoading.value = false; scrollToBottom() }
 }
 
-async function finalizeDailyReport() {
+async function handleFinalizeDailyReport() {
   if (!dailyReportData.value || finalizing.value) return
-  finalizing.value = true
+  const hadDraft = !!pendingDraft.value; finalizing.value = true
   try {
-    const res = await agentApi.finalizeDailyReview({ reply: dailyReportData.value.reply, json_data: dailyReportData.value.json_data })
-    if (res.code === 200 && res.data?.saved) {
-      messages.value.push({ id: nextId++, role: "assistant", content: "? ÈÕ±¨ÒÑ±£´æ£¡¸öÈËµµ°¸ÒÑ¸üĞÂ¡£" })
-      dailyReportData.value = null; dailyReviewActive.value = false
+    if (pendingDraft.value) {
+      const d = pendingDraft.value
+      if (d.goal && d.duration_weeks && d.daily_hours) { await agentApi.generatePlan({ goal: d.goal, duration_weeks: d.duration_weeks, daily_hours: d.daily_hours, phases: d.phases }); pendingDraft.value = null }
     }
-  } catch { messages.value.push({ id: nextId++, role: "assistant", content: "±£´æÈÕ±¨Ê§°Ü£¬ÇëÉÔºóÔÙÊÔ¡£" }) }
+    const res = await agentApi.finalizeDailyReview({ reply: dailyReportData.value.reply, json_data: dailyReportData.value.json_data, adjustment_summary: hadDraft ? "ç”¨æˆ·ç¡®è®¤äº†è°ƒæ•´æ–¹æ¡ˆ" : "æ— éœ€è°ƒæ•´" })
+    if (res.code === 200 && res.data?.saved) {
+      messages.value.push({ id: nextId++, role: "assistant", content: "âœ… æ—¥æŠ¥å·²ä¿å­˜ï¼ä¸ªäººæ¡£æ¡ˆå·²æ›´æ–°ã€‚" })
+      dailyReportData.value = null; dailyReviewActive.value = false
+    } else { messages.value.push({ id: nextId++, role: "assistant", content: "ä¿å­˜æ—¥æŠ¥å¤±è´¥ï¼Œè¯·ç¨åå†è¯•ã€‚" }) }
+  } catch { messages.value.push({ id: nextId++, role: "assistant", content: "ä¿å­˜æ—¥æŠ¥å¤±è´¥ï¼Œè¯·ç¨åå†è¯•ã€‚" }) }
   finally { finalizing.value = false; scrollToBottom() }
 }
 
-function newConversation() { conv.createNewConversation(); messages.value = []; loadMessages() }
+function newConversation() { conv.createNewConversation(); messages.value = []; pendingDraft.value = null }
 function selectConversation(id) { if (id !== conv.currentId) conv.setCurrentId(id) }
 </script>
-
