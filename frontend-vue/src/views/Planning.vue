@@ -19,29 +19,13 @@
             </div>
             <p class="text-sm text-muted-foreground">{{ planGoal || "暂无目标" }}</p>
           </div>
-          <div class="flex items-center gap-2">
-            <button @click="showHistory=!showHistory" class="flex items-center gap-2 px-3 py-2 rounded-md border border-border hover:bg-muted transition-colors text-sm">
-              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-              <span>历史版本</span>
-            </button>
+          <div class="flex items-center gap-2 whitespace-nowrap">
             <button @click="editMode=!editMode" class="flex items-center gap-2 px-4 py-2 rounded-md border border-border hover:bg-muted transition-colors">
-              <svg v-if="editMode" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
-              <svg v-else class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
-              <span>{{ editMode ? "退出编辑" : "编辑规划" }}</span>
+              <svg v-if="editMode" class="h-4 w-4 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
+              <svg v-else class="h-4 w-4 flex-shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>
+              <span>{{ editMode ? "完成调整" : "调整规划" }}</span>
             </button>
           </div>
-        </div>
-      </div>
-      <!-- history -->
-      <div v-if="showHistory && versionHistory.length" class="mb-6 p-4 rounded-lg border border-border bg-card">
-        <h3 class="text-sm font-medium mb-3">历史版本</h3>
-        <div v-for="(v,i) in versionHistory" :key="i"
-          :class="['flex items-center justify-between p-3 rounded-md cursor-pointer transition-colors', i===versionHistory.length-1 ? 'bg-primary/5 border border-primary/20' : 'hover:bg-muted']">
-          <div class="flex items-center gap-3">
-            <svg class="h-4 w-4 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
-            <div><p class="text-sm font-medium">{{ v.version }}</p><p class="text-xs text-muted-foreground">{{ v.updated_at?.substring(0,10) }}</p></div>
-          </div>
-          <span class="text-xs text-muted-foreground">{{ v.description }}</span>
         </div>
       </div>
       <div class="mb-4 text-xs text-muted-foreground">版本: {{ planVersion }}{{ planUpdatedAt ? " · 最后更新 "+planUpdatedAt.substring(0,10) : "" }}</div>
@@ -175,7 +159,7 @@ import AppLayout from "@/components/AppLayout.vue"
 import { planningApi } from "@/api/index.js"
 
 const hasPlan = ref(false); const planGoal = ref(""); const planVersion = ref("v1.0"); const planUpdatedAt = ref("")
-const stages = ref([]); const loading = ref(true); const editMode = ref(false); const showHistory = ref(false)
+const stages = ref([]); const loading = ref(true); const editMode = ref(false)
 const versionHistory = ref([]); const showNewStage = ref(false); const newStageName = ref(""); const newStageStart = ref(""); const newStageEnd = ref("")
 const showNewTaskFor = ref(null); const newTaskTitle = ref(""); const newTaskCategory = ref("daily_recurring")
 const newItemIds = ref(new Set())
