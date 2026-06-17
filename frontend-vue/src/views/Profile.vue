@@ -44,7 +44,53 @@
             </div>
             <p class="text-sm text-muted-foreground whitespace-pre-line leading-relaxed">{{ profile.summary || "Agent 还在了解你" }}</p>
           </div>
+          <!-- tags -->
+          <div v-if="strengthTags.length||weaknessTags.length" class="p-5 rounded-lg border border-border bg-card space-y-4">
+            <div v-if="strengthTags.length">
+              <p class="text-xs font-medium text-muted-foreground mb-2">优势标签</p>
+              <div class="flex flex-wrap gap-2">
+                <div v-for="tag in strengthTags" :key="tag.tag||tag" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full border bg-green-500/10 border-green-500/20">
+                  <span class="text-sm">{{ tag.tag || tag }}</span>
+                  <span class="text-[10px] px-1.5 py-0.5 rounded-full" :class="confClass(tag.confidence)">{{ confLabel(tag.confidence) }}</span>
+                  <button v-if="tag.reason||tag.source" class="text-muted-foreground hover:text-foreground" :title="tag.reason||tag.source"><svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                  <button @click="openCorr(tag,'strength')" class="text-muted-foreground hover:text-primary ml-0.5"><svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+                </div>
+              </div>
+            </div>
+            <div v-if="weaknessTags.length">
+              <p class="text-xs font-medium text-muted-foreground mb-2">待加强项</p>
+              <div class="flex flex-wrap gap-2">
+                <div v-for="tag in weaknessTags" :key="tag.tag||tag" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full border bg-yellow-500/10 border-yellow-500/20">
+                  <span class="text-sm">{{ tag.tag || tag }}</span>
+                  <span class="text-[10px] px-1.5 py-0.5 rounded-full" :class="confClass(tag.confidence)">{{ confLabel(tag.confidence) }}</span>
+                  <button v-if="tag.reason||tag.source" class="text-muted-foreground hover:text-foreground" :title="tag.reason||tag.source"><svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg></button>
+                  <button @click="openCorr(tag,'weakness')" class="text-muted-foreground hover:text-primary ml-0.5"><svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
+                </div>
+              </div>
+            </div>
+          </div>
           <div class="text-xs text-muted-foreground">画像版本: {{ profile.version || "v1.0" }}{{ profile.lastUpdated ? " · 最后更新: "+new Date(profile.lastUpdated).toLocaleDateString() : "" }}</div>
+          <!-- CorrectionModal -->
+          <div v-if="correctTag" class="fixed inset-0 z-50 flex items-center justify-center bg-black/20" @click="correctTag=null">
+            <div class="w-96 p-6 rounded-xl border border-border bg-card shadow-lg" @click.stop>
+              <div class="flex items-center justify-between mb-4"><h3 class="font-semibold">校正标签</h3><button @click="correctTag=null" class="p-1 rounded-md hover:bg-muted"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
+              <p class="text-sm mb-1 text-muted-foreground">标签：<span class="font-medium text-foreground">{{ correctTag.tag.tag||correctTag.tag }}</span></p>
+              <p v-if="correctTag.tag.reason" class="text-xs text-muted-foreground mb-4">依据：{{ correctTag.tag.reason }}</p>
+              <div class="space-y-2 mb-4">
+                <button v-for="opt in corrOpts" :key="opt.v" @click="corrAction=opt.v"
+                  :class="['w-full flex items-center gap-3 p-3 rounded-md border text-left transition-colors', corrAction===opt.v ? 'border-primary bg-primary/5' : 'border-border hover:bg-muted']">
+                  <span :class="corrAction===opt.v ? 'text-primary' : 'text-muted-foreground'" v-html="opt.icn"></span>
+                  <div><p class="text-sm font-medium">{{ opt.label }}</p><p class="text-xs text-muted-foreground">{{ opt.desc }}</p></div>
+                </button>
+              </div>
+              <input v-if="corrAction==='update'" v-model="corrUpdatedTag" class="w-full px-3 py-2 rounded-md border border-border bg-background text-sm mb-3 focus:outline-none focus:ring-1 focus:ring-primary" />
+              <textarea v-if="corrAction==='reject'" v-model="corrReason" placeholder="说明为什么这个标签不准确..." class="w-full px-3 py-2 rounded-md border border-border bg-background text-sm resize-none h-16 mb-3 focus:outline-none focus:ring-1 focus:ring-primary"></textarea>
+              <div class="flex justify-end gap-2">
+                <button @click="correctTag=null" class="px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground">取消</button>
+                <button @click="submitCorr" :disabled="corrSaving" class="px-4 py-1.5 rounded-md bg-primary text-primary-foreground text-sm hover:bg-primary/90 disabled:opacity-50">{{ corrSaving?"保存中...":"提交校正" }}</button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
       <!-- report tab -->
@@ -181,6 +227,28 @@ function parseTags(j) { try { const p = JSON.parse(j); return Array.isArray(p) ?
 function statusStyle(s) { return s==="new" ? "bg-blue-500/10 text-blue-600 border-blue-500/20" : s==="in_info_package" ? "bg-green-500/10 text-green-600 border-green-500/20" : "bg-gray-500/10 text-gray-500 border-gray-500/20" }
 function statusIcon(s) { return s==="new" ? "🆕" : s==="in_info_package" ? "✅" : "📦" }
 function statusLabel(s) { return s==="new" ? "新报告" : s==="in_info_package" ? "信息包中" : "已存档" }
+
+// Correction modal state
+const correctTag = ref(null); const corrAction = ref("confirm"); const corrUpdatedTag = ref(""); const corrReason = ref(""); const corrSaving = ref(false)
+const corrOpts = [
+  { v:"confirm", label:"这个标签准确", desc:"确认标签正确", icn:'<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 9V5a3 3 0 0 0-3-3l-4 9v11h11.28a2 2 0 0 0 2-1.7l1.38-9a2 2 0 0 0-2-2.3zM7 22H4a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2h3"/></svg>' },
+  { v:"reject", label:"不准确", desc:"这个标签不符合我的情况", icn:'<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 15v4a3 3 0 0 0 3 3l4-9V2H5.72a2 2 0 0 0-2 1.7l-1.38 9a2 2 0 0 0 2 2.3zm7-13h2.67A2.31 2.31 0 0 1 22 4v7a2.31 2.31 0 0 1-2.33 2H17"/></svg>' },
+  { v:"update", label:"修改标签", desc:"改成更准确的描述", icn:'<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>' },
+]
+const strengthTags = computed(() => parseTagsFromProfile(profile.value?.strength_tags))
+const weaknessTags = computed(() => parseTagsFromProfile(profile.value?.weakness_tags))
+function parseTagsFromProfile(json) { if(!json) return []; try { const p=JSON.parse(json); return Array.isArray(p)?p:[{tag:json,confidence:"low"}] } catch { return [{tag:json,confidence:"low"}] } }
+function confClass(c) { const m={high:"bg-green-500/10 text-green-600",medium:"bg-yellow-500/10 text-yellow-600",low:"bg-orange-500/10 text-orange-600",corrected:"bg-blue-500/10 text-blue-600"}; return m[c?.toLowerCase()]||m.low }
+function confLabel(c) { const m={high:"高",medium:"中",low:"低",corrected:"已校正"}; return m[c?.toLowerCase()]||m.low }
+function openCorr(tag, type) { correctTag.value={tag,type}; corrAction.value="confirm"; corrUpdatedTag.value=tag.tag||tag; corrReason.value="" }
+async function submitCorr() {
+  if(!correctTag.value) return; corrSaving.value=true
+  try {
+    const res=await memoryApi.correctTag({ tagType:correctTag.value.type, tagName:correctTag.value.tag.tag||correctTag.value.tag, correction:corrAction.value, updatedTag:corrAction.value==="update"?corrUpdatedTag.value:undefined, reason:corrReason.value||undefined })
+    if(res.code===200&&res.data) profile.value=res.data
+    correctTag.value=null
+  } catch { alert("校正失败，请重试") } finally { corrSaving.value=false }
+}
 
 async function loadProfile() { try { const res=await memoryApi.getProfile(); if(res.code===200&&res.data) profile.value=res.data } catch {} finally { loading.value=false } }
 async function loadReport() { try { const res=await reportsApi.getDaily(); if(res.code===200&&res.data) rpt.value=res.data } catch {} finally { rptLoading.value=false } }
