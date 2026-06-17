@@ -3,7 +3,7 @@
     <div v-if="loading" class="flex items-center justify-center min-h-[60vh]"><div class="animate-spin h-8 w-8 border-4 border-primary border-t-transparent rounded-full"></div></div>
     <div v-else-if="!hasPlan" class="p-6">
       <div class="max-w-xl mx-auto text-center py-20">
-        <svg class="h-12 w-12 text-muted-foreground mx-auto mb-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2h2"/></svg>
+        <svg class="h-12 w-12 text-muted-foreground mx-auto mb-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 5v11"/><path d="M12 5v6"/><path d="M18 5v14"/></svg>
         <h2 class="text-xl font-semibold mb-2">还没有规划</h2>
         <p class="text-sm text-muted-foreground mb-6">去「私人助理」和 AI 聊聊，一起制定你的第一个规划吧</p>
         <router-link to="/chat" class="inline-flex items-center gap-2 px-4 py-2 rounded-md bg-primary text-primary-foreground text-sm hover:bg-primary/90">前往私人助理</router-link>
@@ -14,7 +14,7 @@
         <div class="flex items-center justify-between">
           <div>
             <div class="flex items-center gap-2 mb-1">
-              <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2h2"/></svg>
+              <svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 5v11"/><path d="M12 5v6"/><path d="M18 5v14"/></svg>
               <h1 class="text-xl font-semibold">我的规划</h1>
             </div>
             <p class="text-sm text-muted-foreground">{{ planGoal || "暂无目标" }}</p>
@@ -78,10 +78,18 @@
               <template v-if="editMode">
                 <div class="space-y-1">
                   <div class="flex items-center gap-2">
-                    <input v-model="stage.name" @blur="savePhase(stage)" class="font-semibold text-sm flex-1 px-2 py-1 rounded border border-primary/30 bg-background" />
-                    <select v-model="stage.status" @change="savePhase(stage)" class="text-xs px-1.5 py-1 rounded border border-border bg-background">
+                    <input v-model="stage.name" @blur="savePhase(stage)" class="font-semibold text-sm flex-1 px-2 py-1 rounded border border-primary/30 bg-background focus:outline-none focus:ring-1 focus:ring-primary" />
+                    <select v-model="stage.status" @change="savePhase(stage)" class="text-xs px-1.5 py-1 rounded border border-border bg-background focus:outline-none">
                       <option value="active">进行中</option><option value="pending">待开始</option><option value="completed">已完成</option>
                     </select>
+                  </div>
+                  <div class="flex gap-2 items-center">
+                    <input v-model="stage.startDate" @blur="savePhase(stage)" type="date" class="text-xs flex-1 px-1.5 py-0.5 rounded border border-border bg-background focus:outline-none" />
+                    <span class="text-xs text-muted-foreground self-center">~</span>
+                    <input v-model="stage.endDate" @blur="savePhase(stage)" type="date" class="text-xs flex-1 px-1.5 py-0.5 rounded border border-border bg-background focus:outline-none" />
+                    <span class="text-xs text-muted-foreground">每日</span>
+                    <input v-model="stage.dailyHours" @blur="savePhase(stage)" type="number" min="0" max="24" step="1" placeholder="h" class="w-14 text-xs px-1.5 py-0.5 rounded border border-border bg-background focus:outline-none" />
+                    <span class="text-xs text-muted-foreground">h</span>
                   </div>
                 </div>
               </template>
@@ -107,9 +115,12 @@
           <!-- goals -->
           <div v-if="stage.goals.length" class="mb-4">
             <h3 class="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2 flex items-center gap-1">
-              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M16 7a4 4 0 0 0-8 0v4a4 4 0 0 0 8 0V7z"/><path d="M12 17v3"/></svg> 阶段目标</h3>
+              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg> 阶段目标</h3>
             <div v-for="(g,gi) in stage.goals" :key="gi" class="flex items-center gap-2 px-2 py-1.5 rounded-md bg-muted/30 mb-1">
-              <span class="text-xs">🎯</span><span class="text-sm">{{ g.title }}</span>
+              <button @click="toggleTaskCompletion('phase_goal', g)" class="flex-shrink-0 p-0.5 rounded transition-colors" :class="g.completed ? 'text-green-600' : 'text-muted-foreground hover:text-green-600'">
+                <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path v-if="g.completed" d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline v-if="g.completed" points="22 4 12 14.01 9 11.01"/><circle v-else cx="12" cy="12" r="10"/></svg>
+              </button>
+              <span class="text-sm" :class="g.completed ? 'text-muted-foreground line-through' : ''">{{ g.title }}</span>
               <span v-if="newItemIds.has(g.taskId)" class="ml-1 inline-flex px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-blue-500/10 text-blue-600 animate-pulse">NEW</span>
             </div>
           </div>
@@ -118,7 +129,11 @@
             <h3 class="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2 flex items-center gap-1">
               <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg> 重要节点</h3>
             <div v-for="(ms,mi) in stage.milestones" :key="mi" class="flex items-center justify-between px-2 py-1.5 rounded-md bg-red-500/5 border border-red-500/10 mb-1">
-              <div class="flex items-center gap-2"><span class="text-xs">📌</span><span class="text-sm">{{ ms.title }}</span><span v-if="newItemIds.has(ms.taskId)" class="ml-1 inline-flex px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-blue-500/10 text-blue-600 animate-pulse">NEW</span></div>
+              <div class="flex items-center gap-2">
+                <button @click="toggleTaskCompletion('milestone', ms)" class="flex-shrink-0 p-0.5 rounded transition-colors" :class="ms.completed ? 'text-green-600' : 'text-muted-foreground hover:text-green-600'">
+                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path v-if="ms.completed" d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline v-if="ms.completed" points="22 4 12 14.01 9 11.01"/><circle v-else cx="12" cy="12" r="10"/></svg>
+                </button>
+                <span class="text-sm" :class="ms.completed ? 'text-muted-foreground line-through' : ''">{{ ms.title }}</span><span v-if="newItemIds.has(ms.taskId)" class="ml-1 inline-flex px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-blue-500/10 text-blue-600 animate-pulse">NEW</span></div>
               <span class="text-xs text-muted-foreground">{{ ms.milestoneDate ? ms.milestoneDate.substring(0,10) : "" }}</span>
             </div>
           </div>
