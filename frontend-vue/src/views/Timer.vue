@@ -201,9 +201,12 @@ function onCustomDuration() {
 }
 
 async function fetchCurrent() {
-  const res = await timerApi.getCurrent()
-  if (res.code === 200 && res.data) { timer.value = res.data; remaining.value = res.data.remaining_seconds }
-  else { timer.value = null; remaining.value = 0 }
+  try {
+    const res = await timerApi.getCurrent()
+    if (res.code === 200 && res.data) { timer.value = res.data; remaining.value = res.data.remaining_seconds }
+    else { timer.value = null; remaining.value = 0 }
+  } catch { timer.value = null; remaining.value = 0 }
+  finally { loading.value = false }
 }
 async function fetchToday() {
   const res = await timerApi.getToday()
@@ -249,12 +252,10 @@ watch(() => timer.value?.timer_id, () => {
 
 onMounted(() => {
   auth.restoreSession()
-  const fallbackTimeout = setTimeout(() => loading.value = false, 5000)
   if (isLoggedIn.value) {
-    fetchCurrent().finally(() => { clearTimeout(fallbackTimeout); fetchToday() })
+    fetchCurrent().then(() => fetchToday())
     pollInterval = setInterval(() => { if (!actionRef.value) fetchCurrent() }, 2000)
   } else {
-    clearTimeout(fallbackTimeout)
     loading.value = false
   }
   document.addEventListener("visibilitychange", handleVisibilityChange)
