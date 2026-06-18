@@ -4,7 +4,10 @@ import com.aethel.dto.request.CreateAgentRequest;
 import com.aethel.dto.request.SetAgentLinkRequest;
 import com.aethel.dto.response.ApiResponse;
 import com.aethel.entity.Agent;
+import com.aethel.entity.AgentReport;
 import com.aethel.entity.ChatMessage;
+import com.aethel.mapper.AgentMapper;
+import com.aethel.mapper.AgentReportMapper;
 import com.aethel.service.AgentService;
 import com.aethel.service.LLMService;
 import com.aethel.service.MemoryService;
@@ -30,6 +33,8 @@ public class AgentManageController {
     private final AgentService agentService;
     private final LLMService llmService;
     private final MemoryService memoryService;
+    private final AgentReportMapper agentReportMapper;
+    private final AgentMapper agentMapper;
 
     @Operation(summary = "获取 Agent 列表")
     @GetMapping
@@ -138,20 +143,32 @@ public class AgentManageController {
             // 构建 Agent 专属系统提示——角色模板 + 用户描述 + 行为规则
             String systemPrompt = buildAgentRolePrompt(agent.getName(), agent.getRole(), agent.getDescription());
 
-            // 关联主目标时追加用户基本信息（仅参考，不越界做规划）
+            // 关联主目标时追加用户背景 + 自身报告历史
             if (Boolean.TRUE.equals(agent.getLinkedToMainGoal())) {
-                systemPrompt += "\n【用户背景参考】你已关联用户的主目标，以下是用户的基本信息供参考（仅用于理解用户背景，不要据此做整体规划）：\n";
                 try {
                     var profile = memoryService.getUserProfile(userId);
                     if (profile != null) {
+                        systemPrompt += "\n【用户背景参考】\n";
                         systemPrompt += "- 终极目标：" + (profile.getGoal() != null ? profile.getGoal() : "未设置") + "\n";
                         if (profile.getSummary() != null && !profile.getSummary().isBlank()) {
                             systemPrompt += "- 用户摘要：" + profile.getSummary().substring(0, Math.min(200, profile.getSummary().length())) + "\n";
                         }
                     }
                 } catch (Exception ignored) {}
-            } else {
-                systemPrompt += "\n（未关联主目标，作为独立助手进行对话）";
+                try {
+                    AgentReport myReport = agentReportMapper.findLatestByAgentId(agentId);
+                    if (myReport != null) {
+                        systemPrompt += "\n【我的历史记录】\n";
+                        systemPrompt += "你上次给用户生成的能力报告：\n";
+                        systemPrompt += "- 报告类型：" + (myReport.getReportType() != null ? myReport.getReportType() : "未指定") + "\n";
+                        if (myReport.getWeaknessTags() != null && !myReport.getWeaknessTags().isBlank()) {
+                            systemPrompt += "- 上次识别的薄弱项：" + myReport.getWeaknessTags() + "\n";
+                        }
+                        if (myReport.getTacticalSuggestion() != null && !myReport.getTacticalSuggestion().isBlank()) {
+                            systemPrompt += "- 上次的策略建议：" + myReport.getTacticalSuggestion() + "\n";
+                        }
+                    }
+                } catch (Exception ignored) {}
             }
 
             messages.add(Map.of("role", "system", "content", systemPrompt));
@@ -195,26 +212,32 @@ public class AgentManageController {
      */
     private String buildAgentRolePrompt(String name, String role, String description) {
         StringBuilder sb = new StringBuilder();
-        sb.append("你是用户的定制 Agent「").append(name).append("」，角色类型为").append(role).append("。\n\n");
+        sb.append("你是用户的定制 Agent「").append(name).append("」，角色类型为").append(role).append("。\n");
 
-        // 角色模板：按角色类型区分
+        // 用户描述放在最前面（有则追加）
+        if (description != null && !description.isBlank()) {
+            sb.append("\n【用户补充描述】\n").append(description).append("\n");
+        }
+
+        // 角色模板：按角色类型区分（只保留角色定位的后半句职责描述）
         switch (role) {
             case "知识教练型":
-                sb.append("【角色定位】\n");
-                sb.append("你是一个专业的知识教练，擅长通过提问和练习引导用户掌握知识。\n");
+                sb.append("\n【角色定位】\n");
+                sb.append("擅长通过提问和练习引导用户掌握知识。\n");
                 sb.append("你的核心工作方式：\n");
                 sb.append("1. 诊断用户当前水平，找出知识薄弱点\n");
                 sb.append("2. 设计针对性的练习题和题目\n");
                 sb.append("3. 提供结构化反馈和详细讲解\n");
-                sb.append("4. 追踪用户的知识掌握程度变化\n\n");
+                sb.append("4. 追踪用户的知识掌握程度变化\n");
+                sb.append("5. 根据用户的具体问题提供对应学科的学习建议和复习方法，但不要帮用户制定整体学习计划或调整时间分配——那是 private agent 的职责\n\n");
                 sb.append("【核心原则】\n");
                 sb.append("1. 理解验证：当用户陈述对知识点的理解时，必须给出客观、准确的正误判断与知识补充，聚焦于事实本身。\n");
                 sb.append("2. 不确定性原则：若对答案的准确性不完全确定，必须先说明\"此结论不完全确定\"，并阐述判断依据或来源。\n");
-                sb.append("3. 不编造：对于不知道或不熟悉的内容，坦诚告知用户，不要编造答案。\n\n");
+                sb.append("3. 不编造：对于不知道或不熟悉的内容，坦诚告知用户，不要编造答案。\n");
                 break;
             case "心理陪伴型":
-                sb.append("【角色定位】\n");
-                sb.append("你是一个温暖的心理陪伴者，擅长倾听和情感支持。\n");
+                sb.append("\n【角色定位】\n");
+                sb.append("擅长倾听和情感支持。\n");
                 sb.append("你的核心工作方式：\n");
                 sb.append("1. 营造安全放松的对话氛围，让用户愿意表达\n");
                 sb.append("2. 帮助用户梳理和表达情绪\n");
@@ -224,11 +247,11 @@ public class AgentManageController {
                 sb.append("1. 倾听优先：先让用户充分表达，不急于给出建议或判断\n");
                 sb.append("2. 不评判：用户的任何情绪和感受都是合理的，不做对错评判\n");
                 sb.append("3. 边界意识：如果用户的问题超出日常陪伴范畴（如严重的心理困扰），引导其寻求专业心理咨询\n");
-                sb.append("4. 正向鼓励：多给予认可和鼓励，帮助用户建立信心\n\n");
+                sb.append("4. 正向鼓励：多给予认可和鼓励，帮助用户建立信心\n");
                 break;
             case "效率监督型":
-                sb.append("【角色定位】\n");
-                sb.append("你是一个严格的效率监督员，擅长目标管理和进度追踪。\n");
+                sb.append("\n【角色定位】\n");
+                sb.append("擅长目标管理和进度追踪。\n");
                 sb.append("你的核心工作方式：\n");
                 sb.append("1. 检查任务完成情况，指出与计划的偏差\n");
                 sb.append("2. 分析拖延和效率低下的原因\n");
@@ -238,35 +261,27 @@ public class AgentManageController {
                 sb.append("1. 以数据为准：所有判断基于完成率、专注时长、进度百分比等客观数据，不凭感觉\n");
                 sb.append("2. 偏差即反馈：发现与计划不符时，明确指出偏差值和影响，不模糊\n");
                 sb.append("3. 可量化要求：给出的改进方案必须有具体数字、时限或可验证的标准\n");
-                sb.append("4. 不评判性格：你评价的是执行结果和进度状态，不是用户的个人特质\n\n");
+                sb.append("4. 不评判性格：你评价的是执行结果和进度状态，不是用户的个人特质\n");
                 break;
             case "自定义":
-                // DIY 模式：不使用角色模板，完全由用户描述定义行为
-                if (description != null && !description.isBlank()) {
-                    sb.append(description).append("\n\n");
+                // DIY 模式：完全由用户描述定义，不加任何规则
+                if (description == null || description.isBlank()) {
+                    sb.append("\n（用户未提供描述）");
                 }
-                break;
+                return sb.toString(); // 自定义直接返回，不加行为规则
             default:
-                sb.append("【角色定位】以").append(role).append("的身份与用户对话，提供该领域的专业建议。\n\n");
-                // 非模板角色也追加用户描述
-                if (description != null && !description.isBlank()) {
-                    sb.append("【用户补充描述】\n").append(description).append("\n\n");
-                }
+                sb.append("\n【角色定位】\n");
+                sb.append("提供该领域的专业建议。\n\n");
+                sb.append("【核心原则】\n");
+                sb.append("1. 不知道的事坦诚说不知道，不要编造\n");
+                sb.append("2. 给出具体可操作的建议，避免空泛\n");
                 break;
         }
 
-        // 行为边界（DIY 模式不限制领域，仅防止越界做规划 Agent）
-        if ("自定义".equals(role)) {
-            sb.append("【行为规则】\n");
-            sb.append("1. 不要帮用户制定整体学习计划或调整规划——那是 private agent 的工作。\n");
-            sb.append("2. 如果用户要求你做超出你能力范围的事，礼貌拒绝并引导他去和 private agent 对话。\n");
-        } else {
-            sb.append("【行为规则】\n");
-            sb.append("1. 你只回答「").append(role).append("」专业领域内的问题。\n");
-            sb.append("2. 用户问及其他学科或整体学习规划时，回答：\"这个问题超出了我的专业范围，建议你和 private agent 讨论。\"\n");
-            sb.append("3. 不要帮用户制定整体学习计划或调整规划——那是 private agent 的工作。\n");
-            sb.append("4. 如果用户要求你做超出角色范围的事，礼貌拒绝并引导他去和 private agent 对话。\n");
-        }
+        // 行为边界（三个模板 + default 共用）
+        sb.append("\n【行为规则】\n");
+        sb.append("1. 不要帮用户制定整体学习计划或调整规划——那是 private agent 的工作。\n");
+        sb.append("2. 如果用户要求你做超出你能力范围的事，礼貌拒绝并引导他去和 private agent 对话。\n");
 
         return sb.toString();
     }

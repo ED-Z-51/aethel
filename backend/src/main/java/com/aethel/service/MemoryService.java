@@ -346,6 +346,54 @@ public class MemoryService {
                 }
             } log.trace("buildFullPrompt: Part 4 done, elapsed={}ms", System.currentTimeMillis() - mark);
 
+            // ── Part 6: 用户操作变更记录（task_change_log，最近24h最多30条） ──
+            List<TaskChangeLog> recentChanges = taskChangeLogService.getRecentChanges(userId);
+            if (!recentChanges.isEmpty()) {
+                sb.append("【用户操作记录】\n");
+                for (TaskChangeLog ch : recentChanges) {
+                    sb.append("- ").append(nullToEmpty(ch.getSummary()))
+                            .append(" | 来源：").append(nullToEmpty(ch.getSource()))
+                            .append(" | 时间：").append(ch.getCreatedAt() != null ? ch.getCreatedAt().toLocalDate() : "")
+                            .append("\n");
+                }
+                sb.append("\n");
+            }
+
+            // ── Part 6c: 定制 Agent 能力报告（每个关联主目标的 Agent 的最新报告） ──
+            try {
+                List<com.aethel.entity.Agent> linkedAgents = agentMapper.findLinkedByUserId(userId);
+                if (!linkedAgents.isEmpty()) {
+                    sb.append("【定制Agent能力报告】\n");
+                    for (var agent : linkedAgents) {
+                        com.aethel.entity.AgentReport latest = agentReportMapper.findLatestByAgentId(agent.getAgentId());
+                        if (latest == null) continue;
+
+                        sb.append("- Agent：").append(nullToEmpty(agent.getName())).append("（").append(nullToEmpty(agent.getRole())).append("）\n");
+                        sb.append("  报告类型：").append(nullToEmpty(latest.getReportType())).append("\n");
+
+                        if ("new".equals(latest.getStatus())) {
+                            sb.append("  📌 状态：新报告（尚未讨论）\n");
+                        }
+
+                        if (latest.getTacticalSuggestion() != null && !latest.getTacticalSuggestion().isBlank()) {
+                            sb.append("  策略建议：").append(latest.getTacticalSuggestion()).append("\n");
+                        }
+                        if (latest.getWeaknessTags() != null && !latest.getWeaknessTags().isBlank()) {
+                            sb.append("  待加强项：").append(latest.getWeaknessTags()).append("\n");
+                        }
+                    }
+                    sb.append("\n");
+                }
+            } catch (Exception e) {
+                log.warn("加载定制Agent报告失败: {}", e.getMessage());
+            }
+
+            // ⚡ 能力报告须知：紧挨着报告数据
+            sb.append("【Agent能力报告须知】⚠️ 优先级：高\n");
+            sb.append("当系统提供了【定制Agent能力报告】时，请检查报告中是否有状态为“新报告（尚未讨论）”的报告。\n");
+            sb.append("如果有，在对话开始时主动向用户提及，例如：“我注意到 Nico（英语教练）更新了能力评估报告，报告提到你最近在长难句分析方面有些薄弱……”。\n");
+            sb.append("【用户操作记录】中如果有手动变更，主动询问用户变更原因。\n\n");
+
             // ── Part 5: 执行数据（v2.2 合入 task_completions） ──
             LocalDate today = LocalDate.now();
             List<Todo> todayTodos = safeList(todoMapper.findByUserIdAndDueDateBetween(userId, today, today));
@@ -487,48 +535,6 @@ public class MemoryService {
             }
             sb.append("\n");
 
-            // ── Part 6: 用户操作变更记录（task_change_log，最近24h最多30条） ──
-            List<TaskChangeLog> recentChanges = taskChangeLogService.getRecentChanges(userId);
-            if (!recentChanges.isEmpty()) {
-                sb.append("【用户操作记录】\n");
-                for (TaskChangeLog ch : recentChanges) {
-                    sb.append("- ").append(nullToEmpty(ch.getSummary()))
-                            .append(" | 来源：").append(nullToEmpty(ch.getSource()))
-                            .append(" | 时间：").append(ch.getCreatedAt() != null ? ch.getCreatedAt().toLocalDate() : "")
-                            .append("\n");
-                }
-                sb.append("\n");
-            }
-
-            // ── Part 6c: 定制 Agent 能力报告（每个关联主目标的 Agent 的最新报告） ──
-            try {
-                List<com.aethel.entity.Agent> linkedAgents = agentMapper.findLinkedByUserId(userId);
-                if (!linkedAgents.isEmpty()) {
-                    sb.append("【定制Agent能力报告】\n");
-                    for (var agent : linkedAgents) {
-                        com.aethel.entity.AgentReport latest = agentReportMapper.findLatestByAgentId(agent.getAgentId());
-                        if (latest == null) continue;
-
-                        sb.append("- Agent：").append(nullToEmpty(agent.getName())).append("（").append(nullToEmpty(agent.getRole())).append("）\n");
-                        sb.append("  报告类型：").append(nullToEmpty(latest.getReportType())).append("\n");
-
-                        if ("new".equals(latest.getStatus())) {
-                            sb.append("  📌 状态：新报告（尚未讨论）\n");
-                        }
-
-                        if (latest.getTacticalSuggestion() != null && !latest.getTacticalSuggestion().isBlank()) {
-                            sb.append("  策略建议：").append(latest.getTacticalSuggestion()).append("\n");
-                        }
-                        if (latest.getWeaknessTags() != null && !latest.getWeaknessTags().isBlank()) {
-                            sb.append("  待加强项：").append(latest.getWeaknessTags()).append("\n");
-                        }
-                    }
-                    sb.append("\n");
-                }
-            } catch (Exception e) {
-                log.warn("加载定制Agent报告失败: {}", e.getMessage());
-            }
-
             // ── Part 7: 策略与风险 ──
             if (profile.getStrategyNotes() != null) {
                 sb.append("【核心策略】\n").append(profile.getStrategyNotes()).append("\n\n");
@@ -556,11 +562,7 @@ public class MemoryService {
             sb.append("规划已确认并保存，以下是详细内容。\n");
             sb.append("[SAVE_PLAN]{\"goal\":\"用户目标\",\"duration_weeks\":数字,\"daily_hours\":数字,\"phases\":[{\"name\":\"阶段名\",\"week_start\":1,\"week_end\":4,\"daily_hours\":8,\"goals\":[{\"title\":\"科目\",\"target\":\"要达成的程度\"}],\"daily_tasks\":[{\"title\":\"具体任务\",\"estimated_minutes\":30}],\"milestones\":[{\"date\":\"YYYY-MM-DD\",\"title\":\"事件名\"}]}]}[/SAVE_PLAN]\n\n");
             sb.append("每个阶段包含三类内容——goals（阶段目标，描述程度）、daily_tasks（每日具体动作）、milestones（具体日期的事件）。\n");
-            sb.append("⚠️ 每个阶段可以有不同的 daily_hours（每日可用小时数），如果某个阶段不填则默认与顶层的 daily_hours 一致。\n");
-            sb.append("\n[Agent能力报告须知]\n");
-            sb.append("当系统提供了【定制Agent能力报告】时，请检查报告中是否有状态为“新报告（尚未讨论）”的报告。\n");
-            sb.append("如果有，在对话开始时主动向用户提及，例如：“我注意到 Nico（英语教练）更新了能力评估报告，报告提到你最近在长难句分析方面有些薄弱……”。\n");
-            sb.append("【用户操作记录】中如果有手动变更，主动询问用户变更原因，例如：“我注意到你删除了某条每日任务，是觉得时间安排不合理吗？”\n\n");
+            sb.append("⚠️ 每个阶段可以有不同的 daily_hours（每日可用小时数），如果某个阶段不填则默认与顶层的 daily_hours 一致。\n\n");
 
             log.debug("buildFullPrompt: complete for user={}, promptLen={}, elapsed={}ms",
                     userId, sb.length(), System.currentTimeMillis() - mark);
