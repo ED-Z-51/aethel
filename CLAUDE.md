@@ -14,14 +14,12 @@
 2️⃣ 阅读 docs/VIBE_CODING_RULES.md → 了解行为约束
 3️⃣ 阅读 docs/DEVELOPMENT_LOG.md → 了解跨 Session 开发进度和决策记录
 4️⃣ 阅读 docs/版本2.0优化方案.md → 了解完整优化方案和实施指南
-5️⃣ 阅读 docs/3-Agent并行开发调度方案.md → 了解并行分工方案，确认自己是哪个 Agent
-6️⃣ → 向用户确认 "我是 Agent A / B / C，现在开始 [你的任务]"（见调度方案 §2 分工表）
-7️⃣ git branch --show-current → 确认当前分支
-8️⃣ git status → 确认不在冲突中
-9️⃣ 开始工作
+5️⃣ git branch --show-current → 确认当前分支
+6️⃣ git status → 确认不在冲突中
+7️⃣ 开始工作
 ```
 
-> ⚠️ **重要（多人并行时）**：第 5-6 步为**必做**——你必须读取 3-Agent 调度方案，然后向用户报告自己的角色和即将执行的任务，让人类知道谁在做什么。
+> 注：历史 3-Agent 并行调度方案已完成并归档到 `docs/archive/`。只有用户明确要求恢复多人并行调度时，才需要读取对应归档文件。
 
 ---
 
@@ -51,13 +49,15 @@
 | `docs/人员B任务清单.md` | 人员B遗留任务（历史存档） | 静态 |
 | `docs/人员B接口文档.md` | 人员B接口（历史存档） | 静态 |
 
-### 并行调度文件（多人并行时必读）
+### 历史归档文件（需要追溯时可查）
 
 | 文件 | 作用 | 更新规则 |
 |:-----|:------|:---------|
-| `docs/3-Agent并行开发调度方案.md` | **3 Agent 并行调度策略与分工表（当前活跃）** | 🔄 动态，每次调整分工时更新 |
+| `docs/archive/3-Agent并行开发调度方案.md` | 12 项同步链路修复的历史并行调度方案 | 归档 |
+| `docs/archive/人员A任务清单.md` / `docs/archive/人员B任务清单.md` | 早期两人分工任务清单 | 归档 |
+| `docs/archive/人员A接口文档.md` / `docs/archive/人员B接口文档.md` | 早期分模块接口文档 | 归档 |
 
-> 💡 **熟记**：每次会话开始必须先读 `docs/DEVELOPMENT_LOG.md` + `docs/3-Agent并行开发调度方案.md`，了解当前进度、分工和重点方向后再开始工作。
+> 💡 **熟记**：每次会话开始必须先读 `docs/DEVELOPMENT_LOG.md`，了解当前进度、分工和重点方向后再开始工作。
 
 ---
 
@@ -104,7 +104,7 @@
 
 ## Current Focus
 
-**当前活跃工作：前端迁移 Next.js → Vue 3（进行中）**。详见 `docs/DEVELOPMENT_LOG.md` Session 23+。
+**当前活跃工作：Vue 3 迁移后收尾与文档同步**。详见 `docs/DEVELOPMENT_LOG.md` Session 23+。
 
 第二阶段（产品形态对齐）**核心功能已全部实现**。详见 `docs/版本2.0优化方案.md` 和 `docs/差距分析报告.md`。
 
@@ -124,7 +124,7 @@
   ├─ 多模型切换（用户自定义 API Key/地址/模型）                    ✅
   ├─ 数据库优化（索引 + N+1 消除 + JSON类型 + 字段清理）          ✅
   ├─ 日报总结流程（完整决策树6分支+Skill Prompt+⑧⑨⑩）            ✅
-  └─ 前端 Vue 3 迁移（14 页面 + 全部组件 + 仪表盘重构）           🟡
+  └─ 前端 Vue 3 迁移（14 页面 + 全部组件 + 仪表盘重构）           ✅
 ```
 
 ### 第三阶段（待开始）方向
@@ -283,7 +283,7 @@ psql -h localhost -U postgres -d postgres -f backend/src/main/resources/db/schem
   ✅ Fix 3: daily_recurring 支持忽略（任务完成标记）
   ✅ Fix 4: 日历增删改当天任务（弹窗 CRUD）
   ✅ Fix 5: 日历响应结构统一（字段对齐）
-  ✅ Fix 6: 手动变更注入 System Prompt（读 adjustments）
+  ✅ Fix 6: 手动变更注入 System Prompt（读 task_change_log）
 
 第二批（AI 感知增强）:
   ✅ Fix 7: 本周执行数据注入 Prompt
@@ -296,7 +296,7 @@ psql -h localhost -U postgres -d postgres -f backend/src/main/resources/db/schem
   ✅ Fix 12: Agent 报告管道联通（syncToProfile）
 
 新增功能:
-  ✅ task_change_log 独立变更日志表（与adjustments职责分离）
+  ✅ task_change_log 独立变更日志表（替代旧 adjustments 审计）
   ✅ 全量任务状态注入 System Prompt（进行中阶段展示每日任务+完成状态+里程碑）
   ✅ 日历删除每日任务弹窗（单日/后续所有）
   ✅ 日期时区修复（getLocalDateStr替代toISOString）
@@ -346,7 +346,7 @@ Bug修复:
 ## Critical Integration Points
 
 1. **JWT认证**: 已完整实现（register + login + JWT + SecurityConfig + CorsConfig）
-2. **数据库表**: 16 张表已全部建好（users/user_profiles/plans/plan_phases/plan_tasks/task_change_log/task_completions/agents/agent_reports/chat_messages/timers/pomodoro_records/todos/daily_reports/user_api_keys + adjustments 已废弃移除）
+2. **数据库表**: 当前 15 张核心表已全部建好（users/user_profiles/plans/plan_phases/plan_tasks/task_change_log/task_completions/agents/agent_reports/chat_messages/timers/pomodoro_records/todos/daily_reports/user_api_keys）。历史 16 张口径包含已废弃移除的 adjustments 表。
 3. **API 基础 URL**: `http://localhost:8080/api`，响应格式 `{"code": 200, "message": "string", "data": {}}`
 4. **前端基础设施**: `api/index.js`（Token 管理 + 401 拦截 + snake_case ↔ camelCase 转换）、`store/index.js`（ThemeStore + AuthStore + ConversationStore）、`router/index.js`（14 条路由 + 导航守卫）
 5. **数据库**: 开发环境 MySQL 8.0（localhost:3306/aethel），部署待配 PostgreSQL

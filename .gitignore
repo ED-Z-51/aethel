@@ -71,6 +71,7 @@ frontend/.env*
 
 # Claude Code (local tool data)
 .claude/
+.codex/
 
 # OS
 .DS_Store
