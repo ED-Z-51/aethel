@@ -61,7 +61,7 @@ public class AgentReportController {
         }
     }
 
-    @Operation(summary = "获取待处理简报", description = "获取所有 status=pending 的简报。")
+    @Operation(summary = "获取待处理简报", description = "获取所有 status=new 的简报。")
     @GetMapping("/pending")
     public ApiResponse<?> getPendingReports() {
         String userId = SecurityContextHolder.getContext().getAuthentication().getName();

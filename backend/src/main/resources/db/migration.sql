@@ -18,33 +18,16 @@ ALTER TABLE plan_phases ADD COLUMN daily_hours DECIMAL(4,1) DEFAULT NULL COMMENT
 -- 2026-06-16: 清理 adjustments 表（手动规划时代不再需要AI调整建议）
 DROP TABLE IF EXISTS `adjustments`;
 
--- 2026-06-16: 清理废弃表（adjustments 已不再使用）
-DROP TABLE IF EXISTS `adjustments`;
-
 -- 2026-06-16: 清理未知来源的备份表
 DROP TABLE IF EXISTS `plan_backup`;
 
 -- 2026-06-17: todos 表新增 estimated_minutes 列（支持时间加权完成率）
 ALTER TABLE todos ADD COLUMN estimated_minutes INT DEFAULT 0 COMMENT '预计时长（分钟），0表示未设置';
 
--- 2026-06-17: 清空所有表数据（重置测试环境）
-SET FOREIGN_KEY_CHECKS = 0;
-TRUNCATE TABLE daily_reports;
-TRUNCATE TABLE task_change_log;
-TRUNCATE TABLE task_completions;
-TRUNCATE TABLE plan_tasks;
-TRUNCATE TABLE plan_phases;
-TRUNCATE TABLE plans;
-TRUNCATE TABLE agent_reports;
-TRUNCATE TABLE agents;
-TRUNCATE TABLE chat_messages;
-TRUNCATE TABLE todos;
-TRUNCATE TABLE timers;
-TRUNCATE TABLE pomodoro_records;
-TRUNCATE TABLE user_profiles;
-TRUNCATE TABLE user_api_keys;
-TRUNCATE TABLE users;
-SET FOREIGN_KEY_CHECKS = 1;
+-- 2026-06-18: agent_reports 状态机统一为 new -> in_info_package -> archived
+ALTER TABLE agent_reports MODIFY COLUMN status VARCHAR(20) DEFAULT 'new';
+UPDATE agent_reports SET status = 'new' WHERE status = 'pending';
+UPDATE agent_reports SET status = 'in_info_package' WHERE status = 'synced';
 
 -- ============================================================
 -- daily_reports 表：日报历史

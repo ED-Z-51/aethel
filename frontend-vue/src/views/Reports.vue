@@ -9,29 +9,29 @@
       </div>
       <div v-if="loading" class="flex justify-center py-16"><svg class="h-8 w-8 animate-spin text-muted-foreground" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" stroke-dasharray="32"/></svg></div>
       <template v-else>
-        <div class="grid grid-cols-4 gap-4 mb-6">
+        <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
           <div class="p-4 rounded-lg border border-border bg-card">
             <div class="text-sm text-muted-foreground mb-1">任务完成率</div>
-            <div class="text-2xl font-bold mb-1">{{ Math.round((report?.stats?.completion_rate ?? 0) * 100) }}%</div>
-            <div class="text-xs text-green-600 flex items-center gap-1"><svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>当日</div>
+            <div class="text-2xl font-bold mb-1">{{ Math.round((stats.completion_rate ?? 0) * 100) }}%</div>
+            <div class="text-xs text-green-600 flex items-center gap-1"><svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>{{ periodLabel }}</div>
           </div>
           <div class="p-4 rounded-lg border border-border bg-card">
             <div class="text-sm text-muted-foreground mb-1">专注时长</div>
-            <div class="text-2xl font-bold mb-1">{{ report?.stats?.focus_minutes ?? 0 }}分钟</div>
-            <div class="text-xs text-green-600 flex items-center gap-1"><svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>今日累计</div>
+            <div class="text-2xl font-bold mb-1">{{ stats.focus_minutes ?? 0 }}分钟</div>
+            <div class="text-xs text-green-600 flex items-center gap-1"><svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>{{ activeTab === "daily" ? "今日累计" : "本期累计" }}</div>
           </div>
           <div class="p-4 rounded-lg border border-border bg-card">
-            <div class="text-sm text-muted-foreground mb-1">连续天数</div>
-            <div class="text-2xl font-bold mb-1">{{ report?.stats?.streak_days ?? 0 }}天</div>
-            <div class="text-xs text-green-600 flex items-center gap-1"><svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>最长连续</div>
+            <div class="text-sm text-muted-foreground mb-1">{{ activeTab === "daily" ? "连续天数" : "完成任务" }}</div>
+            <div class="text-2xl font-bold mb-1">{{ activeTab === "daily" ? `${stats.streak_days ?? 0}天` : `${stats.completed_tasks ?? 0}/${stats.total_tasks ?? 0}` }}</div>
+            <div class="text-xs text-green-600 flex items-center gap-1"><svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>{{ activeTab === "daily" ? "最长连续" : "本期统计" }}</div>
           </div>
           <div class="p-4 rounded-lg border border-border bg-card">
-            <div class="text-sm text-muted-foreground mb-1">建议采纳率</div>
-            <div class="text-2xl font-bold mb-1">{{ Math.round((report?.stats?.adoption_rate ?? 0) * 100) }}%</div>
-            <div class="text-xs text-green-600 flex items-center gap-1"><svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>总体</div>
+            <div class="text-sm text-muted-foreground mb-1">{{ activeTab === "daily" ? "零封提醒" : "完成率变化" }}</div>
+            <div class="text-2xl font-bold mb-1">{{ activeTab === "daily" ? `${report?.zero_day_warnings?.length ?? 0}条` : `${comparison.completion_rate_change ?? 0}%` }}</div>
+            <div class="text-xs text-green-600 flex items-center gap-1"><svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>{{ activeTab === "daily" ? "近7天监测" : "较上一周期" }}</div>
           </div>
         </div>
-        <div class="mb-4 text-xs text-muted-foreground">报告日期：{{ report?.date ?? "今日" }}</div>
+        <div class="mb-4 text-xs text-muted-foreground">{{ reportDateLabel }}</div>
         <!-- AI Insights -->
         <div class="mb-6 p-5 rounded-lg border border-border bg-card">
           <div class="flex items-center gap-2 mb-4">
@@ -49,25 +49,36 @@
             </div>
           </div>
         </div>
-        <!-- Adjustment Patterns -->
-        <div class="mb-6 p-5 rounded-lg border border-border bg-card">
+        <div v-if="activeTab !== 'daily'" class="mb-6 p-5 rounded-lg border border-border bg-card">
           <div class="flex items-center gap-2 mb-4">
             <svg class="h-5 w-5 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
-            <h2 class="font-semibold">调整模式分析</h2>
+            <h2 class="font-semibold">周期对比</h2>
           </div>
-          <div v-if="report?.adjustment_patterns?.length">
-            <p class="text-sm text-muted-foreground mb-4">共 {{ report.adjustment_patterns.reduce((s,p) => s + p.count, 0) }} 次调整</p>
-            <div class="space-y-2">
-              <div v-for="(p, i) in report.adjustment_patterns" :key="i" class="flex items-center justify-between p-3 rounded-md bg-muted/50">
-                <div class="flex items-center gap-3">
-                  <div class="p-1.5 rounded-md bg-primary/10 text-primary"><svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M15.09 14c.18-.98.65-1.74 1.41-2.5A4.65 4.65 0 0 0 18 8 6 6 0 0 0 6 8c0 1 .23 2.23 1.5 3.5A4.61 4.61 0 0 1 8.91 14"/></svg></div>
-                  <div><p class="text-sm font-medium">{{ p.tag }}</p><p class="text-xs text-muted-foreground">{{ p.description }}</p></div>
-                </div>
-                <div class="flex items-center gap-2"><span class="text-sm font-medium">{{ p.count }}次</span><span class="text-xs text-muted-foreground">{{ p.trend === "up" ? "↑ 增加" : p.trend === "down" ? "↓ 减少" : "→ 持平" }}</span></div>
-              </div>
+          <div class="grid gap-3 md:grid-cols-3">
+            <div class="p-3 rounded-md bg-muted/50">
+              <div class="text-xs text-muted-foreground mb-1">完成率变化</div>
+              <div class="text-sm font-medium">{{ comparison.completion_rate_change ?? 0 }}%</div>
+            </div>
+            <div class="p-3 rounded-md bg-muted/50">
+              <div class="text-xs text-muted-foreground mb-1">专注时长变化</div>
+              <div class="text-sm font-medium">{{ comparison.focus_minutes_change ?? 0 }}%</div>
+            </div>
+            <div class="p-3 rounded-md bg-muted/50">
+              <div class="text-xs text-muted-foreground mb-1">趋势</div>
+              <div class="text-sm font-medium">{{ trendText }}</div>
             </div>
           </div>
-          <p v-else class="text-sm text-muted-foreground">暂无调整记录</p>
+          <p class="text-sm text-muted-foreground mt-4">{{ comparison.description ?? "暂无周期对比数据" }}</p>
+        </div>
+        <div v-else class="mb-6 p-5 rounded-lg border border-border bg-card">
+          <div class="flex items-center gap-2 mb-4">
+            <svg class="h-5 w-5 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+            <h2 class="font-semibold">零封监测</h2>
+          </div>
+          <div v-if="report?.zero_day_warnings?.length" class="space-y-2">
+            <div v-for="(warning, i) in report.zero_day_warnings" :key="i" class="p-3 rounded-md bg-muted/50 text-sm">{{ warning }}</div>
+          </div>
+          <p v-else class="text-sm text-muted-foreground">近 7 天暂无零封风险</p>
         </div>
         <!-- AI Suggestions -->
         <div class="mb-6 p-5 rounded-lg border border-primary/20 bg-primary/5">
@@ -89,16 +100,32 @@
 </template>
 
 <script setup>
-import { ref, watch, onMounted } from "vue"
+import { computed, ref, watch, onMounted } from "vue"
 import AppLayout from "@/components/AppLayout.vue"
 import { reportsApi } from "@/api/index.js"
 
 const activeTab = ref("daily"); const report = ref(null); const loading = ref(true)
 
+const stats = computed(() => report.value?.stats ?? report.value?.current_stats ?? {})
+const comparison = computed(() => report.value?.comparison ?? {})
+const periodLabel = computed(() => ({ daily: "当日", weekly: "本周", monthly: "本月" }[activeTab.value]))
+const reportDateLabel = computed(() => {
+  if (activeTab.value === "daily") return `报告日期：${report.value?.date ?? "今日"}`
+  const current = report.value?.current_period
+  if (!current) return "报告周期：本期"
+  return `报告周期：${current.start} ~ ${current.end}`
+})
+const trendText = computed(() => {
+  const trend = comparison.value.trend
+  return trend === "improving" ? "改善中" : trend === "declining" ? "下降" : "稳定"
+})
+
 async function loadReport() {
   loading.value = true
   try {
-    const res = await reportsApi.getDaily()
+    const res = activeTab.value === "daily"
+      ? await reportsApi.getDaily()
+      : await reportsApi.getPeriod(activeTab.value)
     if (res.code === 200 && res.data) report.value = res.data
   } catch {} finally { loading.value = false }
 }

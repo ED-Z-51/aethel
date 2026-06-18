@@ -187,7 +187,8 @@ export const dashboardApi = {
 // ========== 报告 API ==========
 export const reportsApi = {
   getDaily(date) { return get("/reports/daily" + (date ? "?date=" + date : "")) },
-  getAdjustmentPatterns(days) { return get("/reports/adjustment-patterns?days=" + (days || 7)) },
+  getPeriod(period) { return get("/reports/period?period=" + (period || "weekly")) },
+  getZeroDays() { return get("/reports/zero-days") },
   getDailyHistory(limit) { return get("/reports/daily-history?limit=" + (limit || 30)) },
 }
 

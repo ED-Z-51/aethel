@@ -1249,3 +1249,28 @@ def36a8 refactor(db): 移除adjustments表和所有相关代码（规划已转�
 - `frontend/` 旧目录已删除，需确认可安全清理
 
 ---
+
+## 2026-06-18 Session 26 — 一致性修复与保守优化
+
+### 做了什么
+- **提交前清理**：先检查未提交内容，确认历史改动无异常后提交基线，保证 `feature` 分支干净再开始修复。
+- **数据库脚本**：`schema.sql` 中 `agent_reports.status` 默认值改为 `new`；`user_api_keys` 补齐实体需要的 `provider` 列。
+- **迁移脚本**：`migration.sql` 移除测试环境清库 `TRUNCATE` 块，保留为不丢数据的正式升级脚本；清库逻辑拆到 `reset-test-data.sql`。
+- **Agent 报告状态**：自动同步逻辑从查找 `pending` 改为查找 `new`，同步后写入 `in_info_package`，与 `new -> in_info_package -> archived` 状态机一致。
+- **Reports 页面**：Vue 报告页按 tab 调用真实接口，日报走 `/reports/daily`，周报/月报走 `/reports/period`；移除不存在的 `adjustment-patterns` 调用和虚假的 `adoption_rate` 展示，改为零封监测与周期对比。
+- **动态文档**：同步 `docs/当前API接口总览.md` 与 `docs/版本2.0优化方案.md`。
+
+### 决策记录
+- API Key 明文存储（优先修复第 5 项）按用户要求暂缓，不在本轮处理。
+- `application.yml` 硬编码开发配置（工程治理第 1 项）按用户要求暂缓，不在本轮处理。
+- 对体验优化只修正已确认的前后端错配，不新增后端语义，降低回归风险。
+
+### 当前进度
+- 修复范围：数据库一致性、Agent 报告状态一致性、Reports 前后端接口一致性。
+- 待验证：Maven compile、Vue build、git diff 检查。
+
+### 协调状态
+- 当前分支：`feature`
+- 本轮涉及接口：`GET /api/reports/daily`、`GET /api/reports/period`、`GET /api/agents/reports/pending`
+
+---

@@ -80,7 +80,7 @@
 |:-----|:-----|:-----|
 | GET | `/dashboard/metrics` | 仪表盘聚合指标 |
 | GET | `/reports/daily` | 日报 |
-| GET | `/reports/period` | 周报/月报 |
+| GET | `/reports/period?period=weekly|monthly` | 周报/月报 |
 | GET | `/reports/daily-history` | 日报历史 |
 | GET | `/reports/zero-days` | 零封监测 |
 | GET | `/stats/summary` | 统计摘要 |
@@ -116,7 +116,7 @@
 | POST | `/agents/reports/sync/{reportId}` | 手动同步报告到信息包 |
 | DELETE | `/agents/reports/{reportId}` | 删除报告 |
 | GET | `/agents/reports/all` | 全部报告 |
-| GET | `/agents/reports/pending` | 待处理报告 |
+| GET | `/agents/reports/pending` | 待处理报告（status=new） |
 | GET | `/agents/reports/recent` | 最近报告 |
 
 ## 设置

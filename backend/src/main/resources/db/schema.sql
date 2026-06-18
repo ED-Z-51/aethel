@@ -41,7 +41,7 @@ CREATE TABLE `agent_reports` (
   `weakness_tags` json DEFAULT NULL,
   `key_metrics` json DEFAULT NULL,
   `tactical_suggestion` text COLLATE utf8mb4_unicode_ci,
-  `status` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT 'pending',
+  `status` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT 'new',
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `synced_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`report_id`),
@@ -303,6 +303,7 @@ DROP TABLE IF EXISTS `user_api_keys`;
 CREATE TABLE `user_api_keys` (
   `key_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
   `user_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `provider` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT 'custom' COMMENT 'API 提供商',
   `api_key` varchar(500) COLLATE utf8mb4_unicode_ci NOT NULL,
   `api_url` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `model` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,

@@ -216,7 +216,7 @@ public class AgentReportService {
 
     /**
      * 自动同步所有待处理的简报到用户画像（Fix 12）。
-     * <p>查找所有 status=pending 的简报，逐条合并 weakness_tags 到 user_profiles，
+     * <p>查找所有 status=new 的简报，逐条合并 weakness_tags 到 user_profiles，
      * 并将 tactical_suggestion 追加到 strategy_notes 中。</p>
      *
      * @param userId 用户 ID
@@ -224,7 +224,7 @@ public class AgentReportService {
      */
     @Transactional
     public int syncToProfile(String userId) {
-        List<AgentReport> pendingReports = agentReportMapper.findByUserIdAndStatus(userId, "pending");
+        List<AgentReport> pendingReports = agentReportMapper.findByUserIdAndStatus(userId, "new");
         if (pendingReports.isEmpty()) {
             log.info("用户 {} 无待处理的 Agent 报告", userId);
             return 0;
@@ -274,8 +274,8 @@ public class AgentReportService {
                             .append(report.getTacticalSuggestion()).append("\n");
                 }
 
-                // 标记为已同步
-                report.setStatus("synced");
+                // 标记为已进入信息包
+                report.setStatus("in_info_package");
                 report.setSyncedAt(LocalDateTime.now());
                 agentReportMapper.updateById(report);
                 syncedCount++;
