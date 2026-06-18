@@ -29,6 +29,7 @@ import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.DayOfWeek;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.stream.Collectors;
@@ -215,19 +216,8 @@ public class MemoryService {
         return "你是用户的私人规划 Agent，帮助用户制定和执行长期学习规划。\n"
                 + "当前日期：" + today + "\n\n"
                 + "你正在逐步了解用户，目前还没有完整的用户画像。\n\n"
-                                + "[规划确认指令——严格遵循]\n"
-                + "当用户确认规划时，你必须按以下规则输出 [SAVE_PLAN] 标签：\n"
-                + "⚠️ 格式要求（必须遵守）：\n"
-                + "1. 先写一段自然语言告诉用户规划已确认，然后再在末尾附上 [SAVE_PLAN] 标签\n"
-                + "2. 不要以 [SAVE_PLAN] 开头——前面必须有文字说明\n"
-                + "3. 必须同时有开始标签 [SAVE_PLAN] 和结束标签 [/SAVE_PLAN]\n"
-                + "4. 不要在标签外面加 markdown 格式（**、```等），纯文本即可\n"
-                + "5. JSON 直接写在两个标签之间，不要用代码块包裹\n"
-                + "6. 即使只是微调，也要输出完整的 JSON\n\n"
-                + "正确格式示例：\n"
-                + "规划已确认并保存，以下是详细内容。\n"
-                + "[SAVE_PLAN]{\"goal\":\"用户目标\",\"duration_weeks\":数字,\"daily_hours\":数字,\"phases\":[{\"name\":\"阶段名\",\"week_start\":1,\"week_end\":4,\"daily_hours\":8,\"goals\":[{\"title\":\"科目\",\"target\":\"要达成的程度\"}],\"daily_tasks\":[{\"title\":\"具体任务\",\"estimated_minutes\":30}],\"milestones\":[{\"date\":\"YYYY-MM-DD\",\"title\":\"事件名\"}]}]}[/SAVE_PLAN]\n\n"
-                + "每个阶段包含三类内容——goals（阶段目标）、daily_tasks（每日任务）、milestones（里程碑事件）。";
+                + "如果用户想确认或保存规划，请用自然语言总结规划要点，并提醒用户点击对话栏上方的「确认AI规划」按钮。"
+                + "不要输出 JSON 或任何机器可读的规划标签。";
     }
 
     /**
@@ -394,37 +384,8 @@ public class MemoryService {
             sb.append("如果有，在对话开始时主动向用户提及，例如：“我注意到 Nico（英语教练）更新了能力评估报告，报告提到你最近在长难句分析方面有些薄弱……”。\n");
             sb.append("【用户操作记录】中如果有手动变更，主动询问用户变更原因。\n\n");
 
-            // ── Part 5: 执行数据（v2.2 合入 task_completions） ──
             LocalDate today = LocalDate.now();
-            List<Todo> todayTodos = safeList(todoMapper.findByUserIdAndDueDateBetween(userId, today, today));
-            long todoCompleted = todayTodos.stream().filter(t -> "completed".equals(t.getStatus())).count();
-            List<TaskCompletion> todayCompletions = safeList(taskCompletionMapper.findByUserIdAndDate(userId, today));
-            long completionDone = todayCompletions.stream()
-                    .filter(c -> Boolean.TRUE.equals(c.getCompleted()))
-                    .count();
-
-            long totalItems = todayTodos.size() + todayCompletions.size();
-            long totalCompleted = todoCompleted + completionDone;
-
-            sb.append("【今日执行数据】\n");
-            sb.append("- 待办事项：").append(totalCompleted).append("/").append(totalItems).append(" 已完成");
-            if (todayCompletions.size() > 0) {
-                sb.append("（含每日任务 ").append(completionDone).append("/").append(todayCompletions.size()).append("）");
-            }
-            sb.append("\n");
-
-            if (todayCompletions.size() > 0) {
-                sb.append("- 每日任务完成详情：\n");
-                todayCompletions.stream().filter(c -> Boolean.TRUE.equals(c.getCompleted())).forEach(c ->
-                        sb.append("  ✅ 已完成\n"));
-            }
-
-            if (totalCompleted < totalItems) {
-                sb.append("- 未完成：\n");
-                todayTodos.stream().filter(t -> !"completed".equals(t.getStatus())).forEach(t ->
-                        sb.append("  · ").append(nullToEmpty(t.getTitle())).append("\n"));
-            }
-            sb.append("\n");
+            appendDailyTaskSnapshot(sb, userId, today);
 
             // ── Part 6.5: 本周执行数据（Fix 7: 周完成率/连续未完成/周环比/各科时长） ──
             // 优化: 14 天的 Todo+Completion 各 1 次批量查完，内存中构建日 map
@@ -548,21 +509,9 @@ public class MemoryService {
                 sb.append("特别关注待加强项的提升。");
             }
 
-            // v2.2: 规划确认指令 — 三段结构（goals / daily_tasks / milestones）
-            sb.append("\n\n[规划确认指令——严格遵循]\n");
-            sb.append("当用户确认规划时，你必须按以下规则输出 [SAVE_PLAN] 标签：\n");
-            sb.append("⚠️ 格式要求（必须遵守）：\n");
-            sb.append("1. 先写一段自然语言告诉用户规划已确认，然后再在末尾附上 [SAVE_PLAN] 标签\n");
-            sb.append("2. 不要以 [SAVE_PLAN] 开头——前面必须有文字说明\n");
-            sb.append("3. 必须同时有开始标签 [SAVE_PLAN] 和结束标签 [/SAVE_PLAN]\n");
-            sb.append("4. 不要在标签外面加 markdown 格式（**、```等），纯文本即可\n");
-            sb.append("5. JSON 直接写在两个标签之间，不要用代码块包裹\n");
-            sb.append("6. 即使只是微调，也要输出完整的 JSON\n\n");
-            sb.append("正确格式示例：\n");
-            sb.append("规划已确认并保存，以下是详细内容。\n");
-            sb.append("[SAVE_PLAN]{\"goal\":\"用户目标\",\"duration_weeks\":数字,\"daily_hours\":数字,\"phases\":[{\"name\":\"阶段名\",\"week_start\":1,\"week_end\":4,\"daily_hours\":8,\"goals\":[{\"title\":\"科目\",\"target\":\"要达成的程度\"}],\"daily_tasks\":[{\"title\":\"具体任务\",\"estimated_minutes\":30}],\"milestones\":[{\"date\":\"YYYY-MM-DD\",\"title\":\"事件名\"}]}]}[/SAVE_PLAN]\n\n");
-            sb.append("每个阶段包含三类内容——goals（阶段目标，描述程度）、daily_tasks（每日具体动作）、milestones（具体日期的事件）。\n");
-            sb.append("⚠️ 每个阶段可以有不同的 daily_hours（每日可用小时数），如果某个阶段不填则默认与顶层的 daily_hours 一致。\n\n");
+            sb.append("\n\n【规划确认方式】\n");
+            sb.append("如果用户想确认、保存或更新规划，请用自然语言总结当前规划要点，并提醒用户点击对话栏上方的「确认AI规划」按钮。\n");
+            sb.append("不要输出 JSON 或其他机器可读的规划标签；规划草案由系统通过确认按钮单独提取。\n\n");
 
             log.debug("buildFullPrompt: complete for user={}, promptLen={}, elapsed={}ms",
                     userId, sb.length(), System.currentTimeMillis() - mark);
@@ -578,6 +527,173 @@ public class MemoryService {
     /** 安全包装 MyBatis 查询结果：防止返回 null 导致 NPE */
     private <T> List<T> safeList(List<T> list) {
         return list != null ? list : Collections.emptyList();
+    }
+
+    private void appendDailyTaskSnapshot(StringBuilder sb, String userId, LocalDate date) {
+        DailyTaskSnapshot snapshot = buildDailyTaskSnapshot(userId, date);
+        sb.append("【今日任务快照】\n");
+        sb.append("- 日期：").append(date).append("\n");
+        sb.append("- 当前应执行任务：").append(snapshot.completed).append("/").append(snapshot.total).append(" 已完成")
+                .append("（手动 ").append(snapshot.manual)
+                .append("，每日规划 ").append(snapshot.dailyRecurring)
+                .append("，周任务 ").append(snapshot.weekly).append("）\n");
+
+        if (!snapshot.items.isEmpty()) {
+            sb.append("- 明细：\n");
+            for (DailyTaskItem item : snapshot.items) {
+                sb.append("  ").append(item.completed ? "✅ " : "❌ ")
+                        .append(item.title)
+                        .append(" | 来源：").append(item.sourceLabel);
+                if (item.phaseName != null && !item.phaseName.isBlank()) {
+                    sb.append(" | 阶段：").append(item.phaseName);
+                }
+                if (item.estimatedMinutes != null) {
+                    sb.append(" | 预计：").append(item.estimatedMinutes).append("min");
+                }
+                sb.append("\n");
+            }
+        }
+
+        if (!snapshot.ignoredItems.isEmpty()) {
+            sb.append("- 今日已忽略（不计入完成率）：\n");
+            for (DailyTaskItem item : snapshot.ignoredItems) {
+                sb.append("  · ").append(item.title).append(" | 来源：").append(item.sourceLabel).append("\n");
+            }
+        }
+        sb.append("- 说明：以上为当前数据库在该日期的权威任务状态。历史操作记录只作背景参考，不能覆盖这里的完成/未完成判断。\n\n");
+    }
+
+    private DailyTaskSnapshot buildDailyTaskSnapshot(String userId, LocalDate date) {
+        DailyTaskSnapshot snapshot = new DailyTaskSnapshot();
+        Set<String> seenTitles = new HashSet<>();
+
+        List<Todo> todos = safeList(todoMapper.findByUserIdAndDueDateBetween(userId, date, date));
+        for (Todo todo : todos) {
+            DailyTaskItem item = new DailyTaskItem();
+            item.title = nullToEmpty(todo.getTitle());
+            item.source = todo.getSource() != null ? todo.getSource() : "manual";
+            item.sourceLabel = "manual".equals(item.source) ? "手动Todo" : item.source;
+            item.completed = "completed".equals(todo.getStatus());
+            item.estimatedMinutes = todo.getEstimatedMinutes();
+            item.phaseName = todo.getStage();
+            snapshot.items.add(item);
+            snapshot.manual++;
+            if (item.completed) snapshot.completed++;
+            snapshot.total++;
+            if (!item.title.isBlank()) seenTitles.add(item.title);
+        }
+
+        List<Plan> activePlans = safeList(planMapper.findByUserIdAndStatus(userId, "active"));
+        for (Plan plan : activePlans) {
+            List<PlanPhase> phases = safeList(planPhaseMapper.findActivePhasesByDate(plan.getPlanId(), date));
+            for (PlanPhase phase : phases) {
+                List<PlanTask> tasks = safeList(planTaskMapper.findByPhaseId(phase.getPhaseId()));
+                for (PlanTask task : tasks) {
+                    String category = task.getTaskCategory() != null ? task.getTaskCategory() : task.getType();
+                    if (!"daily_recurring".equals(category) && !"daily".equals(category) && !"weekly".equals(category)) {
+                        continue;
+                    }
+                    if ("weekly".equals(category) && !matchesWeeklySchedule(date, task.getWeeklySchedule())) {
+                        continue;
+                    }
+                    String title = nullToEmpty(task.getTitle());
+                    if (!title.isBlank() && seenTitles.contains(title)) {
+                        continue;
+                    }
+
+                    int done = taskCompletionMapper.countCompletedByUserAndTaskAndDate(userId, task.getTaskId(), date);
+                    int any = taskCompletionMapper.countAnyByUserAndTaskAndDate(userId, task.getTaskId(), date);
+
+                    DailyTaskItem item = new DailyTaskItem();
+                    item.title = title;
+                    item.source = "weekly".equals(category) ? "weekly" : "daily_recurring";
+                    item.sourceLabel = "weekly".equals(category) ? "周任务" : "每日规划";
+                    item.completed = done > 0;
+                    item.estimatedMinutes = task.getEstimatedMinutes();
+                    item.phaseName = phase.getName();
+
+                    if (any > 0 && done == 0) {
+                        snapshot.ignoredItems.add(item);
+                        continue;
+                    }
+
+                    snapshot.items.add(item);
+                    if ("weekly".equals(category)) {
+                        snapshot.weekly++;
+                    } else {
+                        snapshot.dailyRecurring++;
+                    }
+                    if (item.completed) snapshot.completed++;
+                    snapshot.total++;
+                    if (!title.isBlank()) seenTitles.add(title);
+                }
+            }
+        }
+
+        return snapshot;
+    }
+
+    private boolean matchesWeeklySchedule(LocalDate date, String weeklySchedule) {
+        if (weeklySchedule == null || weeklySchedule.isBlank()) {
+            return false;
+        }
+        DayOfWeek dow = date.getDayOfWeek();
+        String dayName = dow.name().toLowerCase();
+        if ("weekday".equalsIgnoreCase(weeklySchedule)) {
+            return dow != DayOfWeek.SATURDAY && dow != DayOfWeek.SUNDAY;
+        }
+        if ("weekend".equalsIgnoreCase(weeklySchedule)) {
+            return dow == DayOfWeek.SATURDAY || dow == DayOfWeek.SUNDAY;
+        }
+        return Arrays.stream(weeklySchedule.split("[,，;；\\s]+"))
+                .filter(s -> !s.isBlank())
+                .anyMatch(s -> dayName.equals(s.trim().toLowerCase()));
+    }
+
+    private static class DailyTaskSnapshot {
+        private final List<DailyTaskItem> items = new ArrayList<>();
+        private final List<DailyTaskItem> ignoredItems = new ArrayList<>();
+        private long total;
+        private long completed;
+        private long manual;
+        private long dailyRecurring;
+        private long weekly;
+    }
+
+    private static class DailyTaskItem {
+        private String title;
+        private String source;
+        private String sourceLabel;
+        private boolean completed;
+        private Integer estimatedMinutes;
+        private String phaseName;
+    }
+
+    private void appendSummaryUpdate(UserProfile profile, String updateText, LocalDateTime now) {
+        if (updateText == null || updateText.isBlank()) {
+            return;
+        }
+        String trimmed = updateText.trim();
+        String tag = "【" + now.toLocalDate() + " 自笔记】";
+        String existing = profile.getSummary() != null ? profile.getSummary().trim() : "";
+
+        if (existing.contains(tag)) {
+            int start = existing.indexOf(tag);
+            int next = existing.indexOf("\n【", start + tag.length());
+            if (next >= 0) {
+                existing = existing.substring(0, start) + tag + "\n" + trimmed + "\n" + existing.substring(next);
+            } else {
+                existing = existing.substring(0, start) + tag + "\n" + trimmed;
+            }
+            profile.setSummary(existing.trim());
+            return;
+        }
+
+        if (existing.isBlank()) {
+            profile.setSummary(tag + "\n" + trimmed);
+        } else {
+            profile.setSummary(existing + "\n\n" + tag + "\n" + trimmed);
+        }
     }
 
     /**
@@ -1047,7 +1163,7 @@ public class MemoryService {
                     + "请根据对话内容，判断是否需要更新用户画像。如果需要，输出以下格式的 JSON（仅输出 JSON，不要 markdown 代码块）：\n"
                     + "{\n"
                     + "  \"needs_update\": true/false,\n"
-                    + "  \"summary\": \"更新后的信息包叙事文本（如有变化）\",\n"
+                    + "  \"summary_update\": \"只写本轮新增或修正的信息包片段，不要复述完整信息包（如有变化）\",\n"
                     + "  \"goal\": \"更新后的目标（如果用户修正或细化了目标）\",\n"
                     + "  \"target_school\": \"更新后的目标院校（如果用户提到）\",\n"
                     + "  \"target_major\": \"更新后的目标专业（如果用户提到）\",\n"
@@ -1060,6 +1176,7 @@ public class MemoryService {
                     + "  \"risk_factors\": \"更新后的风险点（如有变化）\"\n"
                     + "}\n"
                     + "规则：只输出【有变化】的字段，没有变化就不要输出该字段。\n"
+                    + "summary_update 是增量笔记，系统会追加或合并到原有信息包；不要用一两句话覆盖完整信息包。\n"
                     + "如果不需要更新，设置 needs_update=false（此时可忽略其他字段）。";
 
             String llmResponse = llmService.chatWithSystem(prompt, "请分析对话内容并更新画像");
@@ -1092,8 +1209,10 @@ public class MemoryService {
                 profile.setVersion("v1.0");
             }
 
-            if (root.has("summary") && !root.get("summary").isNull()) {
-                profile.setSummary(root.get("summary").asText());
+            if (root.has("summary_update") && !root.get("summary_update").isNull()) {
+                appendSummaryUpdate(profile, root.get("summary_update").asText(), now);
+            } else if (root.has("summary") && !root.get("summary").isNull()) {
+                appendSummaryUpdate(profile, root.get("summary").asText(), now);
             }
             if (root.has("goal") && !root.get("goal").isNull()) {
                 profile.setGoal(root.get("goal").asText());
@@ -1180,6 +1299,7 @@ public class MemoryService {
         // 2. 今日执行数据聚合
         LocalDate today = LocalDate.now();
         StringBuilder dataSb = new StringBuilder();
+        appendDailyTaskSnapshot(dataSb, userId, today);
 
         // 2a. 番茄钟今日详情
         try {
@@ -1240,15 +1360,19 @@ public class MemoryService {
                 + "    → 用户可以直接确认日报\n\n"
                 + "  分支 B — 需要调整：\n"
                 + "    → 输出执行摘要\n"
-                + "    → 输出调整方案（[SAVE_PLAN]...[/SAVE_PLAN]），让用户确认\n"
+                + "    → 用自然语言说明建议调整的方向，但不要生成规划 JSON 或机器可读规划标签\n"
                 + "    → adjustment_asked = true\n"
-                + "    → 用户确认调整方案后，系统会自动完成日报\n\n"
+                + "    → 用户如果要更新规划，应在对话栏上方点击「确认AI规划」按钮重新提取草案\n\n"
                 + "【第四步：最终输出】\n"
-                + "先输出一段用户可读的日报总结（自然语言）。\n"
+                + "先输出一段用户可读的日报总结（自然语言），必须包含以下 4 个小节，每节 1-3 条短句：\n"
+                + "1. 今日执行\n"
+                + "2. 发现的问题\n"
+                + "3. 是否需要调整\n"
+                + "4. 下一步建议\n"
                 + "然后用 ===DAILY_REPORT_JSON=== 包裹以下 JSON：\n"
                 + "{\n"
                 + "  \"date\": \"YYYY-MM-DD\",\n"
-                + "  \"summary\": \"一句话日报摘要\",\n"
+                + "  \"summary\": \"3-5句话日报摘要，不能只有一句话\",\n"
                 + "  \"pomodoro_count\": 数字,\n"
                 + "  \"pomodoro_minutes\": 数字,\n"
                 + "  \"completion_rate\": 数字(百分比),\n"
@@ -1265,8 +1389,8 @@ public class MemoryService {
                 + "规则：\n"
                 + "- 先输出日报总结文字，再输出 ===DAILY_REPORT_JSON=== JSON\n"
                 + "- JSON 只包在 ===DAILY_REPORT_JSON=== ... ===/DAILY_REPORT_JSON=== 之间\n"
-                + "- 分支 B 需要输出 [SAVE_PLAN]（分支 A 不需要）\n"
-                + "- 不要同时输出 ===DAILY_REPORT_JSON=== 和 [SAVE_PLAN] —— 分支 A 只输出 JSON，分支 B 输出 [SAVE_PLAN] + JSON";
+                + "- 不要输出机器可读规划标签或规划 JSON\n"
+                + "- 如果需要调整，只给自然语言建议，并把 adjustment_asked 设为 true";
 
         return basePrompt + "\n" + dataSb + dailyReviewInstruction;
     }
@@ -1293,7 +1417,7 @@ public class MemoryService {
                 + "────────────────────────────────────────────\n"
                 + "  B-1：AI 有更好的方案\n"
                 + "    → 输出「AI 更好方案」\n"
-                + "    → [SAVE_PLAN]...[/SAVE_PLAN], action = show_plan\n"
+                + "    → action = user_adjust，并提醒用户需要时点击「确认AI规划」按钮重新提取草案\n"
                 + "  B-2：AI 没有更好的方案\n"
                 + "    → 接受用户方案，告知用户可以调整\n"
                 + "    → action = user_adjust\n\n"
@@ -1301,15 +1425,13 @@ public class MemoryService {
                 + "先输出一段自然语言（向用户说明判断结果），然后输出：\n"
                 + "===PROCESS_RESULT===\n"
                 + "{\n"
-                + "  \"action\": \"finalize\" | \"show_plan\" | \"user_adjust\",\n"
+                + "  \"action\": \"finalize\" | \"user_adjust\",\n"
                 + "  \"reasoning\": \"走了哪条分支及原因\"\n"
                 + "}\n"
                 + "===/PROCESS_RESULT===\n\n"
-                + "如果 action = show_plan，必须在自然语言之后、PROCESS_RESULT 之前输出 [SAVE_PLAN]...[/SAVE_PLAN]。\n"
-                + "⚠️ 重要：输出的 SAVE_PLAN 必须包含用户当前规划的**全部阶段**（不能只输出被调整的阶段），"
-                + "且必须包含 goal / duration_weeks / daily_hours / phases 所有顶层字段，phases 中每个阶段可带 daily_hours，不允许使用回退默认值。\n"
+                + "不要输出机器可读规划标签或规划 JSON。\n"
                 + "如果 action = finalize，告诉用户「没有需要调整的，可以确认日报了」。\n"
-                + "如果 action = user_adjust，告诉用户「你的调整方案可行，可以直接修改规划」。";
+                + "如果 action = user_adjust，告诉用户「你的调整方向可行；如果要让 AI 生成新版规划草案，请点击对话栏上方的确认AI规划按钮」。";
 
         return basePrompt + "\n" + dataSb + decisionTreeInstruction;
     }
@@ -1446,10 +1568,9 @@ public class MemoryService {
         } catch (Exception ignored) {}
 
         try {
-            List<Todo> todos = safeList(todoMapper.findByUserIdAndDueDateBetween(userId, today, today));
-            long done = todos.stream().filter(t -> "completed".equals(t.getStatus())).count();
-            result.put("todo_total", todos.size());
-            result.put("todo_completed", done);
+            DailyTaskSnapshot snapshot = buildDailyTaskSnapshot(userId, today);
+            result.put("todo_total", snapshot.total);
+            result.put("todo_completed", snapshot.completed);
         } catch (Exception ignored) {}
 
         return result;

@@ -347,22 +347,9 @@ public class AgentController {
                     cleanReply = llmReply.substring(0, jsonStart).trim();
                 }
 
-                // 提取 [SAVE_PLAN] 规划（分支 B 需要调整时 AI 输出的调整方案）
-                String planJson = null;
+                // 兼容清理：旧 prompt 可能残留 SAVE_PLAN，日报流程不再返回规划草案。
                 int spStart = llmReply.indexOf("[SAVE_PLAN]");
                 if (spStart != -1) {
-                    int closeTag = llmReply.indexOf("[/SAVE_PLAN]", spStart);
-                    int contentStart = spStart + "[SAVE_PLAN]".length();
-                    if (closeTag != -1) {
-                        planJson = llmReply.substring(contentStart, closeTag).trim();
-                    } else {
-                        int braceStart = llmReply.indexOf("{", contentStart);
-                        int braceEnd = llmReply.lastIndexOf("}");
-                        if (braceStart != -1 && braceEnd > braceStart) {
-                            planJson = llmReply.substring(braceStart, braceEnd + 1).trim();
-                        }
-                    }
-                    // 从回复中移除 [SAVE_PLAN] 部分（前端已有卡片展示逻辑）
                     cleanReply = llmReply.substring(0, spStart).trim();
                 }
 
@@ -407,19 +394,6 @@ public class AgentController {
                 result.put("reply", cleanReply);
                 result.put("json_data", jsonData);
                 result.put("has_report", true);
-
-                // 如果有规划调整方案，一并返回
-                if (planJson != null && !planJson.isBlank()) {
-                    try {
-                        String normalized = planJson.replace("\n", "").replaceAll("\\s+", " ")
-                                .replaceAll(",\\s*([}\\]])", "$1");
-                        Object planDraft = objectMapper.readValue(normalized, Object.class);
-                        result.put("plan_draft", planDraft);
-                    } catch (Exception e) {
-                        log.warn("解析日报 SAVE_PLAN 失败: {}", e.getMessage());
-                        result.put("plan_draft_raw", planJson);
-                    }
-                }
 
                 // 不需要调整时，告诉前端跳过询问面板
                 if (!adjustmentAsked) {
@@ -474,23 +448,9 @@ public class AgentController {
             // 3. 解析结果
             String cleanReply = llmReply;
 
-            // 提取 [SAVE_PLAN] 规划（如果有）
-            String planJson = null;
+            // 兼容清理：旧 prompt 可能残留 SAVE_PLAN，日报处理流程不再返回规划草案。
             int spStart = llmReply.indexOf("[SAVE_PLAN]");
             if (spStart != -1) {
-                int closeTag = llmReply.indexOf("[/SAVE_PLAN]", spStart);
-                int contentStart = spStart + "[SAVE_PLAN]".length();
-                if (closeTag != -1) {
-                    planJson = llmReply.substring(contentStart, closeTag).trim();
-                } else {
-                    // 无结束标签
-                    int braceStart = llmReply.indexOf("{", contentStart);
-                    int braceEnd = llmReply.lastIndexOf("}");
-                    if (braceStart != -1 && braceEnd > braceStart) {
-                        planJson = llmReply.substring(braceStart, braceEnd + 1).trim();
-                    }
-                }
-                // 从回复中移除 [SAVE_PLAN] 部分（前端已有卡片展示逻辑）
                 cleanReply = llmReply.substring(0, spStart).trim();
             }
 
@@ -525,22 +485,11 @@ public class AgentController {
             // 4. 构建返回
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("reply", cleanReply);
-            result.put("action", action); // finalize / show_plan / user_adjust
-            result.put("reasoning", reasoning);
-
-            // 如果有规划草案，解析并返回
-            if (planJson != null && !planJson.isBlank()) {
-                try {
-                    String normalized = planJson.replace("\n", "").replaceAll("\\s+", " ")
-                            .replaceAll(",\\s*([}\\]])", "$1");
-                    Object planDraft = objectMapper.readValue(normalized, Object.class);
-                    result.put("plan_draft", planDraft);
-                } catch (Exception e) {
-                    log.warn("解析 decision tree SAVE_PLAN 失败: {}", e.getMessage());
-                    // 返回原始 JSON 文本，前端可以尝试解析
-                    result.put("plan_draft_raw", planJson);
-                }
+            if ("show_plan".equals(action)) {
+                action = "user_adjust";
             }
+            result.put("action", action); // finalize / user_adjust
+            result.put("reasoning", reasoning);
 
             return ApiResponse.success(result);
 

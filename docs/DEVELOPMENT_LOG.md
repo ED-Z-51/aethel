@@ -1250,6 +1250,31 @@ def36a8 refactor(db): 移除adjustments表和所有相关代码（规划已转�
 
 ---
 
+## 2026-06-18 Session 27 — AI 状态感知与规划确认路径收口
+
+### 做了什么
+- **今日任务快照**：`MemoryService` 新增按日期合成的任务快照，统一读取手动 Todo、当前规划每日任务、周任务，并按当日 `task_completions` 判定完成/忽略，修复 AI 把 completion 记录当任务全集导致误判完成率的问题。
+- **SAVE_PLAN 路径移除**：Private Agent 主 prompt、日报 prompt、日报二次处理 prompt 不再要求输出规划 JSON；规划确认统一走对话栏上方「确认AI规划」按钮和 `/agent/extract-plan`。
+- **日报流程**：日报 prompt 增加权威今日任务快照，并约束输出「今日执行 / 发现的问题 / 是否需要调整 / 下一步建议」四段，避免只返回一句话。
+- **自笔记机制**：自笔记 summary 改为 `summary_update` 增量追加/同日替换，兼容旧 `summary` 返回但不再覆盖完整信息包。
+- **前端体验**：PrivateAgent 聊天等待回复时增加与定制 Agent 一致的助手加载气泡；前端移除聊天回复和日报中的 SAVE_PLAN 解析/草案展示路径。
+
+### 决策记录
+- `todos` 表继续只保存手动任务；规划每日任务仍按日期查询时合成。该组织方式合理，避免长期任务展开成大量冗余 Todo 行；后续可将本轮 `DailyTaskSnapshot` 上提为公共服务，让 Todo/Calendar/Reports/Memory 共用同一口径。
+- 历史 `task_change_log` 继续保留为背景记录，但 AI 今日任务状态以当前规划 + 当日完成/忽略记录为准，旧规划任务 ID 不再参与当前任务判断。
+- 番茄钟旧规划任务 ID 本轮不改表结构；完成记录保留 task_name 快照。后续如需更彻底，可在规划更新时将运行中旧任务 timer 的 `task_id` 置空并保留 `task_name`。
+
+### 编译状态
+- ✅ Maven compile 通过
+- ✅ Vue build 通过
+- ✅ git diff --check 通过
+
+### 协调状态
+- 当前分支：`feature`
+- 本轮涉及接口：`POST /api/agent/chat`、`POST /api/agent/extract-plan`、`POST /api/agent/daily-review`、`POST /api/agent/daily-review/process`
+
+---
+
 ## 2026-06-18 Session 26 — 一致性修复与保守优化
 
 ### 做了什么

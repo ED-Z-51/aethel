@@ -87,6 +87,14 @@
                   </div>
                 </div>
               </div>
+              <div v-if="sending || reportLoading || extractLoading" class="flex gap-3">
+                <div class="flex-shrink-0 w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center mt-[5px]">
+                  <svg class="h-4 w-4 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063A2 2 0 0 0 14.063 15.5l-1.582 6.135a.5.5 0 0 1-.963 0z"/></svg>
+                </div>
+                <div class="max-w-[80%] rounded-lg px-4 py-3 bg-muted">
+                  <svg class="h-4 w-4 animate-spin text-muted-foreground" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" stroke-dasharray="32"/></svg>
+                </div>
+              </div>
             </template>
             <div ref="messagesEndRef"></div>
           </div>
@@ -225,25 +233,8 @@ async function handleSend(text) {
     input.value = ""
     if (res.data) {
       const reply = res.data.reply
-      let planJson = null
-      const tagMatch = reply.match(/\[SAVE_PLAN\][^\{]*(\{[\s\S]*?\})\s*\[\/SAVE_PLAN\]/)
-      if (tagMatch) planJson = tagMatch[1]
-      else {
-        const openIdx = reply.indexOf("[SAVE_PLAN]")
-        if (openIdx !== -1) {
-          const afterTag = reply.substring(openIdx + "[SAVE_PLAN]".length)
-          const braceStart = afterTag.indexOf("{")
-          if (braceStart !== -1) { const braceEnd = afterTag.lastIndexOf("}"); if (braceEnd > braceStart) planJson = afterTag.substring(braceStart, braceEnd + 1) }
-        }
-      }
-      if (planJson) {
-        try {
-          const norm = planJson.replace(/\n/g,"").replace(/\s+/g," ").replace(/,(\s*[}\]])/g,"$1")
-          const data = JSON.parse(norm); pendingDraft.value = data
-          const clean = reply.replace(/\[SAVE_PLAN\][\s\S]*?(\[\/SAVE_PLAN\]|$)/,"").trim() || "规划草案已生成，请查看下方卡片确认。"
-          messages.value.push({ id: nextId++, role: "assistant", content: clean, draft: data })
-        } catch { messages.value.push({ id: nextId++, role: "assistant", content: reply }) }
-      } else { messages.value.push({ id: nextId++, role: "assistant", content: reply }) }
+      const cleanReply = reply.replace(/\[SAVE_PLAN\][\s\S]*?(\[\/SAVE_PLAN\]|$)/, "").trim()
+      messages.value.push({ id: nextId++, role: "assistant", content: cleanReply || reply })
       if (res.data.has_profile) hasProfile.value = true
       loadConversationList()
     } else { messages.value.push({ id: nextId++, role: "assistant", content: res.message || "抱歉，我暂时无法回复。" }) }
@@ -329,11 +320,6 @@ async function handleDailyReport() {
         if (data.json_data?.todo_total !== undefined) fb.push("📋 待办：" + data.json_data.todo_completed + "/" + data.json_data.todo_total)
         messages.value.push({ id: nextId++, role: "assistant", content: fb.join("\n") })
       }
-      if (data.plan_draft) {
-        const draft = data.plan_draft; pendingDraft.value = draft
-        const last = messages.value[messages.value.length - 1]
-        if (last && last.role === "assistant") { messages.value = [...messages.value.slice(0,-1), { ...last, draft }] }
-      }
     } else {
       messages.value.push({ id: nextId++, role: "assistant", content: "暂无今日报告数据。" }); dailyReviewActive.value = false
     }
@@ -343,13 +329,9 @@ async function handleDailyReport() {
 
 async function handleFinalizeDailyReport() {
   if (!dailyReportData.value || finalizing.value) return
-  const hadDraft = !!pendingDraft.value; finalizing.value = true
+  finalizing.value = true
   try {
-    if (pendingDraft.value) {
-      const d = pendingDraft.value
-      if (d.goal && d.duration_weeks && d.daily_hours) { await agentApi.generatePlan({ goal: d.goal, duration_weeks: d.duration_weeks, daily_hours: d.daily_hours, phases: d.phases }); pendingDraft.value = null }
-    }
-    const res = await agentApi.finalizeDailyReview({ reply: dailyReportData.value.reply, json_data: dailyReportData.value.json_data, adjustment_summary: hadDraft ? "用户确认了调整方案" : "无需调整" })
+    const res = await agentApi.finalizeDailyReview({ reply: dailyReportData.value.reply, json_data: dailyReportData.value.json_data, adjustment_summary: "日报确认" })
     if (res.code === 200 && res.data?.saved) {
       messages.value.push({ id: nextId++, role: "assistant", content: "✅ 日报已保存！个人档案已更新。" })
       dailyReportData.value = null; dailyReviewActive.value = false
