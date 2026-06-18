@@ -9,6 +9,7 @@ import com.aethel.entity.Todo;
 import com.aethel.mapper.PlanMapper;
 import com.aethel.mapper.PlanPhaseMapper;
 import com.aethel.mapper.PlanTaskMapper;
+import com.aethel.mapper.PomodoroRecordMapper;
 import com.aethel.mapper.TaskCompletionMapper;
 import com.aethel.mapper.TodoMapper;
 import lombok.RequiredArgsConstructor;
@@ -45,22 +46,16 @@ public class TodoService {
     private final PlanPhaseMapper planPhaseMapper;
     private final PlanTaskMapper planTaskMapper;
     private final TaskCompletionMapper taskCompletionMapper;
+    private final PomodoroRecordMapper pomodoroRecordMapper;
     private final TaskChangeLogService taskChangeLogService;
 
     /**
      * 创建待办事项。
-     *
-     * @param title       任务标题
-     * @param priority    优先级（P0/P1/P2）
-     * @param stage       所属阶段
-     * @param source      来源（planning/manual）
-     * @param planTaskId  关联规划任务 ID
-     * @param dueDate     截止日期
-     * @return ApiResponse
      */
     @Transactional
     public ApiResponse<?> createTodo(String title, String priority, String stage,
-                                      String source, String planTaskId, LocalDate dueDate) {
+                                      String source, String planTaskId, LocalDate dueDate,
+                                      Integer estimatedMinutes) {
         String userId = getCurrentUserId();
 
         Todo todo = new Todo();
@@ -72,6 +67,7 @@ public class TodoService {
         todo.setPlanTaskId(planTaskId);
         todo.setStatus("pending");
         todo.setDueDate(dueDate);
+        todo.setEstimatedMinutes(estimatedMinutes != null ? estimatedMinutes : 0);
         todo.setCreatedAt(LocalDateTime.now());
 
         todoMapper.insert(todo);
@@ -141,10 +137,50 @@ public class TodoService {
             }
         }
 
-        // 汇总
+        // 汇总（含时间加权完成率）
         long total = mergedItems.size();
         long completed = mergedItems.stream()
                 .filter(m -> "completed".equals(m.get("status"))).count();
+
+        // 时间加权：sum(权重) / sum(所有任务预计时长)
+        // 权重规则：番茄钟在勾选完成之前→用实际，之后→用预计
+        long totalEstimated = mergedItems.stream()
+                .mapToLong(m -> ((Number) m.getOrDefault("estimated_minutes", 0)).longValue())
+                .sum();
+        long completedEstimated = 0;
+        for (var m : mergedItems) {
+            if (!"completed".equals(m.get("status"))) continue;
+            long est = ((Number) m.getOrDefault("estimated_minutes", 0)).longValue();
+            String itemSource = (String) m.get("source");
+            String taskId = null;
+            java.time.LocalDateTime completedAt = null;
+            if ("daily_recurring".equals(itemSource)) {
+                taskId = (String) m.get("plan_task_id");
+                if (taskId != null) {
+                    var tc = taskCompletionMapper.findByUserAndTaskAndDate(getCurrentUserId(), taskId, filterDate);
+                    if (tc != null) completedAt = tc.getCompletedAt();
+                }
+            } else {
+                String todoId = (String) m.get("todo_id");
+                if (todoId != null && !todoId.startsWith("daily_")) {
+                    var todo = todoMapper.selectById(todoId);
+                    if (todo != null) completedAt = todo.getCompletedAt();
+                    taskId = todo != null ? (todo.getTodoId() != null ? todo.getTodoId() : todo.getPlanTaskId()) : null;
+                }
+            }
+            if (taskId != null && completedAt != null) {
+                java.time.LocalDateTime firstPomo = pomodoroRecordMapper.findFirstPomodoroByTaskAndDate(getCurrentUserId(), taskId, filterDate);
+                if (firstPomo != null && firstPomo.isBefore(completedAt)) {
+                    long actualMin = pomodoroRecordMapper.sumDurationByTaskAndDate(getCurrentUserId(), taskId, filterDate) / 60;
+                    completedEstimated += Math.min(actualMin, est);
+                } else {
+                    completedEstimated += est;
+                }
+            } else {
+                completedEstimated += est;
+            }
+        }
+
         long fromPlanning = mergedItems.stream()
                 .filter(m -> "planning".equals(m.get("source"))).count();
         long fromManual = mergedItems.stream()
@@ -155,6 +191,8 @@ public class TodoService {
         Map<String, Object> summary = new HashMap<>();
         summary.put("total", total);
         summary.put("completed", completed);
+        summary.put("total_estimated", totalEstimated);
+        summary.put("completed_estimated", completedEstimated);
         summary.put("from_planning", fromPlanning);
         summary.put("from_manual", fromManual);
         summary.put("from_daily_recurring", fromDaily);
@@ -245,7 +283,7 @@ public class TodoService {
      * @return ApiResponse
      */
     @Transactional
-    public ApiResponse<?> updateTodo(String todoId, String title, LocalDate dueDate) {
+    public ApiResponse<?> updateTodo(String todoId, String title, LocalDate dueDate, Integer estimatedMinutes) {
         Todo todo = getOwnedTodo(todoId);
         if (todo == null) {
             return ApiResponse.error("待办事项不存在");
@@ -255,6 +293,9 @@ public class TodoService {
         }
         if (dueDate != null) {
             todo.setDueDate(dueDate);
+        }
+        if (estimatedMinutes != null) {
+            todo.setEstimatedMinutes(estimatedMinutes);
         }
         todoMapper.updateById(todo);
         return ApiResponse.success("更新成功", toMap(todo));
@@ -357,6 +398,7 @@ public class TodoService {
         m.put("source", todo.getSource());
         m.put("status", todo.getStatus());
         m.put("due_date", todo.getDueDate() != null ? todo.getDueDate().toString() : null);
+        m.put("estimated_minutes", todo.getEstimatedMinutes() != null ? todo.getEstimatedMinutes() : 0);
         m.put("created_at", todo.getCreatedAt());
         m.put("completed_at", todo.getCompletedAt());
         return m;

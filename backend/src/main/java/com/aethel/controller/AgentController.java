@@ -396,18 +396,7 @@ public class AgentController {
                 }
 
                 // 6. 存储日报上下文（供 process 端点使用）
-                boolean hasReportSuggestions = false;
-                String reportSuggestionSummary = "";
-                if (jsonData.containsKey("has_report_suggestions")) {
-                    Object hrs = jsonData.get("has_report_suggestions");
-                    hasReportSuggestions = hrs instanceof Boolean ? (Boolean) hrs : "true".equals(String.valueOf(hrs));
-                }
-                if (jsonData.containsKey("report_suggestion_summary")) {
-                    reportSuggestionSummary = String.valueOf(jsonData.getOrDefault("report_suggestion_summary", ""));
-                }
                 Map<String, Object> context = new LinkedHashMap<>();
-                context.put("has_report_suggestions", hasReportSuggestions);
-                context.put("report_suggestion_summary", reportSuggestionSummary);
                 context.put("daily_reply", cleanReply);
                 context.put("daily_json", jsonData);
                 context.put("adjustment_asked", adjustmentAsked);
@@ -474,14 +463,9 @@ public class AgentController {
                 return ApiResponse.error("user_response 不能为空");
             }
 
-            // 获取之前存储的日报上下文
-            Map<String, Object> context = dailyReviewContexts.getOrDefault(userId, Map.of());
-            boolean hasReportSuggestions = (boolean) context.getOrDefault("has_report_suggestions", false);
-            String reportSuggestionSummary = (String) context.getOrDefault("report_suggestion_summary", "");
-
             // 1. 组装决策树 prompt
             String processPrompt = memoryService.assembleDailyProcessPrompt(
-                    userId, userResponse, hasReportSuggestions, reportSuggestionSummary);
+                    userId, userResponse);
 
             // 2. 调 LLM（200s 超时）
             String llmReply = llmService.chatWithSystem(userId, processPrompt,
@@ -543,7 +527,6 @@ public class AgentController {
             result.put("reply", cleanReply);
             result.put("action", action); // finalize / show_plan / user_adjust
             result.put("reasoning", reasoning);
-            result.put("has_report_suggestions", hasReportSuggestions);
 
             // 如果有规划草案，解析并返回
             if (planJson != null && !planJson.isBlank()) {
@@ -600,10 +583,8 @@ public class AgentController {
                     jsonData.getOrDefault("profile_updates", new java.util.LinkedHashMap<>());
             memoryService.updateProfileFromDailyReport(userId, aiInsight, profileUpdates);
 
-            // ⑩ 清除已同步的 Agent 报告
-            memoryService.clearSyncedAgentReports(userId);
-
-            log.info("用户 {} 日报 finalize 完成（⑧⑨⑩）", userId);
+            // ⑩ Agent 报告由 Private Agent 对话时读取并同步，日报不负责清除
+            log.info("用户 {} 日报 finalize 完成（⑧⑨）", userId);
 
             return ApiResponse.success(Map.of(
                     "saved", true,

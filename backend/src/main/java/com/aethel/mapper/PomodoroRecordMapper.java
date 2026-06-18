@@ -54,6 +54,26 @@ public interface PomodoroRecordMapper extends BaseMapper<PomodoroRecord> {
     long countTodayCompleted(String userId);
 
     /**
+     * 按任务 ID 和日期查询最早一条番茄钟的完成时间（用于判断番茄钟是否在任务勾选之前）。
+     */
+    @Select("SELECT MIN(completed_at) FROM pomodoro_records " +
+            "WHERE user_id = #{userId} AND task_id = #{taskId} AND status = 'completed' " +
+            "AND completed_at >= #{date} AND completed_at < #{date} + INTERVAL 1 DAY")
+    java.time.LocalDateTime findFirstPomodoroByTaskAndDate(@Param("userId") String userId,
+                                                           @Param("taskId") String taskId,
+                                                           @Param("date") LocalDate date);
+
+    /**
+     * 按任务 ID 和日期查询番茄钟记录（用于实际执行时间计算）。
+     */
+    @Select("SELECT COALESCE(SUM(duration_seconds), 0) FROM pomodoro_records " +
+            "WHERE user_id = #{userId} AND task_id = #{taskId} AND status = 'completed' " +
+            "AND completed_at >= #{date} AND completed_at < #{date} + INTERVAL 1 DAY")
+    long sumDurationByTaskAndDate(@Param("userId") String userId,
+                                   @Param("taskId") String taskId,
+                                   @Param("date") LocalDate date);
+
+    /**
      * 统计用户今日专注总时长（秒）。
      *
      * @param userId 用户 ID

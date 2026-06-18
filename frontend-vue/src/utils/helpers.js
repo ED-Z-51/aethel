@@ -1,4 +1,4 @@
-/** »ñÈ¡±¾µØÊ±ÇøµÄ YYYY-MM-DD ÈÕÆÚ×Ö·û´®£¨±ÜÃâ toISOString µÄ UTC Æ«²î£© */
+/** è·å–æœ¬åœ°æ—¶åŒºçš„ YYYY-MM-DD æ—¥æœŸå­—ç¬¦ä¸²ï¼ˆé¿å… toISOString çš„ UTC åå·®ï¼‰ */
 export function getLocalDateStr(date) {
   const d = date || new Date()
   const y = d.getFullYear()

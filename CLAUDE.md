@@ -94,16 +94,19 @@
 - **大模型**: OkHttp → DeepSeek API | **端口**: 8080
 
 ### 前端
-- **框架**: Next.js 14 (App Router) | **语言**: TypeScript 5+
-- **UI库**: shadcn/ui + Tailwind CSS | **状态管理**: Zustand
-- **图表**: Recharts | **端口**: 3000
+- **框架**: Vue 3 (Vite) | **语言**: JavaScript (ES Module)
+- **状态管理**: Pinia | **路由**: Vue Router 4
+- **样式**: Tailwind CSS 3 | **构建**: Vite 5
+- **端口**: 5173（开发）
 
 ### 部署
 - 前端: Vercel（免费）| 后端: Railway（免费）| 数据库: Railway PostgreSQL
 
 ## Current Focus
 
-目前项目第二阶段（产品形态对齐）**核心功能已全部实现**。详见 `docs/版本2.0优化方案.md` 和 `docs/差距分析报告.md`。
+**当前活跃工作：前端迁移 Next.js → Vue 3（进行中）**。详见 `docs/DEVELOPMENT_LOG.md` Session 23+。
+
+第二阶段（产品形态对齐）**核心功能已全部实现**。详见 `docs/版本2.0优化方案.md` 和 `docs/差距分析报告.md`。
 
 ### 核心完成状态
 
@@ -119,8 +122,9 @@
   ├─ 零封监测 + 跨周期对比                                        ✅
   ├─ 苏格拉底式冷启动（socraticSteps 多轮引导）                   ✅
   ├─ 多模型切换（用户自定义 API Key/地址/模型）                    ✅
-  └─ 数据库优化（索引 + N+1 消除 + JSON类型 + 字段清理）          ✅
-  └─ 日报总结流程（完整决策树6分支+Skill Prompt+⑧⑨⑩）            ✅
+  ├─ 数据库优化（索引 + N+1 消除 + JSON类型 + 字段清理）          ✅
+  ├─ 日报总结流程（完整决策树6分支+Skill Prompt+⑧⑨⑩）            ✅
+  └─ 前端 Vue 3 迁移（14 页面 + 全部组件 + 仪表盘重构）           🟡
 ```
 
 ### 第三阶段（待开始）方向
@@ -183,46 +187,48 @@ backend/
     └── util/                            # JwtUtil
 ```
 
-### 前端结构（当前完整状态）
+### 前端结构（当前完整状态 — Vue 3）
 ```
-frontend/
-├── src/
-│   ├── app/                          # Next.js App Router — 12 页面全部已实现
-│   │   ├── layout.tsx                # 根布局（ThemeProvider + 全局样式）
-│   │   ├── globals.css               # 全局样式 + CSS变量
-│   │   ├── page.tsx                  # 首页仪表盘 ✅ 已对接真实API
-│   │   ├── chat/page.tsx             # AI对话 ✅ 已对接真实API
-│   │   ├── planning/page.tsx         # 规划（冷启动+展示+调整）✅ 已对接真实API
-│   │   ├── reports/page.tsx          # 数据报告 ✅ 已对接真实API
-│   │   ├── calendar/page.tsx         # 同步日历 ✅ 已对接真实API
-│   │   ├── timer/page.tsx            # 番茄钟 ✅ 已对接真实API
-│   │   ├── todos/page.tsx            # 待办清单 ✅ 已对接真实API
-│   │   ├── agents/page.tsx           # 定制Agent ✅ 已对接真实API
-│   │   ├── tools/page.tsx            # 工具总览 ✅
-│   │   ├── settings/page.tsx         # 设置 ✅
-│   │   └── auth/                     # 登录/注册 ✅ 已实现
-│   ├── components/
-│   │   ├── app-layout.tsx            # 全局布局
-│   │   ├── sidebar.tsx               # 侧边导航
-│   │   ├── top-bar.tsx               # 顶栏
-│   │   ├── auth-initializer.tsx      # 认证状态恢复
-│   │   ├── theme-provider.tsx        # next-themes主题提供者
-│   │   ├── theme-toggle.tsx          # 亮/暗模式切换按钮
-│   │   ├── settings-menu.tsx         # 设置菜单
-│   │   ├── dashboard-metrics.tsx     # 仪表盘组件
-│   │   └── planning/                 # 规划专用组件
-│   │       ├── onboarding-flow.tsx   #   冷启动引导
-│   │       └── adjust-confirm-card.tsx # 调整确认卡片
-│   └── lib/
-│       ├── types.ts                  # 完整类型定义 ✅
-│       ├── store.ts                  # ThemeStore + UserStore ✅
-│       ├── utils.ts                  # 工具函数
-│       └── api.ts                    # 统一API封装（Token管理+字段转换）✅
-│
-├── middleware.ts                     # Edge层路由守卫 ✅
-├── tailwind.config.ts
-├── tsconfig.json
-└── package.json
+frontend-vue/
+├── package.json                    # Vue 3 + Vite + Pinia + Tailwind
+├── vite.config.js                  # Vite 配置 + API 代理
+├── tailwind.config.js              # Tailwind 配置
+├── postcss.config.js               # PostCSS 配置
+└── src/
+    ├── main.js                     # Vue 应用入口
+    ├── App.vue                     # 根组件（AuthInitializer + <router-view>）
+    ├── api/
+    │   └── index.js                # 统一API封装（Token管理+401拦截+字段转换）✅
+    ├── router/
+    │   └── index.js                # 14 条路由 + 导航守卫 ✅
+    ├── store/
+    │   └── index.js                # Pinia：ThemeStore + AuthStore + ConversationStore ✅
+    ├── assets/
+    │   └── globals.css             # Tailwind 指令 + 全局基础样式
+    ├── utils/
+    │   └── helpers.js              # getLocalDateStr() 工具函数
+    ├── components/
+    │   ├── AppLayout.vue           # 全局布局壳
+    │   ├── Sidebar.vue             # 侧边导航（含定制Agent展开列表）
+    │   ├── TopBar.vue              # 顶栏
+    │   ├── AuthInitializer.vue     # 认证状态恢复
+    │   ├── ConversationList.vue    # 对话列表浮动面板
+    │   └── SettingsMenu.vue        # 设置菜单
+    └── views/                      # 14 个页面 ✅ 全部对接真实API
+        ├── Dashboard.vue           # 首页仪表盘（7项指标+饼图+效率日历+甘特图）
+        ├── Chat.vue                # AI对话（冷启动+日报+规划确认）
+        ├── Planning.vue            # 我的规划（阶段卡片+CRUD+NEW标记）
+        ├── Calendar.vue            # 同步日历（里程碑高亮+每日任务CRUD）
+        ├── Timer.vue               # 番茄钟（开始/暂停/完成+Todo列表）
+        ├── Todos.vue               # 待办清单（分级+时间加权进度+每日重复）
+        ├── Agents.vue              # 定制Agent列表（创建卡片+编辑+报告）
+        ├── AgentChat.vue           # 定制Agent对话（多会话+角色模板）
+        ├── Reports.vue             # 数据报告（日/周/月+AI洞察）
+        ├── Profile.vue             # 个人中心（信息包+置信度校正）
+        ├── Settings.vue            # 设置（API Key+模型切换）
+        ├── Tools.vue               # 工具总览
+        ├── Login.vue               # 登录
+        └── Register.vue            # 注册
 ```
 
 ## API Conventions
@@ -230,7 +236,7 @@ frontend/
 - Base URL: `http://localhost:8080/api`（开发）
 - 响应格式: `{"code": 200, "message": "string", "data": {}}`
 - 认证: `Authorization: Bearer {token}`
-- 前端统一通过 `frontend/lib/api.ts` 调用
+- 前端统一通过 `frontend-vue/src/api/index.js` 调用
 
 ## Common Commands
 
@@ -241,9 +247,8 @@ cd backend && mvn compile                      # 编译
 cd backend && mvn test                         # 测试
 
 # 前端
-cd frontend && npm run dev                     # 启动
-cd frontend && npx tsc --noEmit                # 类型检查
-cd frontend && npm run build                   # 构建
+cd frontend-vue && npm run dev                 # 启动
+cd frontend-vue && npm run build               # 构建
 
 # 数据库
 docker run -d --name postgres-aethel -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:15
@@ -341,9 +346,9 @@ Bug修复:
 ## Critical Integration Points
 
 1. **JWT认证**: 已完整实现（register + login + JWT + SecurityConfig + CorsConfig）
-2. **数据库表**: 15 张表已全部建好（users/user_profiles/plans/plan_phases/plan_tasks/adjustments/task_change_log/task_completions/agents/agent_reports/chat_messages/timers/pomodoro_records/todos/user_api_keys）
+2. **数据库表**: 16 张表已全部建好（users/user_profiles/plans/plan_phases/plan_tasks/task_change_log/task_completions/agents/agent_reports/chat_messages/timers/pomodoro_records/todos/daily_reports/user_api_keys + adjustments 已废弃移除）
 3. **API 基础 URL**: `http://localhost:8080/api`，响应格式 `{"code": 200, "message": "string", "data": {}}`
-4. **前端基础设施**: `api.ts`（Token 管理 + snake_case ↔ camelCase 转换）、`store.ts`（ThemeStore + UserStore）、`types.ts`（完整类型定义）
+4. **前端基础设施**: `api/index.js`（Token 管理 + 401 拦截 + snake_case ↔ camelCase 转换）、`store/index.js`（ThemeStore + AuthStore + ConversationStore）、`router/index.js`（14 条路由 + 导航守卫）
 5. **数据库**: 开发环境 MySQL 8.0（localhost:3306/aethel），部署待配 PostgreSQL
 
 ## Environment Variables

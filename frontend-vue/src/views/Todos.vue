@@ -32,17 +32,17 @@
         </div>
       </div>
 
-      <!-- Progress -->
+      <!-- Progress（时间加权） -->
       <div class="mb-6 p-4 rounded-lg border border-border bg-card">
         <div class="flex items-center justify-between mb-2">
           <div class="flex items-center gap-2">
             <span class="text-sm font-medium">总进度</span>
-            <span class="text-xs px-1.5 py-0.5 rounded-full" :class="progress === total && total > 0 ? 'bg-green-500/10 text-green-600' : 'bg-muted text-muted-foreground'">{{ progress === total && total > 0 ? '全部完成' : '进行中' }}</span>
+            <span class="text-xs px-1.5 py-0.5 rounded-full" :class="(summary?.total_estimated ?? 0) > 0 && (summary?.completed_estimated ?? 0) >= (summary?.total_estimated ?? 0) ? 'bg-green-500/10 text-green-600' : 'bg-muted text-muted-foreground'">{{ (summary?.total_estimated ?? 0) > 0 && (summary?.completed_estimated ?? 0) >= (summary?.total_estimated ?? 0) ? '全部完成' : '进行中' }}</span>
           </div>
-          <span class="text-sm text-muted-foreground">{{ progress }}/{{ total }}</span>
+          <span class="text-sm text-muted-foreground">{{ progress }}/{{ total }} 项 · {{ summary?.completed_estimated ?? 0 }}/{{ summary?.total_estimated ?? 0 }} 分钟</span>
         </div>
         <div class="h-2 rounded-full bg-muted overflow-hidden">
-          <div class="h-full bg-primary transition-all" :style="{ width: total > 0 ? (progress/total)*100 + '%' : '0%' }"></div>
+          <div class="h-full bg-primary transition-all" :style="{ width: (summary?.total_estimated ?? 0) > 0 ? Math.min(((summary?.completed_estimated ?? 0) / (summary?.total_estimated ?? 1)) * 100, 100) + '%' : '0%' }"></div>
         </div>
         <div class="flex items-center gap-4 mt-2 text-xs text-muted-foreground">
           <span>每日任务: {{ summary?.from_daily_recurring ?? 0 }} 项</span>
@@ -64,6 +64,8 @@
             <option value="">所属阶段（选填）</option>
             <option v-for="s in stageOptions" :key="s" :value="s">{{ s }}</option>
           </select>
+          <label class="text-xs text-muted-foreground block mb-1">预计时长（分钟，选填）</label>
+          <input v-model="newEstimatedMinutes" placeholder="0" class="w-full px-4 py-2.5 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring mb-3" />
           <label class="text-xs text-muted-foreground block mb-1">截止日期</label>
           <input v-model="newDueDate" type="date" class="w-full px-4 py-2.5 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring mb-4" />
           <div class="flex gap-2">
@@ -135,6 +137,7 @@ const filter = ref("all"); const showFilter = ref(false); const loading = ref(tr
 const pomodoroMinutes = ref({})
 const showNew = ref(false); const newTitle = ref(""); const newPriority = ref("P1")
 const newStage = ref(""); const newDueDate = ref(getLocalDateStr())
+const newEstimatedMinutes = ref("")
 const stageOptions = ref([])
 const filters = [{key:"all",label:"全部"},{key:"daily_recurring",label:"每日任务"},{key:"planning",label:"规划同步"},{key:"manual",label:"手动添加"}]
 const priorityColors = { P0: "text-red-500 bg-red-500/10", P1: "text-yellow-500 bg-yellow-500/10", P2: "text-green-500 bg-green-500/10" }
@@ -182,8 +185,9 @@ async function handleToggle(todo) {
 
 async function handleCreate() {
   if (!newTitle.value.trim()) return
-  const res = await todoApi.create({ title: newTitle.value.trim(), priority: newPriority.value, stage: newStage.value || undefined, source: "manual", due_date: newDueDate.value })
-  if (res.code === 200) { newTitle.value=""; newPriority.value="P1"; newStage.value=""; newDueDate.value=getLocalDateStr(); showNew.value=false; fetchTodos() }
+  const estMin = String(parseInt(newEstimatedMinutes.value) || 0)
+  const res = await todoApi.create({ title: newTitle.value.trim(), priority: newPriority.value, stage: newStage.value || undefined, source: "manual", due_date: newDueDate.value, estimated_minutes: estMin === "0" ? undefined : estMin })
+  if (res.code === 200) { newTitle.value=""; newPriority.value="P1"; newStage.value=""; newDueDate.value=getLocalDateStr(); newEstimatedMinutes.value=""; showNew.value=false; fetchTodos() }
 }
 
 function deleteClick(todo) {

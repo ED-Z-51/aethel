@@ -24,6 +24,11 @@ public interface TaskCompletionMapper extends BaseMapper<TaskCompletion> {
     List<TaskCompletion> findByUserIdAndDate(@Param("userId") String userId,
                                               @Param("date") LocalDate date);
 
+    @Select("SELECT * FROM task_completions WHERE user_id = #{userId} AND plan_task_id = #{planTaskId} AND completion_date = #{date} LIMIT 1")
+    TaskCompletion findByUserAndTaskAndDate(@Param("userId") String userId,
+                                             @Param("planTaskId") String planTaskId,
+                                             @Param("date") LocalDate date);
+
     @Select("SELECT * FROM task_completions WHERE user_id = #{userId} " +
             "AND completion_date >= #{startDate} AND completion_date <= #{endDate} " +
             "ORDER BY completion_date, completed_at")

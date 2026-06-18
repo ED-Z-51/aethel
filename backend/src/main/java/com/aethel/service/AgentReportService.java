@@ -124,8 +124,22 @@ public class AgentReportService {
                     ? objectMapper.writeValueAsString(root.get("key_metrics")) : "{}");
             report.setTacticalSuggestion(root.has("tactical_suggestion")
                     ? root.get("tactical_suggestion").asText() : null);
-            report.setStatus("pending");
+            report.setStatus("new");
             report.setCreatedAt(LocalDateTime.now());
+
+            // 该 Agent 旧 in_info_package 报告 → archived
+            try {
+                AgentReport oldLatest = agentReportMapper.findLatestByAgentId(agentId);
+                if (oldLatest != null && !oldLatest.getReportId().equals(report.getReportId())
+                        && "in_info_package".equals(oldLatest.getStatus())) {
+                    oldLatest.setStatus("archived");
+                    oldLatest.setSyncedAt(LocalDateTime.now());
+                    agentReportMapper.updateById(oldLatest);
+                    log.info("Agent {} 旧报告 {} 已存档", agentId, oldLatest.getReportId());
+                }
+            } catch (Exception e) {
+                log.warn("归档旧报告失败: {}", e.getMessage());
+            }
 
             agentReportMapper.insert(report);
             log.info("Agent {} 生成报告 {}: {}", agentId, report.getReportId(), reportType);
@@ -186,12 +200,12 @@ public class AgentReportService {
             profile.setLastUpdated(LocalDateTime.now());
             userProfileMapper.updateById(profile);
 
-            // 更新报告状态
-            report.setStatus("synced");
+            // 更新报告状态（手动设为 in_info_package，覆盖自笔记流程）
+            report.setStatus("in_info_package");
             report.setSyncedAt(LocalDateTime.now());
             agentReportMapper.updateById(report);
 
-            log.info("报告 {} 同步到用户画像成功", reportId);
+            log.info("报告 {} 手动同步到信息包成功", reportId);
         } catch (Exception e) {
             log.error("同步报告失败: {}", e.getMessage());
             throw new RuntimeException("同步失败", e);
@@ -303,10 +317,10 @@ public class AgentReportService {
     }
 
     /**
-     * 获取用户的待处理简报列表（status=pending）。
+     * 获取用户的新建简报列表（status=new）。
      */
     public List<AgentReport> getPendingReports(String userId) {
-        return agentReportMapper.findByUserIdAndStatus(userId, "pending");
+        return agentReportMapper.findByUserIdAndStatus(userId, "new");
     }
 
     /**
@@ -348,6 +362,7 @@ public class AgentReportService {
         for (AgentReport r : reports) {
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("report_id", r.getReportId());
+            item.put("agent_id", r.getAgentId());
             item.put("report_type", r.getReportType());
             item.put("period_start", r.getPeriodStart());
             item.put("period_end", r.getPeriodEnd());

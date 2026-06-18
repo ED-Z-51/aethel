@@ -51,7 +51,7 @@ public class AgentReport {
     /** 策略建议 */
     private String tacticalSuggestion;
 
-    /** 状态：pending / synced / applied */
+    /** 状态：new（新建，未讨论）/ in_info_package（已在信息包中）/ archived（被新报告取代） */
     private String status;
 
     /** 创建时间 */

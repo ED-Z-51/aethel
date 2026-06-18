@@ -1,4 +1,4 @@
-// ========== Aethel Ç°¶Ë API µ÷ÓÃ²ã ==========
+// ========== Aethel å‰ç«¯ API è°ƒç”¨å±‚ ==========
 const BASE_URL = "/api"
 
 export function getToken() {
@@ -24,7 +24,7 @@ export function isAuthenticated() {
   return !!getToken()
 }
 
-// ========== Í¨ÓÃÇëÇó·½·¨ ==========
+// ========== é€šç”¨è¯·æ±‚æ–¹æ³• ==========
 async function request(method, path, body, timeoutMs) {
   const headers = { "Content-Type": "application/json" }
   const token = getToken()
@@ -63,7 +63,7 @@ function put(path, body) { return request("PUT", path, body) }
 function patch(path, body) { return request("PATCH", path, body) }
 function del(path) { return request("DELETE", path) }
 
-// ========== ×Ö¶Î×ª»» ==========
+// ========== å­—æ®µè½¬æ¢ ==========
 function snakeToCamel(obj) {
   if (obj === null || obj === undefined) return obj
   if (Array.isArray(obj)) return obj.map(snakeToCamel)
@@ -76,13 +76,13 @@ function snakeToCamel(obj) {
   return result
 }
 
-// ========== ÈÏÖ¤ API ==========
+// ========== è®¤è¯ API ==========
 export const authApi = {
   login(username, password) { return post("/auth/login", { username, password }) },
   register(username, password, email) { return post("/auth/register", { username, password, email }) },
 }
 
-// ========== ·¬ÇÑÖÓ API ==========
+// ========== ç•ªèŒ„é’Ÿ API ==========
 export const timerApi = {
   start(params) { return post("/timer/start", params) },
   pause(timerId) { return post("/timer/pause", { timer_id: timerId }) },
@@ -92,7 +92,7 @@ export const timerApi = {
   getToday() { return get("/timer/today") },
 }
 
-// ========== Í³¼Æ API ==========
+// ========== ç»Ÿè®¡ API ==========
 export const statsApi = {
   getSummary(period) { return get("/stats/summary?period=" + (period || "week")) },
 }
@@ -120,7 +120,7 @@ export const todoApi = {
   },
 }
 
-// ========== ¹æ»® Agent API ==========
+// ========== è§„åˆ’ Agent API ==========
 export const agentApi = {
   chat(message, conversationId) {
     return post("/agent/chat", { message, conversation_id: conversationId }, 200000)
@@ -136,7 +136,7 @@ export const agentApi = {
   finalizeDailyReview(data) { return post("/agent/daily-review/finalize", data) },
 }
 
-// ========== ¹æ»®¹ÜÀí API ==========
+// ========== è§„åˆ’ç®¡ç† API ==========
 export const planningApi = {
   async getCurrent() {
     const res = await get("/plans/current")
@@ -155,7 +155,7 @@ export const planningApi = {
       phase_id: data.phaseId, name: data.name, description: data.description,
       week_start: data.weekStart, week_end: data.weekEnd,
       start_date: data.startDate, end_date: data.endDate,
-      status: data.status, daily_hours: data.dailyHours,
+      status: data.status, daily_hours: data.dailyHours, progress: data.progress,
     })
   },
   deletePhase(phaseId) { return del("/plans/phases/" + phaseId) },
@@ -175,7 +175,7 @@ export const planningApi = {
   deleteTask(taskId) { return del("/plans/tasks/" + taskId) },
 }
 
-// ========== ÒÇ±íÅÌ API ==========
+// ========== ä»ªè¡¨ç›˜ API ==========
 export const dashboardApi = {
   async getMetrics() {
     const res = await get("/dashboard/metrics")
@@ -184,14 +184,14 @@ export const dashboardApi = {
   },
 }
 
-// ========== ±¨¸æ API ==========
+// ========== æŠ¥å‘Š API ==========
 export const reportsApi = {
   getDaily(date) { return get("/reports/daily" + (date ? "?date=" + date : "")) },
   getAdjustmentPatterns(days) { return get("/reports/adjustment-patterns?days=" + (days || 7)) },
   getDailyHistory(limit) { return get("/reports/daily-history?limit=" + (limit || 30)) },
 }
 
-// ========== ÈÕÀú API ==========
+// ========== æ—¥å† API ==========
 export const calendarApi = {
   getPhases() { return get("/calendar/phases") },
   toggleCompletion(planTaskId, completed, completionDate) {
@@ -206,7 +206,7 @@ export const calendarApi = {
   },
 }
 
-// ========== ¶¨ÖÆ Agent API ==========
+// ========== å®šåˆ¶ Agent API ==========
 export const agentsApi = {
   list() { return get("/agents") },
   create(data) { return post("/agents", data) },
@@ -227,14 +227,14 @@ export const agentsApi = {
   },
 }
 
-// ========== API Key ÉèÖÃ API ==========
+// ========== API Key è®¾ç½® API ==========
 export const settingsApi = {
   getApiKey() { return get("/api-keys") },
   saveApiKey(key, model, apiUrl) { return post("/api-keys", { key, model, api_url: apiUrl }) },
   deleteApiKey() { return del("/api-keys") },
 }
 
-// ========== ¼ÇÒäÏµÍ³ API ==========
+// ========== è®°å¿†ç³»ç»Ÿ API ==========
 export const memoryApi = {
   getRecentConversations(limit) { return get("/memory/recent?limit=" + (limit || 10)) },
   async getProfile() {

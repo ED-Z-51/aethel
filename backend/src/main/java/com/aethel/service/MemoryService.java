@@ -500,31 +500,33 @@ public class MemoryService {
                 sb.append("\n");
             }
 
-            // ── Part 6c: 定制 Agent 能力报告（仅待处理的，已同步的不重复注入） ──
-            var agentReports = safeList(agentReportMapper.findRecentByUserId(userId, 5));
-            var pendingReports = agentReports.stream()
-                    .filter(r -> "pending".equals(r.getStatus()))
-                    .toList();
-            if (!pendingReports.isEmpty()) {
-                sb.append("【待处理的Agent能力报告】\n");
-                for (var report : pendingReports) {
-                    String agentName = "未知";
-                    String agentRole = "未知";
-                    try {
-                        var agent = agentMapper.selectById(report.getAgentId());
-                        if (agent != null) { agentName = agent.getName(); agentRole = agent.getRole(); }
-                    } catch (Exception ignored) {}
+            // ── Part 6c: 定制 Agent 能力报告（每个关联主目标的 Agent 的最新报告） ──
+            try {
+                List<com.aethel.entity.Agent> linkedAgents = agentMapper.findLinkedByUserId(userId);
+                if (!linkedAgents.isEmpty()) {
+                    sb.append("【定制Agent能力报告】\n");
+                    for (var agent : linkedAgents) {
+                        com.aethel.entity.AgentReport latest = agentReportMapper.findLatestByAgentId(agent.getAgentId());
+                        if (latest == null) continue;
 
-                    sb.append("- Agent：").append(agentName).append("（").append(agentRole).append("）\n");
-                    sb.append("  报告类型：").append(nullToEmpty(report.getReportType())).append("\n");
-                    if (report.getTacticalSuggestion() != null && !report.getTacticalSuggestion().isBlank()) {
-                        sb.append("  策略建议：").append(report.getTacticalSuggestion()).append("\n");
+                        sb.append("- Agent：").append(nullToEmpty(agent.getName())).append("（").append(nullToEmpty(agent.getRole())).append("）\n");
+                        sb.append("  报告类型：").append(nullToEmpty(latest.getReportType())).append("\n");
+
+                        if ("new".equals(latest.getStatus())) {
+                            sb.append("  📌 状态：新报告（尚未讨论）\n");
+                        }
+
+                        if (latest.getTacticalSuggestion() != null && !latest.getTacticalSuggestion().isBlank()) {
+                            sb.append("  策略建议：").append(latest.getTacticalSuggestion()).append("\n");
+                        }
+                        if (latest.getWeaknessTags() != null && !latest.getWeaknessTags().isBlank()) {
+                            sb.append("  待加强项：").append(latest.getWeaknessTags()).append("\n");
+                        }
                     }
-                    if (report.getWeaknessTags() != null && !report.getWeaknessTags().isBlank()) {
-                        sb.append("  待加强项：").append(report.getWeaknessTags()).append("\n");
-                    }
+                    sb.append("\n");
                 }
-                sb.append("\n");
+            } catch (Exception e) {
+                log.warn("加载定制Agent报告失败: {}", e.getMessage());
             }
 
             // ── Part 7: 策略与风险 ──
@@ -555,6 +557,10 @@ public class MemoryService {
             sb.append("[SAVE_PLAN]{\"goal\":\"用户目标\",\"duration_weeks\":数字,\"daily_hours\":数字,\"phases\":[{\"name\":\"阶段名\",\"week_start\":1,\"week_end\":4,\"daily_hours\":8,\"goals\":[{\"title\":\"科目\",\"target\":\"要达成的程度\"}],\"daily_tasks\":[{\"title\":\"具体任务\",\"estimated_minutes\":30}],\"milestones\":[{\"date\":\"YYYY-MM-DD\",\"title\":\"事件名\"}]}]}[/SAVE_PLAN]\n\n");
             sb.append("每个阶段包含三类内容——goals（阶段目标，描述程度）、daily_tasks（每日具体动作）、milestones（具体日期的事件）。\n");
             sb.append("⚠️ 每个阶段可以有不同的 daily_hours（每日可用小时数），如果某个阶段不填则默认与顶层的 daily_hours 一致。\n");
+            sb.append("\n[Agent能力报告须知]\n");
+            sb.append("当系统提供了【定制Agent能力报告】时，请检查报告中是否有状态为“新报告（尚未讨论）”的报告。\n");
+            sb.append("如果有，在对话开始时主动向用户提及，例如：“我注意到 Nico（英语教练）更新了能力评估报告，报告提到你最近在长难句分析方面有些薄弱……”。\n");
+            sb.append("【用户操作记录】中如果有手动变更，主动询问用户变更原因，例如：“我注意到你删除了某条每日任务，是觉得时间安排不合理吗？”\n\n");
 
             log.debug("buildFullPrompt: complete for user={}, promptLen={}, elapsed={}ms",
                     userId, sb.length(), System.currentTimeMillis() - mark);
@@ -630,6 +636,33 @@ public class MemoryService {
             }
         } catch (Exception e) {
             log.warn("获取里程碑数据失败: {}", e.getMessage());
+        }
+
+        // Part 6: 定制 Agent 最新报告（仅关联主目标的）
+        try {
+            List<com.aethel.entity.Agent> linkedAgents = agentMapper.findLinkedByUserId(userId);
+            if (!linkedAgents.isEmpty()) {
+                List<Map<String, Object>> agentReportsList = new ArrayList<>();
+                for (var agent : linkedAgents) {
+                    com.aethel.entity.AgentReport latest = agentReportMapper.findLatestByAgentId(agent.getAgentId());
+                    if (latest == null) continue;
+
+                    Map<String, Object> reportEntry = new LinkedHashMap<>();
+                    reportEntry.put("agent_name", agent.getName());
+                    reportEntry.put("agent_role", agent.getRole());
+                    reportEntry.put("report_type", latest.getReportType());
+                    reportEntry.put("status", latest.getStatus());
+                    reportEntry.put("tactical_suggestion", latest.getTacticalSuggestion());
+                    reportEntry.put("weakness_tags", latest.getWeaknessTags());
+                    reportEntry.put("created_at", latest.getCreatedAt() != null ? latest.getCreatedAt().toString() : null);
+                    agentReportsList.add(reportEntry);
+                }
+                if (!agentReportsList.isEmpty()) {
+                    infoPackage.put("part6_agent_reports", agentReportsList);
+                }
+            }
+        } catch (Exception e) {
+            log.warn("获取定制Agent报告失败: {}", e.getMessage());
         }
 
         return infoPackage;
@@ -934,11 +967,35 @@ public class MemoryService {
         // 异步执行，不阻塞对话响应
         CompletableFuture.runAsync(() -> {
             try {
+                // 始终检查并转换 Agent 报告（不受自笔记冷却影响）
+                tryTransitionAgentReports(userId);
+                // 自笔记
                 innerTriggerSelfNote(userId, conversationId);
             } catch (Exception e) {
                 log.error("异步自笔记失败: {}", e.getMessage());
             }
         });
+    }
+
+    /**
+     * 将关联主目标的 Agent 中 status='new' 的报告转为 in_info_package。
+     * 每次对话后都会执行，不受自笔记 2h 冷却影响。
+     */
+    private void tryTransitionAgentReports(String userId) {
+        try {
+            List<com.aethel.entity.Agent> linkedAgents = agentMapper.findLinkedByUserId(userId);
+            for (var agent : linkedAgents) {
+                com.aethel.entity.AgentReport latest = agentReportMapper.findLatestByAgentId(agent.getAgentId());
+                if (latest != null && "new".equals(latest.getStatus())) {
+                    latest.setStatus("in_info_package");
+                    latest.setSyncedAt(LocalDateTime.now());
+                    agentReportMapper.updateById(latest);
+                    log.info("Agent {} 报告 {} 已转为 in_info_package", agent.getAgentId(), latest.getReportId());
+                }
+            }
+        } catch (Exception e) {
+            log.warn("转换Agent报告状态失败: {}", e.getMessage());
+        }
     }
 
     private void innerTriggerSelfNote(String userId, String conversationId) {
@@ -1076,6 +1133,22 @@ public class MemoryService {
                 userProfileMapper.insert(profile);
             }
 
+            // 自笔记触发 → 将关联主目标的 Agent 中 status='new' 的报告转为 in_info_package
+            try {
+                List<com.aethel.entity.Agent> linkedAgents = agentMapper.findLinkedByUserId(userId);
+                for (var agent : linkedAgents) {
+                    com.aethel.entity.AgentReport latest = agentReportMapper.findLatestByAgentId(agent.getAgentId());
+                    if (latest != null && "new".equals(latest.getStatus())) {
+                        latest.setStatus("in_info_package");
+                        latest.setSyncedAt(LocalDateTime.now());
+                        agentReportMapper.updateById(latest);
+                        log.info("Agent {} 报告 {} 已通过自笔记转为 in_info_package", agent.getAgentId(), latest.getReportId());
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("自笔记更新Agent报告状态失败: {}", e.getMessage());
+            }
+
             log.info("用户 {} 自笔记完成，画像已更新", userId);
 
             // 重置计数和触发时间
@@ -1146,53 +1219,21 @@ public class MemoryService {
             log.warn("聚合CRUD变更失败: {}", e.getMessage());
         }
 
-        // 2c. 待处理的 Agent 报告
-        try {
-            var reports = safeList(agentReportMapper.findRecentByUserId(userId, 5));
-            var pendingReports = reports.stream()
-                    .filter(r -> "pending".equals(r.getStatus()))
-                    .toList();
-            if (!pendingReports.isEmpty()) {
-                dataSb.append("【待处理Agent报告】\n");
-                for (var r : pendingReports) {
-                    String agentName = "未知";
-                    try {
-                        var agent = agentMapper.selectById(r.getAgentId());
-                        if (agent != null) agentName = agent.getName();
-                    } catch (Exception ignored) {}
-                    dataSb.append("- Agent：").append(agentName)
-                            .append(" | ").append(nullToEmpty(r.getReportType()))
-                            .append("\n");
-                    if (r.getTacticalSuggestion() != null && !r.getTacticalSuggestion().isBlank()) {
-                        dataSb.append("  建议：").append(r.getTacticalSuggestion()).append("\n");
-                    }
-                }
-                dataSb.append("\n");
-            }
-        } catch (Exception e) {
-            log.warn("聚合Agent报告失败: {}", e.getMessage());
-        }
-
-        // 3. 日报总结指令（完整决策树）
+        // 3. 日报总结指令
         String dailyReviewInstruction =
-                "\n\n=== 日报总结指令（完整决策树）===\n"
-                + "请基于以上所有信息（用户画像 + 规划 + 执行数据 + 变更记录 + Agent报告），"
+                "\n\n=== 日报总结指令 ===\n"
+                + "请基于以上所有信息（用户画像 + 规划 + 执行数据 + 变更记录），"
                 + "执行以下任务：\n\n"
                 + "【第一步：输出今日执行详情摘要】\n"
                 + "  番茄钟完成情况、任务完成率、与昨日/上周对比\n\n"
-                + "【第二步：检测Agent报告】\n"
-                + "  检查是否有待处理的 Agent 报告。\n"
-                + "  - 如有报告且报告建议调整 → has_report_suggestions = true\n"
-                + "  - 如无报告或报告不涉及调整 → has_report_suggestions = false\n\n"
-                + "【第三步：判断是否需要调整】\n"
+                + "【第二步：判断是否需要调整】\n"
                 + "  检查以下条件：\n"
                 + "  - 今日有手动变更（task_change_log 中有今日记录）→ 需要调整\n"
-                + "  - 有待处理的 Agent 报告且建议调整 → 需要调整\n"
                 + "  - 完成率 < 80% → 需要调整\n"
                 + "  - 以上都没有 → 不需要调整\n\n"
-                + "【第四步：走对应分支】\n"
+                + "【第三步：走对应分支】\n"
                 + "  分支 A — 不需要调整：\n"
-                + "    → 直接输出日报总结（自然语言），不需要询问用户\n"
+                + "    → 输出日报总结（自然语言），不需要询问用户\n"
                 + "    → adjustment_asked = false\n"
                 + "    → 用户可以直接确认日报\n\n"
                 + "  分支 B — 需要调整：\n"
@@ -1200,7 +1241,7 @@ public class MemoryService {
                 + "    → 输出调整方案（[SAVE_PLAN]...[/SAVE_PLAN]），让用户确认\n"
                 + "    → adjustment_asked = true\n"
                 + "    → 用户确认调整方案后，系统会自动完成日报\n\n"
-                + "【第五步：最终输出】\n"
+                + "【第四步：最终输出】\n"
                 + "先输出一段用户可读的日报总结（自然语言）。\n"
                 + "然后用 ===DAILY_REPORT_JSON=== 包裹以下 JSON：\n"
                 + "{\n"
@@ -1210,8 +1251,6 @@ public class MemoryService {
                 + "  \"pomodoro_minutes\": 数字,\n"
                 + "  \"completion_rate\": 数字(百分比),\n"
                 + "  \"ai_insight\": \"AI 核心洞察\",\n"
-                + "  \"has_report_suggestions\": true/false,\n"
-                + "  \"report_suggestion_summary\": \"有建议时的内容摘要\",\n"
                 + "  \"adjustment_asked\": true/false,\n"
                 + "  \"profile_updates\": {\n"
                 + "    \"weakness_tags\": \"根据今日表现更新的弱点标签JSON（如有）\",\n"
@@ -1233,21 +1272,11 @@ public class MemoryService {
     /**
      * 组装决策树处理 Prompt：用户回复后的完整决策树逻辑。
      */
-    public String assembleDailyProcessPrompt(String userId, String userResponse,
-                                              boolean hasAgentReportSuggestions,
-                                              String reportSuggestionSummary) {
+    public String assembleDailyProcessPrompt(String userId, String userResponse) {
         String basePrompt = assembleSystemPrompt(userId);
 
         StringBuilder dataSb = new StringBuilder();
         dataSb.append("\n【用户对日报调整询问的回复】\n").append(userResponse).append("\n\n");
-
-        dataSb.append("【Agent报告状态】\n");
-        if (hasAgentReportSuggestions) {
-            dataSb.append("存在待处理 Agent 报告，建议内容：").append(reportSuggestionSummary).append("\n");
-        } else {
-            dataSb.append("无待处理 Agent 报告或报告不涉及调整。\n");
-        }
-        dataSb.append("\n");
 
         String decisionTreeInstruction =
                 "=== 决策树处理指令（根据用户回复走对应分支）===\n\n"
@@ -1255,31 +1284,17 @@ public class MemoryService {
                 + "────────────────────────────────────────────\n"
                 + "分支 A：用户没调整（用户表示不需要调整、感觉良好、没有要改的等）\n"
                 + "────────────────────────────────────────────\n"
-                + "  A-1：有 Agent 报告 + 报告建议调整\n"
-                + "    → 输出基于报告的调整方案\n"
-                + "    → 先自然语言说明，然后输出 [SAVE_PLAN]...[/SAVE_PLAN]\n"
-                + "    → action = show_plan\n"
-                + "  A-2：无报告 / 报告不调整\n"
-                + "    → 直接告知日报已完成\n"
-                + "    → action = finalize\n\n"
+                + "  → 直接告知日报已完成\n"
+                + "  → action = finalize\n\n"
                 + "────────────────────────────────────────────\n"
                 + "分支 B：用户说明了调整原因\n"
                 + "────────────────────────────────────────────\n"
-                + "  第一步：AI 判断是否有比用户方案更好的方案\n"
                 + "  B-1：AI 有更好的方案\n"
-                + "    B-1-a：有报告 + 报告建议调整\n"
-                + "      → 结合「AI 更好方案」+「报告建议」输出综合方案\n"
-                + "      → [SAVE_PLAN]...[/SAVE_PLAN], action = show_plan\n"
-                + "    B-1-b：无报告 / 报告不调整\n"
-                + "      → 直接输出「AI 更好方案」\n"
-                + "      → [SAVE_PLAN]...[/SAVE_PLAN], action = show_plan\n"
+                + "    → 输出「AI 更好方案」\n"
+                + "    → [SAVE_PLAN]...[/SAVE_PLAN], action = show_plan\n"
                 + "  B-2：AI 没有更好的方案\n"
-                + "    B-2-a：有报告 + 报告建议调整\n"
-                + "      → 输出基于报告的调整方案\n"
-                + "      → [SAVE_PLAN]...[/SAVE_PLAN], action = show_plan\n"
-                + "    B-2-b：无报告 / 报告不调整\n"
-                + "      → 接受用户方案，告知用户可以调整\n"
-                + "      → action = user_adjust\n\n"
+                + "    → 接受用户方案，告知用户可以调整\n"
+                + "    → action = user_adjust\n\n"
                 + "【输出格式】\n"
                 + "先输出一段自然语言（向用户说明判断结果），然后输出：\n"
                 + "===PROCESS_RESULT===\n"
@@ -1337,15 +1352,33 @@ public class MemoryService {
             UserProfile profile = userProfileMapper.findByUserId(userId);
             if (profile == null) return;
 
-            // ⑨a: 将日报 AI 洞察追加到 summary 末尾
+            // ⑨a: 将日报 AI 洞察追加到 summary 末尾（当天已有时替换当天条目）
             String summary = profile.getSummary();
             if (summary == null) summary = "";
             String todayStr = LocalDate.now().toString();
-            String newSummary = summary + "\n\n【" + todayStr + " 日报】\n" + aiInsight;
-            if (newSummary.length() > 5000) {
-                newSummary = "…（截断）" + newSummary.substring(newSummary.length() - 4500);
+            String todayTag = "【" + todayStr + " 日报】";
+            String todayEntry = todayTag + "\n" + aiInsight;
+
+            // 如果当天已有日报条目，替换它；否则追加
+            if (summary.contains(todayTag)) {
+                int tagStart = summary.indexOf(todayTag);
+                int nextTagStart = summary.indexOf("【", tagStart + 1);
+                String before = summary.substring(0, tagStart).trim();
+                String after = nextTagStart != -1 ? "\n\n" + summary.substring(nextTagStart).trim() : "";
+                // 保留之前的所有日报，只替换当天的内容
+                String newSummary = before + "\n\n" + todayEntry + after;
+                if (newSummary.length() > 5000) {
+                    newSummary = "…（截断）" + newSummary.substring(newSummary.length() - 4500);
+                }
+                profile.setSummary(newSummary.trim());
+            } else {
+                // 首次生成当天日报，直接追加
+                String newSummary = summary + "\n\n" + todayEntry;
+                if (newSummary.length() > 5000) {
+                    newSummary = "…（截断）" + newSummary.substring(newSummary.length() - 4500);
+                }
+                profile.setSummary(newSummary.trim());
             }
-            profile.setSummary(newSummary);
 
             // ⑨b: 全字段 null-safe 更新（只更新 AI 输出的字段）
             if (profileUpdates != null) {

@@ -852,6 +852,7 @@ public class PlanningService {
         if (request.getEndDate() != null) { changes.add(Map.of("field", "end_date", "old", phase.getEndDate() != null ? phase.getEndDate().toString() : "", "new", request.getEndDate().toString())); phase.setEndDate(request.getEndDate()); }
         if (request.getStatus() != null) { changes.add(Map.of("field", "status", "old", phase.getStatus() != null ? phase.getStatus() : "", "new", request.getStatus())); phase.setStatus(request.getStatus()); }
         if (request.getDailyHours() != null) { changes.add(Map.of("field", "daily_hours", "old", phase.getDailyHours() != null ? phase.getDailyHours().toString() : "null", "new", request.getDailyHours().toString())); phase.setDailyHours(request.getDailyHours()); }
+		if (request.getProgress() != null) { phase.setProgress(request.getProgress()); }
         planPhaseMapper.updateById(phase);
 
         String desc = changes.isEmpty() ? "更新阶段: " + phase.getName()

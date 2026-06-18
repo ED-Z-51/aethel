@@ -31,12 +31,12 @@ export const useAuthStore = defineStore("auth", {
         this.isLoggedIn = true
         return null
       }
-      return res.message || "µÇÂ¼Ê§°Ü"
+      return res.message || "ç™»å½•å¤±è´¥"
     },
     async register(username, password, email) {
       const res = await authApi.register(username, password, email)
       if (res.code === 200) return null
-      return res.message || "×¢²áÊ§°Ü"
+      return res.message || "æ³¨å†Œå¤±è´¥"
     },
     logout() {
       clearToken()

@@ -1,6 +1,7 @@
 package com.aethel.service;
 
 import com.aethel.mapper.DailyReportMapper;
+import com.aethel.mapper.PlanTaskMapper;
 import com.aethel.mapper.PomodoroRecordMapper;
 import com.aethel.mapper.TaskCompletionMapper;
 import com.aethel.mapper.TodoMapper;
@@ -21,6 +22,7 @@ public class ReportsService {
     private final TodoMapper todoMapper;
     private final PomodoroRecordMapper pomodoroRecordMapper;
     private final TaskCompletionMapper taskCompletionMapper;
+    private final PlanTaskMapper planTaskMapper;
     private final LLMService llmService;
     private final DailyReportMapper dailyReportMapper;
 
@@ -34,7 +36,11 @@ public class ReportsService {
         Map<String, Object> todoStats = getTodoStats(userId, date);
         long totalTasks = ((Number) todoStats.get("total")).longValue();
         long completedTasks = ((Number) todoStats.get("completed")).longValue();
-        double completionRate = totalTasks > 0 ? (double) completedTasks / totalTasks : 0.0;
+        long totalEstimated = ((Number) todoStats.getOrDefault("total_estimated", 0)).longValue();
+        long completedEstimated = ((Number) todoStats.getOrDefault("completed_estimated", 0)).longValue();
+        double completionRate = totalEstimated > 0
+                ? (double) completedEstimated / totalEstimated
+                : (totalTasks > 0 ? (double) completedTasks / totalTasks : 0.0);
 
         Map<String, Object> stats = new LinkedHashMap<>();
         stats.put("completion_rate", Math.round(completionRate * 100.0) / 100.0);
@@ -71,6 +77,26 @@ public class ReportsService {
         long total = todos.size();
         long completed = todos.stream()
                 .filter(t -> "completed".equals(t.getStatus())).count();
+        long totalEstimated = todos.stream()
+                .mapToLong(t -> t.getEstimatedMinutes() != null ? t.getEstimatedMinutes() : 0).sum();
+        // 手动 Todo：番茄钟在勾选完成之前→用实际，之后→用预计
+        long completedEstimated = 0;
+        for (var t : todos) {
+            if (!"completed".equals(t.getStatus())) continue;
+            long est = t.getEstimatedMinutes() != null ? t.getEstimatedMinutes() : 0;
+            if (t.getCompletedAt() != null) {
+                String taskId = t.getTodoId() != null ? t.getTodoId() : t.getPlanTaskId();
+                java.time.LocalDateTime firstPomo = taskId != null ? pomodoroRecordMapper.findFirstPomodoroByTaskAndDate(userId, taskId, date) : null;
+                if (firstPomo != null && firstPomo.isBefore(t.getCompletedAt())) {
+                    long actualMin = pomodoroRecordMapper.sumDurationByTaskAndDate(userId, taskId, date) / 60;
+                    completedEstimated += Math.min(actualMin, est);
+                } else {
+                    completedEstimated += est;
+                }
+            } else {
+                completedEstimated += est;
+            }
+        }
 
         // v2.2: 合入 task_completions（daily_recurring 的按天完成记录）
         var completions = taskCompletionMapper.findByUserIdAndDate(userId, date);
@@ -79,9 +105,39 @@ public class ReportsService {
                 .filter(c -> Boolean.TRUE.equals(c.getCompleted()))
                 .count();
 
+        // daily_recurring：番茄钟在勾选完成之前→用实际，之后→用预计
+        long dailyEstimated = 0;
+        long dailyCompletedEstimated = 0;
+        try {
+            for (var tc : completions) {
+                var pt = planTaskMapper.selectById(tc.getPlanTaskId());
+                if (pt != null && pt.getEstimatedMinutes() != null) {
+                    dailyEstimated += pt.getEstimatedMinutes();
+                    if (Boolean.TRUE.equals(tc.getCompleted())) {
+                        long est = pt.getEstimatedMinutes();
+                        if (tc.getCompletedAt() != null) {
+                            java.time.LocalDateTime firstPomo = pomodoroRecordMapper.findFirstPomodoroByTaskAndDate(userId, pt.getTaskId(), date);
+                            if (firstPomo != null && firstPomo.isBefore(tc.getCompletedAt())) {
+                                long actualMin = pomodoroRecordMapper.sumDurationByTaskAndDate(userId, pt.getTaskId(), date) / 60;
+                                dailyCompletedEstimated += Math.min(actualMin, est);
+                            } else {
+                                dailyCompletedEstimated += est;
+                            }
+                        } else {
+                            dailyCompletedEstimated += est;
+                        }
+                    }
+                }
+            }
+        } catch (Exception e) {
+            log.warn("获取 daily_recurring 预计时长失败: {}", e.getMessage());
+        }
+
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("total", total + completionTotal);
         result.put("completed", completed + completionDone);
+        result.put("total_estimated", totalEstimated + dailyEstimated);
+        result.put("completed_estimated", completedEstimated + dailyCompletedEstimated);
         return result;
     }
 

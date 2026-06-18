@@ -1129,3 +1129,123 @@ f186716 refactor: 统一plan_tasks.type→task_category，废弃type字段
 ```
 def36a8 refactor(db): 移除adjustments表和所有相关代码（规划已转手动模式）
 ```
+
+---
+
+## 2026-06-17 Session 23 — 前端迁移：Next.js → Vue 3（框架搭建 + 页面映射）
+
+### 背景
+用户决定将前端从 Next.js (TypeScript) 迁移到 Vue 3 (JavaScript)，以降低维护复杂度。
+
+### 做了什么
+
+**Vue 3 项目初始化**
+- 创建 `frontend-vue/` 目录，使用 Vite + Vue 3 + Pinia + Tailwind CSS 栈
+- 配置 `vite.config.js`（API 代理到 localhost:8080）
+- 配置 `tailwind.config.js` + `postcss.config.js`
+- 创建 `package.json`（vue 3.4, vue-router 4.3, pinia 2.1, tailwindcss 3.4）
+
+**基础设施搭建**
+- `src/main.js` — Vue 应用入口，挂载 router + pinia
+- `src/App.vue` — 根组件（AuthInitializer + `<router-view>`）
+- `src/router/index.js` — 14 条路由，含导航守卫（需要认证的页面自动跳转 /login）
+- `src/store/index.js` — Pinia 三 store（ThemeStore + AuthStore + ConversationStore）
+- `src/api/index.js` — 统一 API 调用层（Token 管理 + 401 拦截 + 超时控制 + snake_case 转换）
+- `src/assets/globals.css` — Tailwind 指令 + 全局基础样式
+- `src/utils/helpers.js` — `getLocalDateStr()` 工具函数
+
+**14 个视图页面全部映射完成**
+| 页面 | Vue 文件 | 对应原 Next.js |
+|:-----|:---------|:--------------|
+| 仪表盘 | Dashboard.vue | page.tsx |
+| AI 对话 | Chat.vue | chat/page.tsx |
+| 我的规划 | Planning.vue | planning/page.tsx |
+| 日历 | Calendar.vue | calendar/page.tsx |
+| 番茄钟 | Timer.vue | timer/page.tsx |
+| Todo | Todos.vue | todos/page.tsx |
+| 定制 Agent | Agents.vue | agents/page.tsx |
+| Agent 对话 | AgentChat.vue | agents/[agentId]/page.tsx |
+| 数据报告 | Reports.vue | reports/page.tsx |
+| 个人中心 | Profile.vue | profile/page.tsx |
+| 设置 | Settings.vue | settings/page.tsx |
+| 工具 | Tools.vue | tools/page.tsx |
+| 登录 | Login.vue | auth/login/page.tsx |
+| 注册 | Register.vue | auth/register/page.tsx |
+
+**6 个组件映射完成**
+- AppLayout.vue / Sidebar.vue / TopBar.vue / AuthInitializer.vue / ConversationList.vue / SettingsMenu.vue
+
+### 编译状态
+- ✅ `vite dev` 启动正常
+
+### 决策记录
+- **Vue 3 + JavaScript 而非 TypeScript**：降低复杂度，api 层用 snakeToCamel 函数代替类型定义
+- **Pinia 替代 Zustand**：Vue 3 推荐的官方状态管理
+- **删除 frontend/ 目录**：旧 Next.js 代码不再需要，git 跟踪已移除
+
+---
+
+## 2026-06-17~18 Session 24+ — Vue 页面逐文件复刻与 Bug 修复
+
+### 做了什么
+- **逐文件复刻 UI**：Batch 1（Layout/Sidebar/TopBar/Dashboard/Login/Register）→ Batch 2（Timer/Todos/Calendar/Tools/Settings/Reports）→ Batch 3（Planning/Agents/AgentChat/Profile）→ Batch 4（Chat 完整重写）
+- **修复编码问题**：Login/Register 页面 UI 修复 + 中文乱码修复（ANSI→UTF-8）
+- **Agents + AgentChat 重写**：角色模板 / 多会话 / 对话列表
+- **Profile 修复**：标签校正弹窗 + 置信度徽章 + 优势/弱点标签展示
+- **Timer 修复**：visibilitychange 切回刷新 + handleCancel 中断 + 暂停读秒修复 + 重置同步后端 + loading 转圈修复
+- **Sidebar 修复**：展开箭头合并到定制 Agent 选项内 + `@click.prevent` 防止路由导航
+- **Chat 修复**：初始加载卡转圈修复 + 日报模式自动保存 + 保存失败显示后端错误消息
+- **Planning 修复**：daily_hours 浮点数支持 + `@Min` Double 类型修复 + 历史版本按钮去除 + ANSI中文乱码修复 + whitespace-nowrap
+
+### 当前进度
+- Vue 迁移：✅ 14 页面全部就绪
+- 已知 Bug：逐步修复中
+
+---
+
+## 2026-06-18 Session 25+ — 后端时间加权完成率 + Agent 报告状态机重构 + 仪表盘重构
+
+### 做了什么
+
+**后端改动（时间加权完成率）**
+- `Todo.java` 实体新增 `estimatedMinutes` 字段
+- `TodoService.java` — createTodo/updateTodo 支持 estimatedMinutes；dailySummary 新增时间加权完成率（番茄钟在勾选前→用实际时长，后→用预计时长）
+- `TodoController.java` — 创建/更新端点解析 `estimated_minutes` 请求参数
+- `PomodoroRecordMapper.java` — 新增 `findFirstPomodoroByTaskAndDate()` + `sumDurationByTaskAndDate()`
+- `TaskCompletionMapper.java` — 新增 `findByUserAndTaskAndDate()`
+- `schema.sql` + `migration.sql` — todos 表新增 `estimated_minutes` 列
+
+**后端改动（Agent 报告状态机重构）**
+- 状态流转：`new`（新建，未讨论）→ `in_info_package`（已在信息包中）→ `archived`（被新报告取代）
+- `AgentReport` 注释更新
+- `AgentReportService` — 生成报告时旧 `in_info_package` 报告 → `archived`；手动同步 → `in_info_package`；getPendingReports 查 `new` 状态
+- `AgentMapper` — 新增 `findLinkedByUserId()`
+- `AgentReportMapper` — 新增 `findLatestByAgentId()`
+- `MemoryService` — System Prompt 新增【定制Agent能力报告】区块，每次对话后转换 `new`→`in_info_package`；自笔记中也转换
+- `AgentController` — 简化 daily-review 流程，移除 `has_report_suggestions` 上下文
+
+**后端改动（Dashboard/Reports 增强）**
+- `DashboardService` — 时间加权完成率 + `phases` 全阶段数据 + `tagsDistribution` 精力分配 + `dailyCompletion` 效率日历60天
+- `ReportsService` — 时间加权完成率
+- `UpdatePhaseRequest` + `PlanningService` — 支持 progress 字段
+
+**前端 Vue 改动**
+- `api/index.js` — updatePhase 支持 progress 字段；修复中文注释编码
+- `Dashboard.vue` — 仪表盘重构：效率日历改为按月切换（左右箭头）、饼图布局优化、甘特图定高滚动
+- `Todos.vue` — 进度条改为时间加权显示（分钟数）、新增预计时长输入框
+- `store/index.js` / `helpers.js` / `globals.css` — 修复中文注释编码
+
+### 编译状态
+- ✅ Maven compile 通过
+- ✅ 前端 vite dev 通过
+
+### 当前进度
+- 前端 Vue 迁移：✅ 100%（14 页面 + 全部组件）
+- 后端增强（时间加权完成率 + Agent 报告状态机）：✅ 完成
+- 未提交改动：24 个文件，等待本 Session 提交
+
+### 已知问题
+- CLAUDE.md 仍描述旧 Next.js 前端结构，需同步更新
+- `frontend/` 旧目录已删除，需确认可安全清理
+
+---

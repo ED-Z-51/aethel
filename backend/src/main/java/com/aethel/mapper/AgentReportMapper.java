@@ -25,6 +25,9 @@ public interface AgentReportMapper extends BaseMapper<AgentReport> {
     @Select("SELECT * FROM agent_reports WHERE user_id = #{userId} ORDER BY created_at DESC LIMIT #{limit}")
     List<AgentReport> findRecentByUserId(@Param("userId") String userId, @Param("limit") int limit);
 
+    @Select("SELECT * FROM agent_reports WHERE agent_id = #{agentId} ORDER BY created_at DESC LIMIT 1")
+    AgentReport findLatestByAgentId(@Param("agentId") String agentId);
+
     @org.apache.ibatis.annotations.Delete("DELETE FROM agent_reports WHERE agent_id = #{agentId}")
     int deleteByAgentId(@Param("agentId") String agentId);
 }

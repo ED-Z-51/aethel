@@ -49,6 +49,9 @@ public class Todo {
     /** 截止日期 */
     private LocalDate dueDate;
 
+    /** 预计时长（分钟），0 表示未设置 */
+    private Integer estimatedMinutes;
+
     /** 创建时间 */
     private LocalDateTime createdAt;
 
