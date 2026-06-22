@@ -17,6 +17,8 @@ public class TaskChangeLog {
     private String userId;
     private String targetType;
     private String targetId;
+    private String planId;
+    private String planVersion;
     private String action;
     private String changes;
     private String summary;

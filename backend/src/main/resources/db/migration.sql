@@ -29,6 +29,14 @@ ALTER TABLE agent_reports MODIFY COLUMN status VARCHAR(20) DEFAULT 'new';
 UPDATE agent_reports SET status = 'new' WHERE status = 'pending';
 UPDATE agent_reports SET status = 'in_info_package' WHERE status = 'synced';
 
+-- 2026-06-22: 规划版本绑定。已有库执行时若列已存在，可忽略 Duplicate column 报错。
+ALTER TABLE plan_phases ADD COLUMN plan_version VARCHAR(10) DEFAULT 'v1.0' COMMENT '所属规划版本' AFTER plan_id;
+ALTER TABLE plan_tasks ADD COLUMN plan_version VARCHAR(10) DEFAULT 'v1.0' COMMENT '所属规划版本' AFTER plan_id;
+ALTER TABLE task_change_log ADD COLUMN plan_id VARCHAR(36) DEFAULT NULL COMMENT '关联规划ID' AFTER target_id;
+ALTER TABLE task_change_log ADD COLUMN plan_version VARCHAR(10) DEFAULT NULL COMMENT '关联规划版本' AFTER plan_id;
+ALTER TABLE task_completions ADD COLUMN plan_id VARCHAR(36) DEFAULT NULL COMMENT '任务所属规划ID快照' AFTER plan_task_id;
+ALTER TABLE task_completions ADD COLUMN plan_version VARCHAR(10) DEFAULT NULL COMMENT '任务所属规划版本快照' AFTER plan_id;
+
 -- ============================================================
 -- daily_reports 表：日报历史
 -- ============================================================

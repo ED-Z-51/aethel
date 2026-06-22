@@ -31,6 +31,7 @@ public class CalendarService {
     private final TodoMapper todoMapper;
     private final UserProfileMapper userProfileMapper;
     private final TaskCompletionMapper taskCompletionMapper;
+    private final TaskAggregationService taskAggregationService;
 
     public Map<String, Object> getCalendarPhases() {
         String userId = getCurrentUserId();
@@ -253,6 +254,10 @@ public class CalendarService {
                 item.put("estimated_minutes", wk.getEstimatedMinutes());
                 items.add(item);
             }
+
+            items = taskAggregationService.getDailySnapshot(userId, date).getItems().stream()
+                    .map(TaskAggregationService.TaskItem::toCalendarMap)
+                    .toList();
 
             String dateStr = date.toString();
             long completed = items.stream().filter(i -> Boolean.TRUE.equals(i.get("completed"))).count();

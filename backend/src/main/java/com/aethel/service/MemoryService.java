@@ -63,6 +63,8 @@ public class MemoryService {
     private final AgentMapper agentMapper;
     private final DailyReportMapper dailyReportMapper;
     private final LLMService llmService;
+    private final InfoPackageUpdateService infoPackageUpdateService;
+    private final TaskAggregationService taskAggregationService;
 
     // ── 自笔记机制（Fix 8）：消息计数与上次触发时间 ──
     private final Map<String, Integer> userMessageCounter = new java.util.concurrent.ConcurrentHashMap<>();
@@ -564,6 +566,34 @@ public class MemoryService {
     }
 
     private DailyTaskSnapshot buildDailyTaskSnapshot(String userId, LocalDate date) {
+        DailyTaskSnapshot snapshot = new DailyTaskSnapshot();
+        TaskAggregationService.DailyTaskSnapshot source = taskAggregationService.getDailySnapshot(userId, date);
+        snapshot.total = source.getTotal();
+        snapshot.completed = source.getCompleted();
+        snapshot.manual = source.getManual();
+        snapshot.dailyRecurring = source.getDailyRecurring();
+        snapshot.weekly = source.getWeekly();
+        for (TaskAggregationService.TaskItem item : source.getItems()) {
+            snapshot.items.add(toDailyTaskItem(item));
+        }
+        for (TaskAggregationService.TaskItem item : source.getIgnoredItems()) {
+            snapshot.ignoredItems.add(toDailyTaskItem(item));
+        }
+        return snapshot;
+    }
+
+    private DailyTaskItem toDailyTaskItem(TaskAggregationService.TaskItem source) {
+        DailyTaskItem item = new DailyTaskItem();
+        item.title = nullToEmpty(source.getTitle());
+        item.source = source.getSource();
+        item.sourceLabel = source.getSourceLabel();
+        item.completed = source.isCompleted();
+        item.estimatedMinutes = source.getEstimatedMinutes();
+        item.phaseName = source.getPhaseName();
+        return item;
+    }
+
+    private DailyTaskSnapshot buildDailyTaskSnapshotLegacy(String userId, LocalDate date) {
         DailyTaskSnapshot snapshot = new DailyTaskSnapshot();
         Set<String> seenTitles = new HashSet<>();
 
@@ -1085,8 +1115,6 @@ public class MemoryService {
         // 异步执行，不阻塞对话响应
         CompletableFuture.runAsync(() -> {
             try {
-                // 始终检查并转换 Agent 报告（不受自笔记冷却影响）
-                tryTransitionAgentReports(userId);
                 // 自笔记
                 innerTriggerSelfNote(userId, conversationId);
             } catch (Exception e) {
@@ -1095,189 +1123,27 @@ public class MemoryService {
         });
     }
 
-    /**
-     * 将关联主目标的 Agent 中 status='new' 的报告转为 in_info_package。
-     * 每次对话后都会执行，不受自笔记 2h 冷却影响。
-     */
-    private void tryTransitionAgentReports(String userId) {
-        try {
-            List<com.aethel.entity.Agent> linkedAgents = agentMapper.findLinkedByUserId(userId);
-            for (var agent : linkedAgents) {
-                com.aethel.entity.AgentReport latest = agentReportMapper.findLatestByAgentId(agent.getAgentId());
-                if (latest != null && "new".equals(latest.getStatus())) {
-                    latest.setStatus("in_info_package");
-                    latest.setSyncedAt(LocalDateTime.now());
-                    agentReportMapper.updateById(latest);
-                    log.info("Agent {} 报告 {} 已转为 in_info_package", agent.getAgentId(), latest.getReportId());
-                }
-            }
-        } catch (Exception e) {
-            log.warn("转换Agent报告状态失败: {}", e.getMessage());
-        }
-    }
-
     private void innerTriggerSelfNote(String userId, String conversationId) {
         try {
-            // 1. 计数
             int count = userMessageCounter.getOrDefault(userId, 0) + 1;
             userMessageCounter.put(userId, count);
 
             LocalDateTime lastTrigger = userLastSelfNote.get(userId);
             LocalDateTime now = LocalDateTime.now();
-
-            // 2. 检查阈值
             boolean thresholdMet = count >= SELF_NOTE_MESSAGE_THRESHOLD;
-            boolean cooldownElapsed = (lastTrigger == null)
+            boolean cooldownElapsed = lastTrigger == null
                     || ChronoUnit.HOURS.between(lastTrigger, now) >= SELF_NOTE_COOLDOWN_HOURS;
-
             if (!thresholdMet || !cooldownElapsed) {
-                return; // 条件不满足，跳过
-            }
-
-            // 3. 条件满足，触发自笔记
-            log.info("触发生成用户 {} 的自笔记（已累计 {} 条消息）", userId, count);
-
-            // 3a. 获取最近3条会话的消息
-            List<String> recentConvIds = chatMessageMapper.findRecentConversations(userId, 3);
-            StringBuilder convText = new StringBuilder();
-            for (String cid : recentConvIds) {
-                List<ChatMessage> msgs = chatMessageMapper.findByConversationId(cid, userId);
-                for (ChatMessage m : msgs) {
-                    convText.append(m.getRole()).append(": ").append(m.getContent()).append("\n");
-                }
-            }
-
-            if (convText.isEmpty()) {
-                log.warn("用户 {} 无对话历史，跳过自笔记", userId);
                 return;
             }
 
-            // 3b. 获取当前画像
-            UserProfile profile = userProfileMapper.findByUserId(userId);
-            String currentProfileJson = profile != null ? buildProfileSummary(profile) : "尚无画像";
-
-            // 3c. 调 LLM 生成更新
-            String prompt = "你是一个用户画像更新助手。当前画像如下：\n\n"
-                    + currentProfileJson + "\n\n"
-                    + "以下是用户最近的对话内容：\n" + convText + "\n\n"
-                    + "请根据对话内容，判断是否需要更新用户画像。如果需要，输出以下格式的 JSON（仅输出 JSON，不要 markdown 代码块）：\n"
-                    + "{\n"
-                    + "  \"needs_update\": true/false,\n"
-                    + "  \"summary_update\": \"只写本轮新增或修正的信息包片段，不要复述完整信息包（如有变化）\",\n"
-                    + "  \"goal\": \"更新后的目标（如果用户修正或细化了目标）\",\n"
-                    + "  \"target_school\": \"更新后的目标院校（如果用户提到）\",\n"
-                    + "  \"target_major\": \"更新后的目标专业（如果用户提到）\",\n"
-                    + "  \"background\": \"更新后的个人背景（如果对话揭示了新信息）\",\n"
-                    + "  \"strength_tags\": \"更新后的优势标签JSON（如有变化）\",\n"
-                    + "  \"weakness_tags\": \"更新后的弱点标签JSON（如有变化）\",\n"
-                    + "  \"current_phase\": \"更新后的当前阶段（如果用户提到阶段进展）\",\n"
-                    + "  \"daily_capacity\": \"更新后的每日可用小时数（如果用户提到作息变化）\",\n"
-                    + "  \"strategy_notes\": \"更新后的策略（如有变化）\",\n"
-                    + "  \"risk_factors\": \"更新后的风险点（如有变化）\"\n"
-                    + "}\n"
-                    + "规则：只输出【有变化】的字段，没有变化就不要输出该字段。\n"
-                    + "summary_update 是增量笔记，系统会追加或合并到原有信息包；不要用一两句话覆盖完整信息包。\n"
-                    + "如果不需要更新，设置 needs_update=false（此时可忽略其他字段）。";
-
-            String llmResponse = llmService.chatWithSystem(prompt, "请分析对话内容并更新画像");
-
-            if (llmResponse == null || llmResponse.isBlank()) {
-                log.warn("自笔记 LLM 返回空，跳过");
-                return;
-            }
-
-            // 3d. 解析 LLM 响应，更新画像
-            String cleanJson = llmResponse.contains("```")
-                    ? llmResponse.replaceAll("(?s)```(?:json)?\\s*", "").trim()
-                    : llmResponse;
-
-            com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
-            var root = mapper.readTree(cleanJson);
-
-            if (!root.has("needs_update") || !root.get("needs_update").asBoolean()) {
-                log.info("自笔记判断用户 {} 画像无需更新", userId);
-                userMessageCounter.put(userId, 0); // 重置计数
-                userLastSelfNote.put(userId, now);
-                return;
-            }
-
-            // 执行更新 — 全字段 null-safe 解析
-            if (profile == null) {
-                profile = new UserProfile();
-                profile.setUserId(userId);
-                profile.setCreatedAt(now);
-                profile.setVersion("v1.0");
-            }
-
-            if (root.has("summary_update") && !root.get("summary_update").isNull()) {
-                appendSummaryUpdate(profile, root.get("summary_update").asText(), now);
-            } else if (root.has("summary") && !root.get("summary").isNull()) {
-                appendSummaryUpdate(profile, root.get("summary").asText(), now);
-            }
-            if (root.has("goal") && !root.get("goal").isNull()) {
-                profile.setGoal(root.get("goal").asText());
-            }
-            if (root.has("target_school") && !root.get("target_school").isNull()) {
-                profile.setTargetSchool(root.get("target_school").asText());
-            }
-            if (root.has("target_major") && !root.get("target_major").isNull()) {
-                profile.setTargetMajor(root.get("target_major").asText());
-            }
-            if (root.has("background") && !root.get("background").isNull()) {
-                profile.setBackground(root.get("background").asText());
-            }
-            if (root.has("strength_tags") && !root.get("strength_tags").isNull()) {
-                profile.setStrengthTags(root.get("strength_tags").asText());
-            }
-            if (root.has("weakness_tags") && !root.get("weakness_tags").isNull()) {
-                profile.setWeaknessTags(root.get("weakness_tags").asText());
-            }
-            if (root.has("current_phase") && !root.get("current_phase").isNull()) {
-                profile.setCurrentPhase(root.get("current_phase").asText());
-            }
-            if (root.has("daily_capacity") && !root.get("daily_capacity").isNull()) {
-                profile.setDailyCapacity(java.math.BigDecimal.valueOf(root.get("daily_capacity").asDouble()));
-            }
-            if (root.has("strategy_notes") && !root.get("strategy_notes").isNull()) {
-                profile.setStrategyNotes(root.get("strategy_notes").asText());
-            }
-            if (root.has("risk_factors") && !root.get("risk_factors").isNull()) {
-                profile.setRiskFactors(root.get("risk_factors").asText());
-            }
-
-            profile.setLastUpdated(now);
-            profile.setVersion(incrementVersion(profile.getVersion() != null ? profile.getVersion() : "v1.0"));
-
-            if (profile.getProfileId() != null) {
-                userProfileMapper.updateById(profile);
-            } else {
-                userProfileMapper.insert(profile);
-            }
-
-            // 自笔记触发 → 将关联主目标的 Agent 中 status='new' 的报告转为 in_info_package
-            try {
-                List<com.aethel.entity.Agent> linkedAgents = agentMapper.findLinkedByUserId(userId);
-                for (var agent : linkedAgents) {
-                    com.aethel.entity.AgentReport latest = agentReportMapper.findLatestByAgentId(agent.getAgentId());
-                    if (latest != null && "new".equals(latest.getStatus())) {
-                        latest.setStatus("in_info_package");
-                        latest.setSyncedAt(LocalDateTime.now());
-                        agentReportMapper.updateById(latest);
-                        log.info("Agent {} 报告 {} 已通过自笔记转为 in_info_package", agent.getAgentId(), latest.getReportId());
-                    }
-                }
-            } catch (Exception e) {
-                log.warn("自笔记更新Agent报告状态失败: {}", e.getMessage());
-            }
-
-            log.info("用户 {} 自笔记完成，画像已更新", userId);
-
-            // 重置计数和触发时间
+            boolean updated = infoPackageUpdateService.updateFullInfoPackage(
+                    userId, conversationId, assembleSystemPrompt(userId));
+            log.info("用户 {} 自笔记完整信息包更新完成，updated={}", userId, updated);
             userMessageCounter.put(userId, 0);
             userLastSelfNote.put(userId, now);
-
         } catch (Exception e) {
-            log.error("自笔记失败: {}", e.getMessage());
+            log.error("自笔记完整信息包更新失败: {}", e.getMessage());
         }
     }
 

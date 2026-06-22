@@ -1299,3 +1299,23 @@ def36a8 refactor(db): 移除adjustments表和所有相关代码（规划已转�
 - 本轮涉及接口：`GET /api/reports/daily`、`GET /api/reports/period`、`GET /api/agents/reports/pending`
 
 ---
+
+---
+
+## 2026-06-22 Session 28 - Task Aggregation, Plan Versioning, Info Package Update
+
+### Did
+- Added `TaskAggregationService` as the shared daily task aggregation path for manual todos, daily recurring tasks, and weekly tasks; reused it from Todo, Calendar, Dashboard, Reports, and Memory prompt snapshots.
+- Added plan version binding to phases, tasks, completions, and task change logs; planning creation/update now writes the active plan version and task change logs backfill plan/version context.
+- Reworked self-note profile maintenance into full info-package regeneration with review before save via `InfoPackageUpdateService`; removed the `summary_update` incremental prompt path from the active self-note flow.
+- Adjusted Agent report state timing: new reports remain `new` until a reviewed info package is saved, then code promotes included reports to `in_info_package` and archives the previous `in_info_package` report for the same Agent.
+- Fixed `TaskCompletionMapper` delete annotation and kept item 10 (running pomodoro old task_id cleanup) out of this repair round per user instruction.
+
+### Validation
+- `mvn -q compile` passed.
+- `npm --prefix frontend-vue run build` passed.
+- `git diff --check` passed.
+
+### Notes
+- SAVE_PLAN remains only as compatibility cleanup / extract-plan negative instruction; planning confirmation continues through the top chat confirm button and extract-plan path.
+- Item 10 was intentionally not implemented in this session.

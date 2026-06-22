@@ -2,6 +2,7 @@ package com.aethel.mapper;
 
 import com.aethel.entity.TaskCompletion;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
@@ -57,12 +58,12 @@ public interface TaskCompletionMapper extends BaseMapper<TaskCompletion> {
                                           @Param("date") LocalDate date);
 
     /** Fix 3: 删除 ignored（completed=false）记录 */
-    @Select("DELETE FROM task_completions WHERE user_id = #{userId} AND plan_task_id = #{planTaskId} AND completion_date = #{date} AND completed = FALSE")
+    @Delete("DELETE FROM task_completions WHERE user_id = #{userId} AND plan_task_id = #{planTaskId} AND completion_date = #{date} AND completed = FALSE")
     void deleteIgnoredByUserAndTaskAndDate(@Param("userId") String userId,
                                             @Param("planTaskId") String planTaskId,
                                             @Param("date") LocalDate date);
 
-    @Select("DELETE FROM task_completions WHERE user_id = #{userId} AND plan_task_id = #{planTaskId} AND completion_date = #{date}")
+    @Delete("DELETE FROM task_completions WHERE user_id = #{userId} AND plan_task_id = #{planTaskId} AND completion_date = #{date}")
     void deleteByUserAndTaskAndDate(@Param("userId") String userId,
                                      @Param("planTaskId") String planTaskId,
                                      @Param("date") LocalDate date);

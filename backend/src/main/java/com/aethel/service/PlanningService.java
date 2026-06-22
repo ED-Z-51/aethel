@@ -448,6 +448,7 @@ public class PlanningService {
         List<Plan> existingActive = planMapper.findByUserIdAndStatus(userId, "active");
         Plan plan;
         String planId;
+        String planVersion;
         LocalDate psd = LocalDate.now();
 
         Map<String, PlanPhase> existingPhaseMap = new LinkedHashMap<>();
@@ -459,6 +460,8 @@ public class PlanningService {
             plan.setDurationWeeks(request.getDurationWeeks());
             plan.setDailyHours(request.getDailyHours() != null ? BigDecimal.valueOf(request.getDailyHours()) : null);
             plan.setCurrentLevel(request.getCurrentLevel());
+            planVersion = incrementPlanVersion(plan.getVersion());
+            plan.setVersion(planVersion);
             plan.setUpdatedAt(LocalDateTime.now());
 
             // 按名称索引现有阶段
@@ -497,7 +500,8 @@ public class PlanningService {
             plan.setDurationWeeks(request.getDurationWeeks());
             plan.setDailyHours(request.getDailyHours() != null ? BigDecimal.valueOf(request.getDailyHours()) : null);
             plan.setCurrentLevel(request.getCurrentLevel());
-            plan.setStatus("active"); plan.setVersion("v1.0");
+            planVersion = "v1.0";
+            plan.setStatus("active"); plan.setVersion(planVersion);
             plan.setCreatedAt(LocalDateTime.now()); plan.setUpdatedAt(LocalDateTime.now());
             planMapper.insert(plan);
             planId = plan.getPlanId();
@@ -517,6 +521,7 @@ public class PlanningService {
                 phase.setPlanId(planId);
                 phase.setName(phaseName);
             }
+            phase.setPlanVersion(planVersion);
             phase.setDescription((String) pd.getOrDefault("description", ""));
             phase.setWeekStart(ws); phase.setWeekEnd(we);
             if (pd.containsKey("daily_hours") && pd.get("daily_hours") != null) {
@@ -551,6 +556,7 @@ public class PlanningService {
                 String fullTitle = title + (target.isEmpty() ? "" : " → " + target);
                 PlanTask t = new PlanTask();
                 t.setPhaseId(pid); t.setPlanId(planId);
+                t.setPlanVersion(planVersion);
                 t.setTitle(fullTitle);
                 t.setTaskCategory("phase_goal");
                 t.setPriority("P0");
@@ -563,6 +569,7 @@ public class PlanningService {
             for (Map<String, Object> dd : dailyData) {
                 PlanTask t = new PlanTask();
                 t.setPhaseId(pid); t.setPlanId(planId);
+                t.setPlanVersion(planVersion);
                 t.setTitle((String) dd.getOrDefault("title", "任务"));
                 t.setTaskCategory("daily_recurring");
                 t.setPriority((String) dd.getOrDefault("priority", "P1"));
@@ -576,6 +583,7 @@ public class PlanningService {
             for (Map<String, Object> md : msData) {
                 PlanTask t = new PlanTask();
                 t.setPhaseId(pid); t.setPlanId(planId);
+                t.setPlanVersion(planVersion);
                 t.setTitle((String) md.getOrDefault("title", "事件"));
                 t.setTaskCategory("milestone");
                 t.setPriority("P0");
@@ -594,6 +602,7 @@ public class PlanningService {
                 for (Map<String, Object> td : tasksData) {
                     PlanTask t = new PlanTask();
                     t.setPhaseId(pid); t.setPlanId(planId);
+                    t.setPlanVersion(planVersion);
                     t.setTitle((String) td.getOrDefault("title", "任务"));
                     t.setTaskCategory(convertLegacyType((String) td.getOrDefault("type", "daily")));
                     t.setPriority((String) td.getOrDefault("priority", "P1"));
@@ -813,6 +822,7 @@ public class PlanningService {
 
         PlanPhase phase = new PlanPhase();
         phase.setPlanId(request.getPlanId());
+        phase.setPlanVersion(plan.getVersion() != null ? plan.getVersion() : "v1.0");
         phase.setName(request.getName());
         phase.setDescription(request.getDescription());
         phase.setWeekStart(request.getWeekStart());
@@ -899,6 +909,7 @@ public class PlanningService {
         PlanTask task = new PlanTask();
         task.setPhaseId(request.getPhaseId());
         task.setPlanId(request.getPlanId());
+        task.setPlanVersion(plan.getVersion() != null ? plan.getVersion() : "v1.0");
         task.setTitle(request.getTitle());
         task.setPriority(request.getPriority() != null ? request.getPriority() : "P1");
         task.setEstimatedMinutes(request.getEstimatedMinutes());
@@ -1022,6 +1033,7 @@ public class PlanningService {
     public Map<String, Object> classifyAndFillPlan(String planId, String userId) {
         Plan plan = planMapper.selectById(planId);
         if (plan == null) throw new IllegalArgumentException("规划不存在");
+        String planVersion = plan.getVersion() != null ? plan.getVersion() : "v1.0";
 
         List<PlanPhase> phases = planPhaseMapper.findByPlanId(planId);
         List<Map<String, Object>> phaseData = new ArrayList<>();
@@ -1129,12 +1141,14 @@ public class PlanningService {
 
                         if (existing != null) {
                             existing.setTaskCategory("phase_goal");
+                            existing.setPlanVersion(existing.getPlanVersion() != null ? existing.getPlanVersion() : planVersion);
                             planTaskMapper.updateById(existing);
                         } else {
                             // 新增阶段目标
                             PlanTask newTask = new PlanTask();
                             newTask.setPhaseId(phaseId);
                             newTask.setPlanId(planId);
+                            newTask.setPlanVersion(planVersion);
                             newTask.setTitle(fullTitle);
                             newTask.setTaskCategory("phase_goal");
                             newTask.setPriority("P0");
@@ -1158,6 +1172,7 @@ public class PlanningService {
 
                         if (existing != null) {
                             existing.setTaskCategory("daily_recurring");
+                            existing.setPlanVersion(existing.getPlanVersion() != null ? existing.getPlanVersion() : planVersion);
                             if (dt.has("estimated_minutes")) {
                                 existing.setEstimatedMinutes(dt.get("estimated_minutes").asInt());
                             }
@@ -1166,6 +1181,7 @@ public class PlanningService {
                             PlanTask newTask = new PlanTask();
                             newTask.setPhaseId(phaseId);
                             newTask.setPlanId(planId);
+                            newTask.setPlanVersion(planVersion);
                             newTask.setTitle(title);
                             newTask.setTaskCategory("daily_recurring");
                             newTask.setPriority("P1");
@@ -1190,6 +1206,7 @@ public class PlanningService {
 
                         if (existing != null) {
                             existing.setTaskCategory("milestone");
+                            existing.setPlanVersion(existing.getPlanVersion() != null ? existing.getPlanVersion() : planVersion);
                             if (ms.has("date")) {
                                 existing.setMilestoneDate(LocalDate.parse(ms.get("date").asText()));
                             }
@@ -1198,6 +1215,7 @@ public class PlanningService {
                             PlanTask newTask = new PlanTask();
                             newTask.setPhaseId(phaseId);
                             newTask.setPlanId(planId);
+                            newTask.setPlanVersion(planVersion);
                             newTask.setTitle(title);
                             newTask.setTaskCategory("milestone");
                             if (ms.has("date")) {
@@ -1218,6 +1236,7 @@ public class PlanningService {
             for (PlanTask t : allTasks) {
                 if (t.getTaskCategory() == null) {
                     t.setTaskCategory("daily_recurring");
+                    t.setPlanVersion(t.getPlanVersion() != null ? t.getPlanVersion() : planVersion);
                     planTaskMapper.updateById(t);
                     dailyCount++;
                 }
@@ -1353,6 +1372,19 @@ public class PlanningService {
      * @param legacyType 旧版 type 值
      * @return 对应的新版 task_category 值，未知值返回 "daily_recurring"
      */
+    private String incrementPlanVersion(String version) {
+        String current = version == null || version.isBlank() ? "v1.0" : version.trim();
+        try {
+            String normalized = current.startsWith("v") ? current.substring(1) : current;
+            String[] parts = normalized.split("\\.");
+            int major = parts.length > 0 ? Integer.parseInt(parts[0]) : 1;
+            int minor = parts.length > 1 ? Integer.parseInt(parts[1]) : 0;
+            return "v" + major + "." + (minor + 1);
+        } catch (Exception e) {
+            return "v1.1";
+        }
+    }
+
     private String convertLegacyType(String legacyType) {
         if (legacyType == null) return "daily_recurring";
         return switch (legacyType) {

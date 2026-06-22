@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 import java.util.List;
 
@@ -27,6 +28,12 @@ public interface AgentReportMapper extends BaseMapper<AgentReport> {
 
     @Select("SELECT * FROM agent_reports WHERE agent_id = #{agentId} ORDER BY created_at DESC LIMIT 1")
     AgentReport findLatestByAgentId(@Param("agentId") String agentId);
+
+    @Select("SELECT * FROM agent_reports WHERE agent_id = #{agentId} AND status = #{status} ORDER BY created_at DESC LIMIT 1")
+    AgentReport findLatestByAgentIdAndStatus(@Param("agentId") String agentId, @Param("status") String status);
+
+    @Update("UPDATE agent_reports SET status = 'archived' WHERE agent_id = #{agentId} AND status = 'in_info_package' AND report_id <> #{reportId}")
+    int archiveInInfoPackageByAgentIdExcept(@Param("agentId") String agentId, @Param("reportId") String reportId);
 
     @org.apache.ibatis.annotations.Delete("DELETE FROM agent_reports WHERE agent_id = #{agentId}")
     int deleteByAgentId(@Param("agentId") String agentId);

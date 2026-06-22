@@ -27,6 +27,8 @@ public class PlanPhase {
     /** 所属规划 ID */
     private String planId;
 
+    private String planVersion;
+
     /** 阶段名称（如"第一阶段：基础夯实"） */
     private String name;
 

@@ -127,20 +127,6 @@ public class AgentReportService {
             report.setStatus("new");
             report.setCreatedAt(LocalDateTime.now());
 
-            // 该 Agent 旧 in_info_package 报告 → archived
-            try {
-                AgentReport oldLatest = agentReportMapper.findLatestByAgentId(agentId);
-                if (oldLatest != null && !oldLatest.getReportId().equals(report.getReportId())
-                        && "in_info_package".equals(oldLatest.getStatus())) {
-                    oldLatest.setStatus("archived");
-                    oldLatest.setSyncedAt(LocalDateTime.now());
-                    agentReportMapper.updateById(oldLatest);
-                    log.info("Agent {} 旧报告 {} 已存档", agentId, oldLatest.getReportId());
-                }
-            } catch (Exception e) {
-                log.warn("归档旧报告失败: {}", e.getMessage());
-            }
-
             agentReportMapper.insert(report);
             log.info("Agent {} 生成报告 {}: {}", agentId, report.getReportId(), reportType);
             return report;
