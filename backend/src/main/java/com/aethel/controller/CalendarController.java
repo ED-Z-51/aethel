@@ -58,6 +58,7 @@ public class CalendarController {
             TaskCompletion tc = new TaskCompletion();
             tc.setUserId(userId);
             tc.setPlanTaskId(planTaskId);
+            applyPlanSnapshot(tc, planTaskId);
             tc.setCompletionDate(date);
             tc.setCompleted(true);
             tc.setCompletedAt(LocalDateTime.now());
@@ -102,6 +103,7 @@ public class CalendarController {
                 TaskCompletion tc = new TaskCompletion();
                 tc.setUserId(userId);
                 tc.setPlanTaskId(planTaskId);
+                applyPlanSnapshot(tc, planTaskId);
                 tc.setCompletionDate(startDate);
                 tc.setCompleted(false);
                 tc.setCompletedAt(LocalDateTime.now());
@@ -112,6 +114,7 @@ public class CalendarController {
                 TaskCompletion tc = new TaskCompletion();
                 tc.setUserId(userId);
                 tc.setPlanTaskId(planTaskId);
+                applyPlanSnapshot(tc, planTaskId);
                 tc.setCompletionDate(startDate);
                 tc.setCompleted(false);
                 tc.setCompletedAt(LocalDateTime.now());
@@ -133,6 +136,7 @@ public class CalendarController {
                 TaskCompletion tc = new TaskCompletion();
                 tc.setUserId(userId);
                 tc.setPlanTaskId(planTaskId);
+                applyPlanSnapshot(tc, planTaskId);
                 tc.setCompletionDate(d);
                 tc.setCompleted(false);
                 tc.setCompletedAt(LocalDateTime.now());
@@ -146,5 +150,13 @@ public class CalendarController {
         }
 
         return ApiResponse.error("无效的 scope 参数，仅支持 today/future");
+    }
+
+    private void applyPlanSnapshot(TaskCompletion completion, String planTaskId) {
+        PlanTask task = planTaskMapper.selectById(planTaskId);
+        if (task != null) {
+            completion.setPlanId(task.getPlanId());
+            completion.setPlanVersion(task.getPlanVersion());
+        }
     }
 }

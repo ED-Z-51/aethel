@@ -120,6 +120,28 @@ public class TaskAggregationService {
         return result;
     }
 
+    public Map<String, Object> summarizeItems(String userId, LocalDate date, List<TaskItem> items) {
+        DailyTaskSnapshot snapshot = new DailyTaskSnapshot();
+        snapshot.setDate(date);
+        for (TaskItem item : safeList(items)) {
+            snapshot.getItems().add(item);
+            snapshot.setTotal(snapshot.getTotal() + 1);
+            if (item.isCompleted()) {
+                snapshot.setCompleted(snapshot.getCompleted() + 1);
+            }
+            if ("manual".equals(item.getSource())) {
+                snapshot.setManual(snapshot.getManual() + 1);
+            } else if ("weekly".equals(item.getSource())) {
+                snapshot.setWeekly(snapshot.getWeekly() + 1);
+            } else if ("daily_recurring".equals(item.getSource())) {
+                snapshot.setDailyRecurring(snapshot.getDailyRecurring() + 1);
+            }
+            addWeight(snapshot, item, userId, date);
+        }
+        snapshot.recalculateRate();
+        return snapshot.toSummaryMap();
+    }
+
     private TaskItem fromTodo(Todo todo, LocalDate date) {
         TaskItem item = new TaskItem();
         item.setId(todo.getTodoId());
@@ -240,6 +262,7 @@ public class TaskAggregationService {
             summary.put("from_manual", manual);
             summary.put("from_daily_recurring", dailyRecurring);
             summary.put("from_weekly", weekly);
+            summary.put("from_planning", dailyRecurring + weekly);
             return summary;
         }
     }

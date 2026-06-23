@@ -42,12 +42,11 @@
 
 | 文件 | 作用 | 更新规则 |
 |------|------|:--------:|
-| `docs/《以太伙伴 Aethel》软件需求规格说明书.md` | 需求定义（🏛️ 约） | 讨论后改 |
-| `docs/《以太伙伴 Aethel》软件设计文档.md` | 架构设计（🏛️ 约） | 讨论后改 |
+| `docs/《以太伙伴 Aethel》软件需求规格说明书 3745fa5e3c0480248e89deacff16bc37.md` | 需求定义（🏛️ 约） | 讨论后改 |
+| `docs/《以太伙伴 Aethel》软件设计文档 3725fa5e3c0480f4bb67d22f2a851efc.md` | 架构设计（🏛️ 约） | 讨论后改 |
 | `docs/技术栈与敏捷开发方案.md` | 技术选型（🏛️ 约） | 讨论后改 |
-| `docs/人员A接口文档.md` | 后端 API 接口定义（🔄 动态） | 自动更新 |
-| `docs/人员B任务清单.md` | 人员B遗留任务（历史存档） | 静态 |
-| `docs/人员B接口文档.md` | 人员B接口（历史存档） | 静态 |
+| `docs/当前API接口总览.md` | 当前 Vue 版本联调速查（🔄 动态） | API 变更后同步 |
+| `docs/答辩文档.md` | 展示与答辩材料（🔄 动态） | 展示口径变化后同步 |
 
 ### 历史归档文件（需要追溯时可查）
 
@@ -76,7 +75,7 @@
 
 ```
 第一阶段（已完成）: 基础功能开发
-  后端全套 API + 前端 12 页面 + 执行工具（番茄钟/Todo/日历）
+  后端全套 API + 前端 14 页面 + 执行工具（番茄钟/Todo/日历）
 
 第二阶段（已完成）: 产品形态对齐 ✅
   分层记忆系统 + 对话→规划一体化 + Agent 信息包自动导出/导入 + 置信度校正
@@ -104,7 +103,7 @@
 
 ## Current Focus
 
-**当前活跃工作：Vue 3 迁移后收尾与文档同步**。详见 `docs/DEVELOPMENT_LOG.md` Session 23+。
+**当前活跃工作：第二阶段收口后的体验增强与文档同步**。详见 `docs/DEVELOPMENT_LOG.md` Session 28+。
 
 第二阶段（产品形态对齐）**核心功能已全部实现**。详见 `docs/版本2.0优化方案.md` 和 `docs/差距分析报告.md`。
 
@@ -154,11 +153,12 @@ backend/
 ├── pom.xml                              # Maven依赖（Spring Boot 3.2.5 / MyBatis Plus 3.5.5 / JWT / OkHttp）
 └── src/main/java/com/aethel/
     ├── AethelApplication.java           # Spring Boot入口
-    ├── controller/                      # 12 个控制器（全部已实现）
+    ├── controller/                      # 13 个控制器（全部已实现）
     │   ├── AuthController.java          #   注册/登录
     │   ├── AgentController.java         #   AI对话
     │   ├── AgentManageController.java   #   定制Agent CRUD
-    │   ├── PlanningController.java      #   规划生成/获取/调整/采纳/拒绝
+    │   ├── PlanningController.java      #   规划获取/阶段与任务 CRUD
+    │   ├── AgentReportController.java   #   定制 Agent 报告
     │   ├── DashboardController.java     #   仪表盘指标聚合
     │   ├── ReportsController.java       #   日/周/月报告 + 调整模式分析
     │   ├── CalendarController.java      #   日历阶段/里程碑/每日任务
@@ -167,21 +167,25 @@ backend/
     │   ├── TodoController.java          #   待办清单
     │   ├── StatsController.java         #   统计数据
     │   └── ApiKeyController.java        #   API Key管理
-    ├── service/                         # 11 个服务
+    ├── service/                         # 15 个服务
     │   ├── AuthService.java
     │   ├── LLMService.java              #   DeepSeek API 调用
-    │   ├── PlanningService.java         #   生成/调整/采纳/拒绝闭环
+    │   ├── PlanningService.java         #   规划生成/确认/版本管理
     │   ├── AgentService.java            #   定制Agent CRUD
-    │   ├── MemoryService.java           #   ⚠️ 仅存原始聊天记录，待扩展
+    │   ├── AgentReportService.java      #   定制Agent报告状态流转
+    │   ├── MemoryService.java           #   对话记忆 + System Prompt 聚合
+    │   ├── InfoPackageUpdateService.java #   信息包完整更新与审查
+    │   ├── TaskAggregationService.java  #   Todo/日历/日报/Prompt 共用任务合成
+    │   ├── TaskChangeLogService.java    #   手动变更日志
     │   ├── DashboardService.java        #   7项核心指标聚合
     │   ├── ReportsService.java          #   报告 + AI洞察
     │   ├── CalendarService.java
     │   ├── TimerService.java
     │   ├── TodoService.java
     │   └── StatsService.java
-    ├── mapper/                          # 11 个 Mapper
-    ├── entity/                          # 11 个实体（User/Plan/PlanPhase/PlanTask/Adjustment/Agent等）
-    ├── dto/request/                     # 11 个 Request DTO
+    ├── mapper/                          # 15 个 Mapper
+    ├── entity/                          # 15 个实体（User/Plan/PlanPhase/PlanTask/TaskChangeLog/Agent等）
+    ├── dto/request/                     # 12 个 Request DTO
     ├── dto/response/                    # ApiResponse + ChatResponse
     ├── config/                          # SecurityConfig / CorsConfig / JwtAuthFilter / MyBatisPlusConfig
     └── util/                            # JwtUtil
@@ -259,7 +263,7 @@ psql -h localhost -U postgres -d postgres -f backend/src/main/resources/db/schem
 
 ### 已完成 ✅
 - 后端全部 API（16+ 端点）
-- 前端全部 12 页面（均已对接真实 API）
+- 前端全部 14 页面（均已对接真实 API）
 - 执行工具（番茄钟/Todo/日历）
 - 调整闭环（意图推测+确认+采纳/拒绝+版本管理）
 - 日/周/月报告系统 + AI 洞察

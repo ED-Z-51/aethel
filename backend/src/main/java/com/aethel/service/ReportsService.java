@@ -1,7 +1,11 @@
 package com.aethel.service;
 
+import com.aethel.entity.User;
 import com.aethel.mapper.DailyReportMapper;
 import com.aethel.mapper.PomodoroRecordMapper;
+import com.aethel.mapper.UserMapper;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -22,6 +26,8 @@ public class ReportsService {
     private final LLMService llmService;
     private final DailyReportMapper dailyReportMapper;
     private final TaskAggregationService taskAggregationService;
+    private final UserMapper userMapper;
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     public Map<String, Object> getDailyReport(String dateStr) {
         String userId = getCurrentUserId();
@@ -217,11 +223,18 @@ public class ReportsService {
     public List<Map<String, Object>> detectZeroDays() {
         String userId = getCurrentUserId();
         LocalDate today = LocalDate.now();
+        LocalDate scanStart = today.minusDays(6);
+        User user = userMapper.selectById(userId);
+        if (user != null && user.getCreatedAt() != null) {
+            LocalDate accountStart = user.getCreatedAt().toLocalDate();
+            if (accountStart.isAfter(scanStart)) {
+                scanStart = accountStart;
+            }
+        }
         List<Map<String, Object>> warnings = new ArrayList<>();
         int zeroStreak = 0;
 
-        for (int i = 0; i < 7; i++) {
-            LocalDate date = today.minusDays(i);
+        for (LocalDate date = today; !date.isBefore(scanStart); date = date.minusDays(1)) {
             boolean hasTaskActivity = taskAggregationService.getDailySnapshot(userId, date).getCompleted() > 0;
             boolean hasPomodoro = !pomodoroRecordMapper.findByUserIdAndDateRange(
                     userId, date.atStartOfDay(), date.plusDays(1).atStartOfDay()).isEmpty();
@@ -234,7 +247,7 @@ public class ReportsService {
             }
         }
         if (zeroStreak >= 2) {
-            addZeroWarningIfNeeded(warnings, today.minusDays(6), zeroStreak);
+            addZeroWarningIfNeeded(warnings, scanStart, zeroStreak);
         }
         return warnings;
     }
@@ -261,6 +274,8 @@ public class ReportsService {
                 Map<String, Object> item = new LinkedHashMap<>();
                 item.put("report_id", report.getReportId());
                 item.put("report_date", report.getReportDate() != null ? report.getReportDate().toString() : null);
+                item.put("full_report", extractFullDailyReport(report.getContent()));
+                item.put("content", report.getContent());
                 item.put("ai_insight", report.getAiInsight());
                 item.put("adjustment_summary", report.getAdjustmentSummary());
                 item.put("status", report.getStatus());
@@ -271,6 +286,21 @@ public class ReportsService {
             log.warn("获取日报历史失败: {}", e.getMessage());
         }
         return result;
+    }
+
+    private String extractFullDailyReport(String content) {
+        if (content == null || content.isBlank()) {
+            return "";
+        }
+        try {
+            JsonNode root = objectMapper.readTree(content);
+            JsonNode reply = root.get("reply");
+            if (reply != null && !reply.asText("").isBlank()) {
+                return reply.asText();
+            }
+        } catch (Exception ignored) {
+        }
+        return content;
     }
 
     private String getCurrentUserId() {

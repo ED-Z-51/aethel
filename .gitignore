@@ -45,15 +45,21 @@ hs_err_pid*
 # Backend
 backend/target/
 backend/.mvn/timing.properties
-backend/!mvn/wrapper/maven-wrapper.jar
+!backend/.mvn/wrapper/maven-wrapper.jar
 
-# Frontend
+# Legacy frontend (removed Next.js app)
 frontend/node_modules/
 frontend/.next/
 frontend/.out/
 frontend/build/
 frontend/dist/
 frontend/.env*
+
+# Frontend Vue
+frontend-vue/node_modules/
+frontend-vue/dist/
+frontend-vue/.vite/
+frontend-vue/.env*
 
 # Environment variables
 .env
@@ -94,7 +100,6 @@ docs/集成测试执行报告*
 docs/集成测试结果*
 
 # Defense documentation (local only, not for distribution)
-docs/答辩文档.md
 docs/答辩文档-人员A*
 
 # Build cache

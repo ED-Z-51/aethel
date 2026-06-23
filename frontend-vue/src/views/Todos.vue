@@ -37,12 +37,12 @@
         <div class="flex items-center justify-between mb-2">
           <div class="flex items-center gap-2">
             <span class="text-sm font-medium">总进度</span>
-            <span class="text-xs px-1.5 py-0.5 rounded-full" :class="(summary?.total_estimated ?? 0) > 0 && (summary?.completed_estimated ?? 0) >= (summary?.total_estimated ?? 0) ? 'bg-green-500/10 text-green-600' : 'bg-muted text-muted-foreground'">{{ (summary?.total_estimated ?? 0) > 0 && (summary?.completed_estimated ?? 0) >= (summary?.total_estimated ?? 0) ? '全部完成' : '进行中' }}</span>
+            <span class="text-xs px-1.5 py-0.5 rounded-full" :class="(summary?.total ?? 0) > 0 && (summary?.completion_rate ?? 0) >= 1 ? 'bg-green-500/10 text-green-600' : 'bg-muted text-muted-foreground'">{{ (summary?.total ?? 0) > 0 && (summary?.completion_rate ?? 0) >= 1 ? '全部完成' : '进行中' }}</span>
           </div>
           <span class="text-sm text-muted-foreground">{{ progress }}/{{ total }} 项 · {{ summary?.completed_estimated ?? 0 }}/{{ summary?.total_estimated ?? 0 }} 分钟</span>
         </div>
         <div class="h-2 rounded-full bg-muted overflow-hidden">
-          <div class="h-full bg-primary transition-all" :style="{ width: (summary?.total_estimated ?? 0) > 0 ? Math.min(((summary?.completed_estimated ?? 0) / (summary?.total_estimated ?? 1)) * 100, 100) + '%' : '0%' }"></div>
+          <div class="h-full bg-primary transition-all" :style="{ width: Math.min((summary?.completion_rate ?? 0) * 100, 100) + '%' }"></div>
         </div>
         <div class="flex items-center gap-4 mt-2 text-xs text-muted-foreground">
           <span>每日任务: {{ summary?.from_daily_recurring ?? 0 }} 项</span>
@@ -86,7 +86,7 @@
         <div v-for="todo in filteredTodos" :key="todo.todo_id"
           class="flex items-center gap-3 p-4 rounded-lg border border-border bg-card hover:bg-muted/50 transition-colors group">
           <button @click="handleToggle(todo)"
-            :class="['p-1 rounded flex-shrink-0 transition-colors', todo.status === 'completed' ? 'bg-primary text-primary-foreground' : todo.source === 'daily_recurring' ? 'bg-blue-500/20 hover:bg-blue-500/30' : 'bg-muted hover:bg-primary/20']">
+            :class="['p-1 rounded flex-shrink-0 transition-colors', todo.status === 'completed' ? 'bg-primary text-primary-foreground' : isPlanningTodo(todo) ? 'bg-blue-500/20 hover:bg-blue-500/30' : 'bg-muted hover:bg-primary/20']">
             <svg v-if="todo.status === 'completed'" class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
             <svg v-else class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/></svg>
           </button>
@@ -100,23 +100,49 @@
                 <svg class="h-2.5 w-2.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2h2"/></svg>
                 {{ todo.stage }}
               </span>
-              <span :class="['text-[10px]', todo.source === 'daily_recurring' ? 'text-blue-500' : todo.source === 'planning' ? 'text-primary' : 'text-muted-foreground']">
-                {{ todo.source === "daily_recurring" ? "📋 每日" : todo.source === "planning" ? "规划同步" : "手动" }}
+              <span :class="['text-[10px]', isPlanningTodo(todo) ? 'text-blue-500' : 'text-muted-foreground']">
+                {{ todo.source === "weekly" ? "周任务" : todo.source === "daily_recurring" ? "每日" : "手动" }}
               </span>
             </div>
             <div v-if="todo.estimated_minutes" class="flex items-center gap-2 mt-1">
               <div class="flex-1 h-1.5 rounded-full bg-muted overflow-hidden">
-                <div class="h-full rounded-full bg-primary transition-all" :style="{ width: Math.min(100, ((pomodoroMinutes[todo.plan_task_id || ''] || 0) / todo.estimated_minutes) * 100) + '%' }"></div>
+                <div class="h-full rounded-full bg-primary transition-all" :style="{ width: Math.min(100, ((pomodoroMinutes[todoProgressKey(todo)] || 0) / todo.estimated_minutes) * 100) + '%' }"></div>
               </div>
               <span class="text-[10px] text-muted-foreground/60 flex-shrink-0">
                 <svg class="h-2.5 w-2.5 inline mr-0.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-                {{ pomodoroMinutes[todo.plan_task_id || ''] || 0 }}/{{ todo.estimated_minutes }}min
+                {{ pomodoroMinutes[todoProgressKey(todo)] || 0 }}/{{ todo.estimated_minutes }}min
               </span>
             </div>
           </div>
-          <button @click="deleteClick(todo)" class="p-1.5 rounded-md opacity-0 group-hover:opacity-100 hover:bg-red-500/10 text-red-500 transition-all" :title="todo.source === 'daily_recurring' ? '忽略当天' : '删除'">
+          <button @click="openEdit(todo)" class="p-1.5 rounded-md opacity-0 group-hover:opacity-100 hover:bg-muted text-muted-foreground transition-all" title="编辑">
+            <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+          </button>
+          <button @click="deleteClick(todo)" class="p-1.5 rounded-md opacity-0 group-hover:opacity-100 hover:bg-red-500/10 text-red-500 transition-all" :title="isPlanningTodo(todo) ? '忽略当天' : '删除'">
             <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg>
           </button>
+        </div>
+      </div>
+
+      <!-- Edit Modal -->
+      <div v-if="editingTodo" class="fixed inset-0 z-50 flex items-center justify-center bg-black/30" @click="editingTodo=null">
+        <div class="bg-card border border-border rounded-xl p-6 w-full max-w-md mx-4 shadow-xl" @click.stop>
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-semibold">编辑任务</h3>
+            <button @click="editingTodo=null" class="p-1 hover:bg-muted rounded"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+          </div>
+          <label class="text-xs text-muted-foreground block mb-1">任务名称</label>
+          <input v-model="editTitle" @keyup.enter="handleUpdate" autofocus class="w-full px-4 py-2.5 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring mb-3" />
+          <label class="text-xs text-muted-foreground block mb-1">预计时长（分钟）</label>
+          <input v-model="editEstimatedMinutes" type="number" min="0" step="5" class="w-full px-4 py-2.5 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring mb-3" />
+          <template v-if="editingTodo.source === 'manual'">
+            <label class="text-xs text-muted-foreground block mb-1">截止日期</label>
+            <input v-model="editDueDate" type="date" class="w-full px-4 py-2.5 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring mb-4" />
+          </template>
+          <p v-else class="text-xs text-muted-foreground mb-4">规划同步任务会更新该规划任务本身，后续日期也会使用新的名称和预计时长。</p>
+          <div class="flex justify-end gap-2">
+            <button @click="editingTodo=null" class="px-4 py-2.5 rounded-lg border border-border hover:bg-muted text-sm">取消</button>
+            <button @click="handleUpdate" :disabled="!editTitle.trim()" class="px-4 py-2.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 text-sm font-medium disabled:opacity-40">保存</button>
+          </div>
         </div>
       </div>
     </div>
@@ -138,11 +164,16 @@ const pomodoroMinutes = ref({})
 const showNew = ref(false); const newTitle = ref(""); const newPriority = ref("P1")
 const newStage = ref(""); const newDueDate = ref(getLocalDateStr())
 const newEstimatedMinutes = ref("")
+const editingTodo = ref(null); const editTitle = ref(""); const editDueDate = ref(""); const editEstimatedMinutes = ref("")
 const stageOptions = ref([])
 const filters = [{key:"all",label:"全部"},{key:"daily_recurring",label:"每日任务"},{key:"planning",label:"规划同步"},{key:"manual",label:"手动添加"}]
 const priorityColors = { P0: "text-red-500 bg-red-500/10", P1: "text-yellow-500 bg-yellow-500/10", P2: "text-green-500 bg-green-500/10" }
 
-const filteredTodos = computed(() => filter.value === "all" ? todos.value : todos.value.filter(t => t.source === filter.value))
+const filteredTodos = computed(() => {
+  if (filter.value === "all") return todos.value
+  if (filter.value === "planning") return todos.value.filter(isPlanningTodo)
+  return todos.value.filter(t => t.source === filter.value)
+})
 const progress = computed(() => todos.value.filter(t => t.status === "completed").length)
 const total = computed(() => todos.value.length)
 
@@ -175,7 +206,7 @@ async function fetchPomodoro() {
 }
 
 async function handleToggle(todo) {
-  if (todo.source === "daily_recurring" && todo.plan_task_id) {
+  if (isPlanningTodo(todo) && todo.plan_task_id) {
     await calendarApi.toggleCompletion(todo.plan_task_id, todo.status !== "completed", todo.due_date || undefined)
     fetchTodos(); return
   }
@@ -190,9 +221,49 @@ async function handleCreate() {
   if (res.code === 200) { newTitle.value=""; newPriority.value="P1"; newStage.value=""; newDueDate.value=getLocalDateStr(); newEstimatedMinutes.value=""; showNew.value=false; fetchTodos() }
 }
 
+function openEdit(todo) {
+  editingTodo.value = todo
+  editTitle.value = todo.title || ""
+  editDueDate.value = todo.due_date || getLocalDateStr()
+  editEstimatedMinutes.value = todo.estimated_minutes != null ? String(todo.estimated_minutes) : ""
+}
+
+async function handleUpdate() {
+  if (!editingTodo.value || !editTitle.value.trim()) return
+  const minutes = parseInt(editEstimatedMinutes.value)
+  const hasMinutes = Number.isFinite(minutes) && minutes >= 0
+  let res
+  if (editingTodo.value.source === "manual") {
+    res = await todoApi.update(editingTodo.value.todo_id, {
+      title: editTitle.value.trim(),
+      due_date: editDueDate.value || undefined,
+      estimated_minutes: hasMinutes ? String(minutes) : undefined,
+    })
+  } else if (editingTodo.value.plan_task_id) {
+    res = await planningApi.updateTask({
+      taskId: editingTodo.value.plan_task_id,
+      title: editTitle.value.trim(),
+      estimatedMinutes: hasMinutes ? minutes : undefined,
+    })
+  }
+  if (!res || res.code === 200) {
+    editingTodo.value = null
+    editTitle.value = ""; editDueDate.value = ""; editEstimatedMinutes.value = ""
+    await fetchTodos()
+  }
+}
+
 function deleteClick(todo) {
-  if (todo.source === "daily_recurring") { if (confirm('确定忽略今天的该任务？')) todoApi.delete(todo.todo_id).then(() => fetchTodos()) }
+  if (isPlanningTodo(todo)) { if (confirm('确定忽略今天的该任务？')) todoApi.delete(todo.todo_id).then(() => fetchTodos()) }
   else { if (confirm('确定删除此任务？')) todoApi.delete(todo.todo_id).then(() => fetchTodos()) }
+}
+
+function isPlanningTodo(todo) {
+  return todo?.source === "daily_recurring" || todo?.source === "weekly" || todo?.source === "planning"
+}
+
+function todoProgressKey(todo) {
+  return todo?.plan_task_id || todo?.todo_id || ""
 }
 
 onMounted(() => { auth.restoreSession(); fetchTodos(); fetchStages(); fetchPomodoro() })

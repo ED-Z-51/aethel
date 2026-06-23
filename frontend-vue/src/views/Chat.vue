@@ -281,7 +281,9 @@ async function savePlan(draft) {
   if (res.code === 200) {
     messages.value.push({ id: nextId++, role: "assistant", content: "✅ 规划已确认保存！可以在「我的规划」页面查看详情。\n\n个人档案已生成，可在个人中心查看和校正。" })
     hasProfile.value = true; pendingDraft.value = null; loadConversationList()
-  } else { messages.value.push({ id: nextId++, role: "assistant", content: "保存规划失败，请稍后再试。" }) }
+  } else {
+    messages.value.push({ id: nextId++, role: "assistant", content: "保存规划失败：" + (res.message || "请稍后再试。") })
+  }
 }
 
 function adjustPlan(msg) {
@@ -331,9 +333,15 @@ async function handleFinalizeDailyReport() {
   if (!dailyReportData.value || finalizing.value) return
   finalizing.value = true
   try {
-    const res = await agentApi.finalizeDailyReview({ reply: dailyReportData.value.reply, json_data: dailyReportData.value.json_data, adjustment_summary: "日报确认" })
+    const res = await agentApi.finalizeDailyReview({
+      reply: dailyReportData.value.reply,
+      json_data: dailyReportData.value.json_data,
+      adjustment_summary: "日报确认",
+      conversation_id: conv.currentId,
+    })
     if (res.code === 200 && res.data?.saved) {
-      messages.value.push({ id: nextId++, role: "assistant", content: "✅ 日报已保存！个人档案已更新。" })
+      const infoText = res.data.info_package_updated ? "个人档案已更新。" : "个人档案更新未完成，请稍后再试或继续对话触发更新。"
+      messages.value.push({ id: nextId++, role: "assistant", content: "✅ 日报已保存！" + infoText })
       dailyReportData.value = null; dailyReviewActive.value = false
     } else { messages.value.push({ id: nextId++, role: "assistant", content: "保存日报失败，请稍后再试。" }) }
   } catch { messages.value.push({ id: nextId++, role: "assistant", content: "保存日报失败，请稍后再试。" }) }

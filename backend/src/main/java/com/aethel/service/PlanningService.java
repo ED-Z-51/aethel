@@ -472,7 +472,7 @@ public class PlanningService {
             // 收集新请求中所有阶段名
             Set<String> newPhaseNames = new HashSet<>();
             for (Map<String, Object> pd : request.getPhases()) {
-                String name = (String) pd.getOrDefault("name", "");
+                String name = mapString(pd, "", "name");
                 if (!name.isEmpty()) newPhaseNames.add(name);
             }
             // 删除不在新请求中的旧阶段（用户可能主动删除了某阶段）
@@ -509,9 +509,9 @@ public class PlanningService {
 
         List<Map<String, Object>> phaseList = new ArrayList<>();
         for (Map<String, Object> pd : request.getPhases()) {
-            String phaseName = (String) pd.getOrDefault("name", "阶段");
-            int ws = ((Number) pd.getOrDefault("week_start", 1)).intValue();
-            int we = ((Number) pd.getOrDefault("week_end", 4)).intValue();
+            String phaseName = mapString(pd, "阶段", "name");
+            int ws = mapInt(pd, 1, "week_start", "weekStart");
+            int we = mapInt(pd, 4, "week_end", "weekEnd");
 
             // 合并模式：检查同名阶段是否已存在
             PlanPhase phase = existingPhaseMap != null ? existingPhaseMap.get(phaseName) : null;
@@ -522,10 +522,11 @@ public class PlanningService {
                 phase.setName(phaseName);
             }
             phase.setPlanVersion(planVersion);
-            phase.setDescription((String) pd.getOrDefault("description", ""));
+            phase.setDescription(mapString(pd, "", "description"));
             phase.setWeekStart(ws); phase.setWeekEnd(we);
-            if (pd.containsKey("daily_hours") && pd.get("daily_hours") != null) {
-                phase.setDailyHours(java.math.BigDecimal.valueOf(((Number) pd.get("daily_hours")).doubleValue()));
+            Double phaseDailyHours = mapDouble(pd, "daily_hours", "dailyHours");
+            if (phaseDailyHours != null) {
+                phase.setDailyHours(java.math.BigDecimal.valueOf(phaseDailyHours));
             }
             phase.setStartDate(psd.plusWeeks(ws - 1));
             phase.setEndDate(psd.plusWeeks(we).minusDays(1));
@@ -549,10 +550,10 @@ public class PlanningService {
 
             // v2.2: 解析三段结构 — goals / daily_tasks / milestones
             // 1) goals（阶段目标）
-            List<Map<String, Object>> goalsData = (List<Map<String, Object>>) pd.getOrDefault("goals", List.of());
+            List<Map<String, Object>> goalsData = mapList(pd, "goals");
             for (Map<String, Object> gd : goalsData) {
-                String title = (String) gd.getOrDefault("title", "");
-                String target = (String) gd.getOrDefault("target", "");
+                String title = mapString(gd, "", "title");
+                String target = mapString(gd, "", "target");
                 String fullTitle = title + (target.isEmpty() ? "" : " → " + target);
                 PlanTask t = new PlanTask();
                 t.setPhaseId(pid); t.setPlanId(planId);
@@ -565,30 +566,31 @@ public class PlanningService {
             }
 
             // 2) daily_tasks（每日重复任务）
-            List<Map<String, Object>> dailyData = (List<Map<String, Object>>) pd.getOrDefault("daily_tasks", List.of());
+            List<Map<String, Object>> dailyData = mapList(pd, "daily_tasks", "dailyTasks");
             for (Map<String, Object> dd : dailyData) {
                 PlanTask t = new PlanTask();
                 t.setPhaseId(pid); t.setPlanId(planId);
                 t.setPlanVersion(planVersion);
-                t.setTitle((String) dd.getOrDefault("title", "任务"));
+                t.setTitle(mapString(dd, "任务", "title"));
                 t.setTaskCategory("daily_recurring");
-                t.setPriority((String) dd.getOrDefault("priority", "P1"));
-                t.setEstimatedMinutes(dd.get("estimated_minutes") != null ? ((Number) dd.get("estimated_minutes")).intValue() : null);
+                t.setPriority(mapString(dd, "P1", "priority"));
+                t.setEstimatedMinutes(mapInteger(dd, "estimated_minutes", "estimatedMinutes"));
                 t.setCompleted(false);
                 planTaskMapper.insert(t);
             }
 
             // 3) milestones（重要节点）
-            List<Map<String, Object>> msData = (List<Map<String, Object>>) pd.getOrDefault("milestones", List.of());
+            List<Map<String, Object>> msData = mapList(pd, "milestones");
             for (Map<String, Object> md : msData) {
                 PlanTask t = new PlanTask();
                 t.setPhaseId(pid); t.setPlanId(planId);
                 t.setPlanVersion(planVersion);
-                t.setTitle((String) md.getOrDefault("title", "事件"));
+                t.setTitle(mapString(md, "事件", "title"));
                 t.setTaskCategory("milestone");
                 t.setPriority("P0");
-                if (md.containsKey("date") && md.get("date") != null) {
-                    try { t.setMilestoneDate(java.time.LocalDate.parse((String) md.get("date"))); }
+                String milestoneDate = mapString(md, null, "date");
+                if (milestoneDate != null) {
+                    try { t.setMilestoneDate(java.time.LocalDate.parse(milestoneDate)); }
                     catch (Exception e) { /* 忽略日期解析失败 */ }
                 }
                 t.setCompleted(false);
@@ -596,17 +598,17 @@ public class PlanningService {
             }
 
             // 4) 兼容旧格式：tasks 数组（仅当前三类全部为空时使用）
-            List<Map<String, Object>> tasksData = (List<Map<String, Object>>) pd.getOrDefault("tasks", List.of());
+            List<Map<String, Object>> tasksData = mapList(pd, "tasks");
             boolean hasNewFormat = !goalsData.isEmpty() || !dailyData.isEmpty() || !msData.isEmpty();
             if (!hasNewFormat && !tasksData.isEmpty()) {
                 for (Map<String, Object> td : tasksData) {
                     PlanTask t = new PlanTask();
                     t.setPhaseId(pid); t.setPlanId(planId);
                     t.setPlanVersion(planVersion);
-                    t.setTitle((String) td.getOrDefault("title", "任务"));
-                    t.setTaskCategory(convertLegacyType((String) td.getOrDefault("type", "daily")));
-                    t.setPriority((String) td.getOrDefault("priority", "P1"));
-                    t.setEstimatedMinutes(td.get("estimated_minutes") != null ? ((Number) td.get("estimated_minutes")).intValue() : null);
+                    t.setTitle(mapString(td, "任务", "title"));
+                    t.setTaskCategory(convertLegacyType(mapString(td, "daily", "type")));
+                    t.setPriority(mapString(td, "P1", "priority"));
+                    t.setEstimatedMinutes(mapInteger(td, "estimated_minutes", "estimatedMinutes"));
                     t.setCompleted(false);
                     planTaskMapper.insert(t);
                 }
@@ -624,9 +626,9 @@ public class PlanningService {
         // v2.2: AI 自检分类 + 补齐缺失维度（仅当三段数据全为空时触发）
         Map<String, Object> classifyResult = null;
         boolean needClassify = request.getPhases().stream().allMatch(pd -> {
-            List<?> g = (List<?>) pd.getOrDefault("goals", List.of());
-            List<?> d = (List<?>) pd.getOrDefault("daily_tasks", List.of());
-            List<?> m = (List<?>) pd.getOrDefault("milestones", List.of());
+            List<?> g = mapList(pd, "goals");
+            List<?> d = mapList(pd, "daily_tasks", "dailyTasks");
+            List<?> m = mapList(pd, "milestones");
             return g.isEmpty() && d.isEmpty() && m.isEmpty();
         });
         if (needClassify) {
@@ -1383,6 +1385,77 @@ public class PlanningService {
         } catch (Exception e) {
             return "v1.1";
         }
+    }
+
+    private Object mapValue(Map<String, Object> map, String... keys) {
+        if (map == null) {
+            return null;
+        }
+        for (String key : keys) {
+            if (map.containsKey(key)) {
+                return map.get(key);
+            }
+        }
+        return null;
+    }
+
+    private String mapString(Map<String, Object> map, String defaultValue, String... keys) {
+        Object value = mapValue(map, keys);
+        if (value == null) {
+            return defaultValue;
+        }
+        String text = String.valueOf(value);
+        return text.isBlank() ? defaultValue : text;
+    }
+
+    private Integer mapInteger(Map<String, Object> map, String... keys) {
+        Object value = mapValue(map, keys);
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Number number) {
+            return number.intValue();
+        }
+        try {
+            return Integer.parseInt(String.valueOf(value).trim());
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private int mapInt(Map<String, Object> map, int defaultValue, String... keys) {
+        Integer value = mapInteger(map, keys);
+        return value != null ? value : defaultValue;
+    }
+
+    private Double mapDouble(Map<String, Object> map, String... keys) {
+        Object value = mapValue(map, keys);
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Number number) {
+            return number.doubleValue();
+        }
+        try {
+            return Double.parseDouble(String.valueOf(value).trim());
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> mapList(Map<String, Object> map, String... keys) {
+        Object value = mapValue(map, keys);
+        if (!(value instanceof List<?> rawList)) {
+            return List.of();
+        }
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (Object item : rawList) {
+            if (item instanceof Map<?, ?> rawMap) {
+                result.add((Map<String, Object>) rawMap);
+            }
+        }
+        return result;
     }
 
     private String convertLegacyType(String legacyType) {

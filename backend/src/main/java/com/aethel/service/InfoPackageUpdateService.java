@@ -37,8 +37,8 @@ public class InfoPackageUpdateService {
         try {
             String recentDialog = collectRecentDialog(userId, conversationId);
             if (recentDialog.isBlank()) {
-                log.warn("skip info package update because recent dialog is empty, user={}", userId);
-                return false;
+                log.info("info package update continues without persisted recent dialog, user={}", userId);
+                recentDialog = "No recent persisted dialog for this trigger. Use the explicit trigger context above.";
             }
 
             UserProfile profile = userProfileMapper.findByUserId(userId);
@@ -56,7 +56,8 @@ public class InfoPackageUpdateService {
                 if (generated.isBlank()) {
                     generated = stripMarkdownFence(response).trim();
                 }
-                if (!generated.isBlank() && reviewInfoPackage(userId, oldInfoPackage, recentDialog, generated, newReports)) {
+                String reviewContext = basePrompt + "\n\n[Recent dialog]\n" + recentDialog;
+                if (!generated.isBlank() && reviewInfoPackage(userId, oldInfoPackage, reviewContext, generated, newReports)) {
                     saveFullInfoPackage(userId, profile, generated);
                     promoteIncludedReports(newReports);
                     return true;
@@ -67,6 +68,10 @@ public class InfoPackageUpdateService {
         }
 
         return false;
+    }
+
+    public boolean hasNewLinkedAgentReports(String userId) {
+        return !findNewLinkedAgentReports(userId).isEmpty();
     }
 
     private String collectRecentDialog(String userId, String conversationId) {

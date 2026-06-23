@@ -3,10 +3,12 @@ package com.aethel.service;
 import com.aethel.entity.Plan;
 import com.aethel.entity.PlanPhase;
 import com.aethel.entity.PlanTask;
+import com.aethel.entity.TaskCompletion;
 import com.aethel.mapper.PlanMapper;
 import com.aethel.mapper.PlanPhaseMapper;
 import com.aethel.mapper.PlanTaskMapper;
 import com.aethel.mapper.PomodoroRecordMapper;
+import com.aethel.mapper.TaskCompletionMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -16,9 +18,11 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Slf4j
 @Service
@@ -29,6 +33,7 @@ public class DashboardService {
     private final PlanPhaseMapper planPhaseMapper;
     private final PlanTaskMapper planTaskMapper;
     private final PomodoroRecordMapper pomodoroRecordMapper;
+    private final TaskCompletionMapper taskCompletionMapper;
     private final TaskAggregationService taskAggregationService;
 
     public Map<String, Object> getMetrics() {
@@ -164,17 +169,38 @@ public class DashboardService {
         LocalDate start = today.minusDays(60);
         List<Map<String, Object>> result = new ArrayList<>();
         try {
+            Set<LocalDate> activeDates = getExecutionDates(userId, start, today);
             for (TaskAggregationService.DailyTaskSnapshot snapshot :
                     taskAggregationService.getDailySnapshots(userId, start, today)) {
                 Map<String, Object> item = new LinkedHashMap<>();
                 item.put("date", snapshot.getDate().toString());
-                item.put("rate", Math.round(snapshot.getCompletionRate() * 100.0) / 100.0);
+                boolean hasData = activeDates.contains(snapshot.getDate());
+                item.put("has_data", hasData);
+                if (hasData) {
+                    item.put("rate", Math.round(snapshot.getCompletionRate() * 100.0) / 100.0);
+                }
                 result.add(item);
             }
         } catch (Exception e) {
             log.warn("获取效率日历失败: {}", e.getMessage());
         }
         return result;
+    }
+
+    private Set<LocalDate> getExecutionDates(String userId, LocalDate start, LocalDate today) {
+        Set<LocalDate> dates = new HashSet<>();
+        for (TaskCompletion completion : taskCompletionMapper.findByUserIdAndDateRange(userId, start, today)) {
+            if (completion.getCompletionDate() != null) {
+                dates.add(completion.getCompletionDate());
+            }
+        }
+        for (PomodoroRecordMapper.DailyStats stats :
+                pomodoroRecordMapper.getDailyStats(userId, start.atStartOfDay(), today.plusDays(1).atStartOfDay())) {
+            if (stats.getDate() != null) {
+                dates.add(stats.getDate());
+            }
+        }
+        return dates;
     }
 
     private String getCurrentUserId() {

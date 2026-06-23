@@ -26,8 +26,8 @@
             <div class="text-xs text-green-600 flex items-center gap-1"><svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>{{ activeTab === "daily" ? "最长连续" : "本期统计" }}</div>
           </div>
           <div class="p-4 rounded-lg border border-border bg-card">
-            <div class="text-sm text-muted-foreground mb-1">{{ activeTab === "daily" ? "零封提醒" : "完成率变化" }}</div>
-            <div class="text-2xl font-bold mb-1">{{ activeTab === "daily" ? `${report?.zero_day_warnings?.length ?? 0}条` : `${comparison.completion_rate_change ?? 0}%` }}</div>
+            <div class="text-sm text-muted-foreground mb-1">{{ activeTab === "daily" ? "中断提醒" : "完成率变化" }}</div>
+            <div class="text-2xl font-bold mb-1">{{ activeTab === "daily" ? `${interruptionDays(report?.zero_day_warnings)}天` : `${comparison.completion_rate_change ?? 0}%` }}</div>
             <div class="text-xs text-green-600 flex items-center gap-1"><svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>{{ activeTab === "daily" ? "近7天监测" : "较上一周期" }}</div>
           </div>
         </div>
@@ -94,6 +94,34 @@
           </div>
           <p v-else class="text-sm text-muted-foreground">暂无建议</p>
         </div>
+        <div v-if="activeTab === 'daily'" class="mb-6">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="font-semibold">日报历史</h2>
+            <button @click="loadDailyHistory" class="text-xs px-2 py-1 rounded-md border border-border hover:bg-muted transition-colors">刷新</button>
+          </div>
+          <div v-if="dailyHistoryLoading" class="py-6 text-sm text-muted-foreground">加载中...</div>
+          <div v-else-if="dailyHistory.length" class="space-y-4">
+            <article v-for="item in dailyHistory" :key="item.report_id" class="p-5 rounded-lg border border-border bg-card">
+              <div class="flex items-center justify-between gap-3 mb-4">
+                <div>
+                  <div class="text-sm font-medium">{{ item.report_date || "未知日期" }}</div>
+                  <div class="text-xs text-muted-foreground">{{ item.created_at || "" }}</div>
+                </div>
+                <span class="text-[11px] px-2 py-0.5 rounded-full bg-green-500/10 text-green-600">{{ item.status || "final" }}</span>
+              </div>
+              <div class="text-sm leading-6 whitespace-pre-wrap">{{ item.full_report || "暂无完整日报内容" }}</div>
+              <div v-if="item.ai_insight" class="mt-4 pt-4 border-t border-border">
+                <div class="text-xs font-medium text-muted-foreground mb-1">AI 洞察</div>
+                <p class="text-sm leading-6 whitespace-pre-wrap">{{ item.ai_insight }}</p>
+              </div>
+              <div v-if="item.adjustment_summary" class="mt-4 pt-4 border-t border-border">
+                <div class="text-xs font-medium text-muted-foreground mb-1">调整摘要</div>
+                <p class="text-sm leading-6 whitespace-pre-wrap">{{ item.adjustment_summary }}</p>
+              </div>
+            </article>
+          </div>
+          <p v-else class="text-sm text-muted-foreground">暂无日报历史</p>
+        </div>
       </template>
     </div>
   </AppLayout>
@@ -105,6 +133,7 @@ import AppLayout from "@/components/AppLayout.vue"
 import { reportsApi } from "@/api/index.js"
 
 const activeTab = ref("daily"); const report = ref(null); const loading = ref(true)
+const dailyHistory = ref([]); const dailyHistoryLoading = ref(false)
 
 const stats = computed(() => report.value?.stats ?? report.value?.current_stats ?? {})
 const comparison = computed(() => report.value?.comparison ?? {})
@@ -119,6 +148,11 @@ const trendText = computed(() => {
   const trend = comparison.value.trend
   return trend === "improving" ? "改善中" : trend === "declining" ? "下降" : "稳定"
 })
+function interruptionDays(warnings) {
+  return Array.isArray(warnings)
+    ? Math.max(0, ...warnings.map(w => Number(w.streak_days ?? w.streakDays ?? 0)))
+    : 0
+}
 
 async function loadReport() {
   loading.value = true
@@ -127,7 +161,42 @@ async function loadReport() {
       ? await reportsApi.getDaily()
       : await reportsApi.getPeriod(activeTab.value)
     if (res.code === 200 && res.data) report.value = res.data
+    if (activeTab.value === "daily") await loadDailyHistory()
   } catch {} finally { loading.value = false }
+}
+async function loadDailyHistory() {
+  dailyHistoryLoading.value = true
+  try {
+    const res = await reportsApi.getDailyHistory(30)
+    dailyHistory.value = res.code === 200 && Array.isArray(res.data)
+      ? res.data.map(normalizeDailyHistoryItem)
+      : []
+  } catch {
+    dailyHistory.value = []
+  } finally {
+    dailyHistoryLoading.value = false
+  }
+}
+function normalizeDailyHistoryItem(item) {
+  return {
+    ...item,
+    report_id: item.report_id || item.reportId,
+    report_date: item.report_date || item.reportDate,
+    created_at: item.created_at || item.createdAt,
+    ai_insight: item.ai_insight || item.aiInsight,
+    adjustment_summary: item.adjustment_summary || item.adjustmentSummary,
+    full_report: item.full_report || item.fullReport || extractReportFromContent(item.content),
+  }
+}
+function extractReportFromContent(content) {
+  if (!content) return ""
+  if (typeof content === "object") return content.reply || ""
+  try {
+    const parsed = JSON.parse(content)
+    return parsed?.reply || content
+  } catch {
+    return content
+  }
 }
 watch(activeTab, loadReport)
 onMounted(loadReport)

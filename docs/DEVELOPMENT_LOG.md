@@ -1319,3 +1319,144 @@ def36a8 refactor(db): 移除adjustments表和所有相关代码（规划已转�
 ### Notes
 - SAVE_PLAN remains only as compatibility cleanup / extract-plan negative instruction; planning confirmation continues through the top chat confirm button and extract-plan path.
 - Item 10 was intentionally not implemented in this session.
+
+---
+
+## 2026-06-22 Session 29 - Docs and Gitignore Sync
+
+### Did
+- Audited root docs, `docs/`, and ignore rules against the current Vue 3 project state.
+- Updated `.gitignore` to explicitly cover `frontend-vue/node_modules/`, `frontend-vue/dist/`, `frontend-vue/.vite/`, and `frontend-vue/.env*`.
+- Fixed the Maven wrapper jar exception rule so `backend/.mvn/wrapper/maven-wrapper.jar` can be tracked if needed.
+- Synced `AGENTS.md`, `CLAUDE.md`, and `README.md` with the current counts and active document set.
+- Updated current sections in `docs/版本2.0优化方案.md` from the retired `adjustments` wording to `task_change_log`.
+
+### Validation
+- `git diff --check` passed.
+- No backend or frontend code changed; compile/build not run for this docs-only sync.
+
+### Notes
+- Historical records in `DEVELOPMENT_LOG.md` and files under `docs/archive/` were intentionally left unchanged.
+- `backend/.mvn/wrapper/maven-wrapper.jar` is now visible as an untracked file after the ignore-rule fix; decide separately whether to add it.
+
+---
+
+## 2026-06-22 Session 30 - Dashboard No-Data Calendar and Plan Draft Save Fix
+
+### Did
+- Fixed Dashboard efficiency calendar no-data rendering after shared task aggregation: dates now only include `rate` when the user has actual execution records from `task_completions` or completed pomodoro records, so new users/planned-but-not-executed dates remain neutral instead of red.
+- Hardened conversation plan confirmation save against nested draft field naming differences by reading both snake_case and camelCase keys for phase weeks, daily hours, daily tasks, and estimated minutes.
+- Improved the Private Agent plan-save failure message to surface the backend error text instead of only showing a generic failure.
+
+### Validation
+- `mvn -q compile` passed.
+- `npm --prefix frontend-vue run build` passed.
+- `git diff --check` passed.
+
+---
+
+## 2026-06-22 Session 31 - Local DB Migration Sync and Mojibake Cleanup
+
+### Did
+- Synced the local MySQL `aethel` database with missing 2026-06-22 migration columns: `plan_phases.plan_version`, `plan_tasks.plan_version`, `task_change_log.plan_id`, `task_change_log.plan_version`, `task_completions.plan_id`, and `task_completions.plan_version`.
+- Confirmed `agents.description`, `user_api_keys.provider`, `plan_phases.daily_hours`, `todos.estimated_minutes`, and `daily_reports` already existed.
+- Scanned tracked source/docs/config text files for invalid UTF-8, typical mojibake characters, replacement characters, and consecutive question-mark corruption.
+- Fixed the only true text corruption found: `push-all.bat` had already-lost question-mark prompts, now rewritten as clear UTF-8 Chinese messages.
+
+### Validation
+- `mvn -q compile` passed.
+- `npm --prefix frontend-vue run build` passed.
+- `git diff --check` passed.
+- `git grep -n "???\|�" -- .` found no remaining tracked-file matches.
+
+---
+
+## 2026-06-22 Session 32 - Agent Report Info Package Trigger Audit
+
+### Did
+- Audited `test3` data: John generated a `new` linked Agent report and PrivateAgent discussed it, but the user info package did not contain John/report keywords and the report stayed `new`.
+- Identified the trigger gap: full info-package self-note only ran on the generic 5-message plus 2-hour cooldown rule, so recently generated/discussed Agent reports could be blocked by cooldown.
+- Added a stronger code trigger: if any linked Agent has a `new` report, PrivateAgent chat bypasses the generic threshold/cooldown and attempts a full info-package update immediately.
+- Synced local MySQL `agent_reports.status` default to `new` and migrated old `pending/synced` statuses to the current state names.
+
+### Validation
+- `mvn -q compile` passed.
+- `npm --prefix frontend-vue run build` passed.
+- `git diff --check` passed.
+- Local MySQL `agent_reports.status` default is `new`.
+
+### Notes
+- Existing `test3` data is not backfilled by SQL. The John report remains `new` until the backend is restarted with this code and the user sends another PrivateAgent message, which will trigger the reviewed full info-package update path.
+- PowerShell `Get-Content` without `-Encoding UTF8` can display UTF-8 docs as mojibake; git and explicit UTF-8 reads show the tracked docs are intact. The only true lost-text corruption found in this pass was `push-all.bat`, already repaired.
+
+---
+
+## 2026-06-22 Session 33 - Todo and Calendar Task Editing
+
+### Did
+- Left phase/plan progress unchanged per user instruction; only repaired Todo/Calendar task execution and editing issues.
+- Reused `TaskAggregationService` for Todo daily summary calculation so the Todo progress bar uses the same completion-rate basis as daily task snapshots, including time-weighted minutes and pomodoro-aware completed weight.
+- Added task editing UI to the Todo page for task title, due date for manual todos, and estimated minutes. Manual tasks update `todos`; planning-synced daily/weekly tasks update `plan_tasks`.
+- Added task editing UI to the Calendar day detail for task title and estimated minutes. Manual tasks update Todo records; planning-synced tasks update planning task records.
+- Fixed Calendar manual-task completion: manual todos now call the Todo completion API, while planning tasks still call the calendar completion API.
+- Filled `plan_id` and `plan_version` snapshots when calendar completion/ignore records are created, keeping later version-based reads connected.
+- Unified the Todo planning filter so `planning` means `daily_recurring + weekly`, and made weekly tasks use the same planning completion/ignore behavior as daily recurring tasks.
+- Made the Todo progress bar render directly from the shared `completion_rate` summary so zero-estimate tasks still show the correct item-based progress.
+- Restricted Calendar edit-modal deletion to manual tasks; planning-synced tasks continue to use the day-level ignore flow instead of accidental Todo deletion.
+- Expanded the Calendar create-task card to match the Todo create card: priority, stage, estimated minutes, and due date are now available from the calendar flow.
+
+### Validation
+- `mvn -q compile` passed.
+- `npm --prefix frontend-vue run build` passed.
+- `git diff --check` passed.
+
+### Notes
+- Updating a task's estimated minutes will affect completion-rate calculations on the next refresh because rates are computed from current task data plus completion/pomodoro records, not stored as fixed percentages.
+
+---
+
+## 2026-06-22 Session 34 - Manual Todo Pomodoro Item Progress
+
+### Did
+- Fixed the per-item pomodoro progress bar for manually created Todo tasks: when a Todo has no `plan_task_id`, the item progress now falls back to `todo_id`, matching the task id stored by Timer records.
+- Confirmed the overall completion rate and total Todo progress already use the shared backend aggregation path and were not the broken part.
+
+### Validation
+- `npm --prefix frontend-vue run build` passed.
+- `git diff --check` passed.
+
+### Notes
+- Manually created Todo tasks are currently single-date tasks stored in `todos`. Daily recurring tasks are still planning-synced `plan_tasks` with `task_category = daily_recurring`; manual recurring creation is not implemented yet.
+
+---
+
+## 2026-06-22 Session 35 - Daily Report History and Info Package Finalize
+
+### Did
+- Updated daily report history API to return the saved full report body from `daily_reports.content.reply`, while keeping `ai_insight` and `adjustment_summary` as separate fields.
+- Added a daily report history section to the Reports daily tab that displays full report content first, then AI insight and adjustment summary below it.
+- Updated the Profile daily history tab to use the same full report first layout and normalize `full_report` / `fullReport` / `content.reply`.
+- Replaced the retired Profile report card metric `adoption_rate` with `zero_day_warnings.length` displayed as `中断提醒`.
+- Changed interruption reminder display from warning segment count (`N条`) to the longest interruption streak days (`N天`) in both Profile and Reports pages.
+- Fixed zero-day interruption detection to ignore dates before the user's account creation date, avoiding false warnings for newly created users like `test3`.
+- Changed daily report finalize from the old `updateProfileFromDailyReport` field-append path to the reviewed full info-package update path through `InfoPackageUpdateService.updateFullInfoPackage(...)`.
+- Sent the current conversation id when confirming a daily report so the info-package update can prioritize the active PrivateAgent context.
+- Allowed full info-package update to continue when there is explicit trigger context, even if no recent persisted dialog is found, so a confirmed daily report can still update the package.
+
+### Validation
+- `mvn -q -f backend/pom.xml compile` passed.
+- `npm --prefix frontend-vue run build` passed.
+- `git diff --check` passed.
+
+---
+
+## 2026-06-23 Session 36 - Weekly Task Chain Deferred Until After Defense
+
+### Decision
+- Audited the `test3` conversation issue where the AI discussed a weekly task but it did not appear in Todo, Calendar, Timer, or dashboard tooling.
+- Root cause is in the planning extraction/save path: the current conversation plan draft schema preserves goals, daily tasks, and milestones, but does not yet persist AI-described weekly tasks as `plan_tasks.task_category = weekly`.
+- Existing shared task aggregation already has partial weekly-task support, so the future repair should focus on the conversation draft schema, plan-save/classification logic, schedule normalization, and draft-card display.
+- Per user decision, this is deferred until after the course defense and should not be described as a completed feature in the Word project report.
+
+### Deferred Item
+- Add a complete optional `weekly_tasks` path from PrivateAgent planning output to `plan_tasks`, then verify the same weekly task appears consistently in Todo, Calendar, Timer selection, dashboard/report aggregation, and AI prompt snapshots.

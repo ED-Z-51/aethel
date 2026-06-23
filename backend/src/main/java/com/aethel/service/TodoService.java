@@ -67,7 +67,7 @@ public class TodoService {
                             .filter(item -> matchesSource(item, source))
                             .toList();
             items = filtered.stream().map(TaskAggregationService.TaskItem::toTodoMap).toList();
-            summary = buildSummary(filtered);
+            summary = taskAggregationService.summarizeItems(userId, filterDate, filtered);
         } else {
             items = todoMapper.findByFilters(userId, status, source, null).stream()
                     .map(this::toMap)
@@ -236,6 +236,9 @@ public class TodoService {
     private boolean matchesSource(TaskAggregationService.TaskItem item, String source) {
         if (source == null || source.isBlank() || "all".equals(source)) {
             return true;
+        }
+        if ("planning".equals(source)) {
+            return "daily_recurring".equals(item.getSource()) || "weekly".equals(item.getSource());
         }
         return source.equals(item.getSource());
     }

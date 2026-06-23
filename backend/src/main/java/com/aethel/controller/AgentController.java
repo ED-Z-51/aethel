@@ -7,6 +7,7 @@ import com.aethel.entity.ChatMessage;
 import com.aethel.service.LLMService;
 import com.aethel.service.MemoryService;
 import com.aethel.service.PlanningService;
+import com.aethel.service.InfoPackageUpdateService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -31,6 +32,7 @@ public class AgentController {
     private final LLMService llmService;
     private final MemoryService memoryService;
     private final PlanningService planningService;
+    private final InfoPackageUpdateService infoPackageUpdateService;
     private final ObjectMapper objectMapper;
 
     @Operation(summary = "AI 对话（v2.1 — 带历史上下文 + 用户画像）")
@@ -518,6 +520,10 @@ public class AgentController {
             if (aiInsight == null || aiInsight.isBlank()) aiInsight = reply;
 
             String adjustmentSummary = (String) request.getOrDefault("adjustment_summary", "");
+            String conversationId = (String) request.getOrDefault("conversation_id", "");
+            if (conversationId == null || conversationId.isBlank()) {
+                conversationId = (String) request.getOrDefault("conversationId", "");
+            }
 
             // ⑧ 保存日报到 daily_reports 表（如已有当日记录则覆盖更新）
             String contentJson = objectMapper.writeValueAsString(Map.of(
@@ -527,16 +533,23 @@ public class AgentController {
             memoryService.saveDailyReport(userId, today, contentJson, aiInsight, adjustmentSummary);
 
             // ⑨ 更新信息包（user_profiles）：取日报 JSON 中的 profile_updates
-            @SuppressWarnings("unchecked")
-            java.util.Map<String, Object> profileUpdates = (java.util.Map<String, Object>)
-                    jsonData.getOrDefault("profile_updates", new java.util.LinkedHashMap<>());
-            memoryService.updateProfileFromDailyReport(userId, aiInsight, profileUpdates);
+            boolean infoPackageUpdated = infoPackageUpdateService.updateFullInfoPackage(
+                    userId,
+                    conversationId,
+                    memoryService.assembleSystemPrompt(userId)
+                            + "\n\n[Confirmed daily report]\n"
+                            + reply
+                            + "\n\n[Daily report structured data]\n"
+                            + objectMapper.writeValueAsString(jsonData)
+                            + "\n\nTreat this confirmed daily report as a recent key change in the updated full info package."
+            );
 
             // ⑩ Agent 报告由 Private Agent 对话时读取并同步，日报不负责清除
             log.info("用户 {} 日报 finalize 完成（⑧⑨）", userId);
 
             return ApiResponse.success(Map.of(
                     "saved", true,
+                    "info_package_updated", infoPackageUpdated,
                     "report_date", today.toString(),
                     "message", "日报已保存"
             ));

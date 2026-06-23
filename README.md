@@ -7,7 +7,7 @@
 - 第一阶段基础功能：完成
 - 第二阶段产品形态对齐：核心功能完成
 - 前端迁移：Next.js 已迁移为 Vue 3 + Vite
-- 当前主要方向：Vue 版收尾、文档同步、第三阶段体验增强
+- 当前主要方向：第二阶段收口后的体验增强与文档同步
 
 ## 技术栈
 
@@ -43,7 +43,7 @@ aethel-repo/
 │       │   ├── dto/
 │       │   ├── entity/
 │       │   ├── mapper/
-│       │   ├── service/           # 13 个服务
+│       │   ├── service/           # 15 个服务
 │       │   └── util/
 │       └── resources/
 │           ├── application.yml
@@ -72,7 +72,7 @@ aethel-repo/
 └── AGENTS.md
 ```
 
-> `frontend/` 是旧前端迁移后的空壳目录，当前运行入口是 `frontend-vue/`。
+> 旧 `frontend/` Next.js 目录已移除，当前运行入口是 `frontend-vue/`。
 
 ## 核心功能
 
@@ -164,5 +164,5 @@ SPRING_DATASOURCE_PASSWORD: 数据库密码
 - `docs/DEVELOPMENT_LOG.md`：跨 Session 开发日志
 - `docs/版本2.0优化方案.md`：产品形态对齐方案与当前实现
 - `docs/差距分析报告.md`：需求与实现差距
-- `docs/端到端集成测试方案_v3_综合版.md`：当前测试方案
+- `docs/当前API接口总览.md`：当前 Vue 版本联调速查
 - `docs/答辩文档.md`：展示与答辩材料

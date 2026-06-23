@@ -1133,15 +1133,19 @@ public class MemoryService {
             boolean thresholdMet = count >= SELF_NOTE_MESSAGE_THRESHOLD;
             boolean cooldownElapsed = lastTrigger == null
                     || ChronoUnit.HOURS.between(lastTrigger, now) >= SELF_NOTE_COOLDOWN_HOURS;
-            if (!thresholdMet || !cooldownElapsed) {
+            boolean hasNewAgentReports = infoPackageUpdateService.hasNewLinkedAgentReports(userId);
+            if (!hasNewAgentReports && (!thresholdMet || !cooldownElapsed)) {
                 return;
             }
 
             boolean updated = infoPackageUpdateService.updateFullInfoPackage(
                     userId, conversationId, assembleSystemPrompt(userId));
-            log.info("用户 {} 自笔记完整信息包更新完成，updated={}", userId, updated);
-            userMessageCounter.put(userId, 0);
-            userLastSelfNote.put(userId, now);
+            log.info("用户 {} 自笔记完整信息包更新完成，updated={}, has_new_agent_reports={}",
+                    userId, updated, hasNewAgentReports);
+            if (updated || !hasNewAgentReports) {
+                userMessageCounter.put(userId, 0);
+                userLastSelfNote.put(userId, now);
+            }
         } catch (Exception e) {
             log.error("自笔记完整信息包更新失败: {}", e.getMessage());
         }

@@ -138,14 +138,15 @@
             <button v-for="r in reports" :key="r.report_id" @click="selectedReport=r"
               :class="['w-full text-left p-3 rounded-lg border transition-colors', selectedReport?.report_id===r.report_id ? 'border-primary bg-primary/5' : 'border-border hover:bg-muted']">
               <div class="flex items-center justify-between mb-1"><span class="text-sm font-medium">{{ fmtDate(r.report_date) }}</span><span v-if="r.created_at" class="text-xs text-muted-foreground">{{ fmtTime(r.created_at) }}</span></div>
-              <p class="text-xs text-muted-foreground line-clamp-2">{{ r.ai_insight || "暂无洞察" }}</p>
+              <p class="text-xs text-muted-foreground line-clamp-2">{{ r.full_report || r.ai_insight || "暂无日报内容" }}</p>
             </button>
           </div>
           <div class="col-span-2">
             <div v-if="selectedReport" class="p-6 rounded-lg border border-border bg-card">
               <div class="flex items-center justify-between mb-4"><h3 class="font-semibold">日报预览</h3><span class="text-sm text-muted-foreground">{{ selectedReport.report_date }}</span></div>
               <div class="space-y-4">
-                <div><p class="text-xs font-medium text-muted-foreground mb-2">AI 洞察</p><p class="text-sm leading-relaxed bg-muted/50 rounded-md p-3">{{ selectedReport.ai_insight || "暂无洞察" }}</p></div>
+                <div><p class="text-xs font-medium text-muted-foreground mb-2">完整日报</p><p class="text-sm leading-relaxed whitespace-pre-wrap bg-muted/50 rounded-md p-3">{{ selectedReport.full_report || "暂无完整日报内容" }}</p></div>
+                <div v-if="selectedReport.ai_insight"><p class="text-xs font-medium text-muted-foreground mb-2">AI 洞察</p><p class="text-sm leading-relaxed bg-muted/50 rounded-md p-3">{{ selectedReport.ai_insight }}</p></div>
                 <div v-if="selectedReport.adjustment_summary"><p class="text-xs font-medium text-muted-foreground mb-2">调整摘要</p><p class="text-sm text-primary bg-primary/5 rounded-md p-3">{{ selectedReport.adjustment_summary }}</p></div>
                 <div class="flex items-center gap-2">
                   <span class="px-2 py-0.5 rounded text-xs" :class="selectedReport.status==='final' ? 'bg-green-500/10 text-green-600' : 'bg-yellow-500/10 text-yellow-600'">{{ selectedReport.status==='final' ? '已完成' : '草稿' }}</span>
@@ -218,7 +219,7 @@ const reportStats = computed(() => [
   { label:"任务完成率", value: Math.round((rpt.value?.stats?.completion_rate||0)*100)+"%" },
   { label:"专注时长", value: (rpt.value?.stats?.focus_minutes||0)+"分钟" },
   { label:"连续天数", value: (rpt.value?.stats?.streak_days||0)+"天" },
-  { label:"建议采纳率", value: Math.round((rpt.value?.stats?.adoption_rate||0)*100)+"%" },
+  { label:"中断提醒", value: interruptionDays(rpt.value?.zero_day_warnings)+"天" },
 ])
 
 function fmtDate(d) { try { const dt = new Date(d); const n = new Date(); const y = new Date(n); y.setDate(y.getDate()-1); if(dt.toDateString()===n.toDateString()) return "今天"; if(dt.toDateString()===y.toDateString()) return "昨天"; return dt.toLocaleDateString("zh-CN",{month:"short",day:"numeric"}) } catch { return d } }
@@ -240,6 +241,7 @@ const weaknessTags = computed(() => parseTagsFromProfile(profile.value?.weakness
 function parseTagsFromProfile(json) { if(!json) return []; try { const p=JSON.parse(json); return Array.isArray(p)?p:[{tag:json,confidence:"low"}] } catch { return [{tag:json,confidence:"low"}] } }
 function confClass(c) { const m={high:"bg-green-500/10 text-green-600",medium:"bg-yellow-500/10 text-yellow-600",low:"bg-orange-500/10 text-orange-600",corrected:"bg-blue-500/10 text-blue-600"}; return m[c?.toLowerCase()]||m.low }
 function confLabel(c) { const m={high:"高",medium:"中",low:"低",corrected:"已校正"}; return m[c?.toLowerCase()]||m.low }
+function interruptionDays(warnings) { return Array.isArray(warnings) ? Math.max(0, ...warnings.map(w => Number(w.streak_days ?? w.streakDays ?? 0))) : 0 }
 function openCorr(tag, type) { correctTag.value={tag,type}; corrAction.value="confirm"; corrUpdatedTag.value=tag.tag||tag; corrReason.value="" }
 async function submitCorr() {
   if(!correctTag.value) return; corrSaving.value=true
@@ -252,7 +254,33 @@ async function submitCorr() {
 
 async function loadProfile() { try { const res=await memoryApi.getProfile(); if(res.code===200&&res.data) profile.value=res.data } catch {} finally { loading.value=false } }
 async function loadReport() { try { const res=await reportsApi.getDaily(); if(res.code===200&&res.data) rpt.value=res.data } catch {} finally { rptLoading.value=false } }
-async function loadReports() { try { const res=await reportsApi.getDailyHistory(30); if(res.code===200&&Array.isArray(res.data)) reports.value=res.data } catch {} finally { rptLoading2.value=false } }
+async function loadReports() {
+  try {
+    const res=await reportsApi.getDailyHistory(30)
+    if(res.code===200&&Array.isArray(res.data)) reports.value=res.data.map(normalizeDailyReport)
+  } catch {} finally { rptLoading2.value=false }
+}
+function normalizeDailyReport(item) {
+  return {
+    ...item,
+    report_id: item.report_id || item.reportId,
+    report_date: item.report_date || item.reportDate,
+    created_at: item.created_at || item.createdAt,
+    ai_insight: item.ai_insight || item.aiInsight,
+    adjustment_summary: item.adjustment_summary || item.adjustmentSummary,
+    full_report: item.full_report || item.fullReport || extractReportFromContent(item.content),
+  }
+}
+function extractReportFromContent(content) {
+  if (!content) return ""
+  if (typeof content === "object") return content.reply || ""
+  try {
+    const parsed = JSON.parse(content)
+    return parsed?.reply || content
+  } catch {
+    return content
+  }
+}
 async function loadAgentReports() {
   try {
     const res=await agentsApi.getAllReports(50)

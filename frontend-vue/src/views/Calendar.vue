@@ -52,7 +52,7 @@
             :class="['min-h-[64px] rounded-md flex items-center justify-center text-sm transition-colors cursor-pointer group relative', getDayStyle(fmtDate(day))]">
             <span :class="['inline-flex items-center justify-center w-7 h-7 rounded-full text-xs', getDayNumStyle(fmtDate(day))]">{{ day }}</span>
             <span v-if="highlightedDateSet.has(fmtDate(day))" class="absolute bottom-1.5 w-1 h-1 rounded-full bg-red-400"></span>
-            <button @click.stop="creatingDate = fmtDate(day); newTodoTitle = ''"
+            <button @click.stop="openCreateTodo(fmtDate(day))"
               class="absolute bottom-0.5 right-1 opacity-0 group-hover:opacity-100 transition-opacity text-[10px] text-gray-400 hover:text-gray-600 leading-none">+</button>
           </div>
         </div>
@@ -64,7 +64,7 @@
           <div class="w-1.5 h-1.5 rounded-full" :class="dayTodos.length > 0 ? 'bg-green-500' : 'bg-gray-300'"></div>
           <h3 class="font-medium text-sm">{{ selectedDay }}</h3>
           <span v-if="dayTodos.length > 0" class="text-xs text-muted-foreground ml-auto">{{ dayTodos.filter(t => t.completed).length }}/{{ dayTodos.length }} 完成</span>
-          <button @click="creatingDate = selectedDay; newTodoTitle = ''" class="ml-2 text-xs text-primary/70 hover:text-primary">+ 添加</button>
+          <button @click="openCreateTodo(selectedDay)" class="ml-2 text-xs text-primary/70 hover:text-primary">+ 添加</button>
         </div>
         <div v-if="dayTodos.length === 0" class="text-xs text-muted-foreground text-center py-4">当天暂无任务，点击上方「添加」创建</div>
         <div v-else class="space-y-1.5 p-2">
@@ -83,7 +83,7 @@
             <span v-else-if="todo.source === 'manual'" class="text-[10px] text-green-500 bg-green-500/10 px-1.5 py-0.5 rounded-full">手动</span>
             <span v-if="todo.phase_name" class="text-[10px] text-muted-foreground bg-muted px-1.5 py-0.5 rounded-full max-w-[80px] truncate">{{ todo.phase_name }}</span>
             <div class="flex items-center gap-0.5 opacity-0 group-hover/item:opacity-100 transition-opacity">
-              <button v-if="todo.source !== 'daily_recurring'" @click="editingTodo = { id: todo.id, title: todo.title, date: selectedDay }; editTodoTitle = todo.title"
+              <button @click="openEditTodo(todo)"
                 class="p-1 rounded hover:bg-muted"><svg class="h-3 w-3 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg></button>
               <button @click="deleteDailyClick(todo)" class="p-1 rounded hover:bg-red-50"><svg class="h-3 w-3 text-red-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg></button>
             </div>
@@ -134,12 +134,27 @@
 
       <!-- Create Modal -->
       <div v-if="creatingDate" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40" @click="creatingDate = null">
-        <div class="bg-card rounded-xl p-5 w-80 shadow-xl border border-border" @click.stop>
-          <div class="flex items-center justify-between mb-3"><h4 class="font-medium text-sm">添加任务 — {{ creatingDate }}</h4><button @click="creatingDate = null" class="p-1 rounded hover:bg-muted"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
-          <input v-model="newTodoTitle" @keyup.enter="handleCreateTodo" placeholder="输入任务名称..." autofocus class="w-full px-3 py-2 rounded-md border border-border bg-background text-sm outline-none focus:ring-2 focus:ring-primary/30 mb-3" />
-          <div class="flex justify-end gap-2">
-            <button @click="creatingDate = null" class="px-3 py-1.5 text-xs rounded-md border border-border hover:bg-muted">取消</button>
-            <button @click="handleCreateTodo" :disabled="!newTodoTitle.trim()" class="px-3 py-1.5 text-xs rounded-md bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-40">添加</button>
+        <div class="bg-card border border-border rounded-xl p-6 w-full max-w-md mx-4 shadow-xl" @click.stop>
+          <div class="flex items-center justify-between mb-4">
+            <h3 class="font-semibold">新建任务</h3>
+            <button @click="creatingDate = null" class="p-1 hover:bg-muted rounded"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+          </div>
+          <input v-model="newTodoTitle" @keyup.enter="handleCreateTodo" placeholder="任务名称" autofocus class="w-full px-4 py-2.5 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring mb-3" />
+          <div class="flex gap-2 mb-3">
+            <button v-for="p in ['P0','P1','P2']" :key="p" @click="newTodoPriority=p"
+              :class="['px-3 py-1.5 rounded-md text-sm border transition-colors', newTodoPriority === p ? 'bg-primary text-primary-foreground border-primary' : 'border-border hover:bg-muted']">{{ p }}</button>
+          </div>
+          <select v-model="newTodoStage" class="w-full px-4 py-2.5 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring mb-3">
+            <option value="">所属阶段（选填）</option>
+            <option v-for="s in stageOptions" :key="s" :value="s">{{ s }}</option>
+          </select>
+          <label class="text-xs text-muted-foreground block mb-1">预计时长（分钟，选填）</label>
+          <input v-model="newTodoMinutes" type="number" min="0" step="5" placeholder="0" class="w-full px-4 py-2.5 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring mb-3" />
+          <label class="text-xs text-muted-foreground block mb-1">截止日期</label>
+          <input v-model="newTodoDate" type="date" class="w-full px-4 py-2.5 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring mb-4" />
+          <div class="flex gap-2">
+            <button @click="handleCreateTodo" :disabled="!newTodoTitle.trim()" class="flex-1 px-4 py-2.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 text-sm font-medium disabled:opacity-40">创建</button>
+            <button @click="creatingDate = null" class="px-4 py-2.5 rounded-lg border border-border hover:bg-muted text-sm">取消</button>
           </div>
         </div>
       </div>
@@ -149,8 +164,10 @@
         <div class="bg-card rounded-xl p-5 w-80 shadow-xl border border-border" @click.stop>
           <div class="flex items-center justify-between mb-3"><h4 class="font-medium text-sm">编辑任务</h4><button @click="editingTodo = null" class="p-1 rounded hover:bg-muted"><svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button></div>
           <input v-model="editTodoTitle" @keyup.enter="handleEditTodo" placeholder="任务名称" autofocus class="w-full px-3 py-2 rounded-md border border-border bg-background text-sm outline-none focus:ring-2 focus:ring-primary/30 mb-3" />
+          <input v-model="editTodoMinutes" type="number" min="0" step="5" placeholder="预计分钟" class="w-full px-3 py-2 rounded-md border border-border bg-background text-sm outline-none focus:ring-2 focus:ring-primary/30 mb-3" />
           <div class="flex justify-between">
-            <button @click="if(confirm('删除「'+editingTodo.title+'」？')){handleDeleteTodo(editingTodo.id);editingTodo=null}" class="px-3 py-1.5 text-xs rounded-md text-red-500 hover:bg-red-50">删除</button>
+            <button v-if="editingTodo.source === 'manual'" @click="if(confirm('删除「'+editingTodo.title+'」？')){handleDeleteTodo(editingTodo.id);editingTodo=null}" class="px-3 py-1.5 text-xs rounded-md text-red-500 hover:bg-red-50">删除</button>
+            <span v-else></span>
             <div class="flex gap-2">
               <button @click="editingTodo = null" class="px-3 py-1.5 text-xs rounded-md border border-border hover:bg-muted">取消</button>
               <button @click="handleEditTodo" :disabled="!editTodoTitle.trim()" class="px-3 py-1.5 text-xs rounded-md bg-primary text-primary-foreground hover:opacity-90 disabled:opacity-40">保存</button>
@@ -178,7 +195,7 @@
 <script setup>
 import { ref, computed, onMounted } from "vue"
 import AppLayout from "@/components/AppLayout.vue"
-import { calendarApi, todoApi } from "@/api/index.js"
+import { calendarApi, planningApi, todoApi } from "@/api/index.js"
 import { getLocalDateStr } from "@/utils/helpers.js"
 
 const viewMode = ref("default")
@@ -187,14 +204,19 @@ const currentMonth = ref(new Date())
 const todayStr = getLocalDateStr()
 const selectedDay = ref(null); const dayTodos = ref([])
 const togglingIds = ref(new Set())
-const creatingDate = ref(null); const newTodoTitle = ref("")
-const editingTodo = ref(null); const editTodoTitle = ref("")
+const creatingDate = ref(null); const newTodoTitle = ref(""); const newTodoPriority = ref("P1")
+const newTodoStage = ref(""); const newTodoDate = ref(""); const newTodoMinutes = ref("")
+const editingTodo = ref(null); const editTodoTitle = ref(""); const editTodoMinutes = ref("")
 const deletingDailyTask = ref(null)
 const weekDays = ["日","一","二","三","四","五","六"]
 
 const phases = computed(() => data.value?.phases ?? [])
 const allMilestones = computed(() => data.value?.milestones ?? [])
 const dailyTasks = computed(() => data.value?.daily_tasks ?? [])
+const stageOptions = computed(() => {
+  const names = phases.value.map(p => p.name).filter(Boolean)
+  return names.includes("其他") ? names : [...names, "其他"]
+})
 
 const currentPhase = computed(() => phases.value.find(p => p.start_date && p.end_date && todayStr >= p.start_date && todayStr <= p.end_date))
 
@@ -245,6 +267,15 @@ function handleDayClick(dateStr) {
 }
 
 async function toggleCompletion(todo) {
+  if (todo.source === "manual") {
+    try {
+      await todoApi.complete(todo.id)
+      const res = await calendarApi.getPhases()
+      if (res.data) { data.value = res.data; refreshDayTodos(res.data) }
+    } catch {}
+    return
+  }
+  if (!todo.plan_task_id) return
   const id = new Set(togglingIds.value); id.add(todo.plan_task_id || ""); togglingIds.value = id
   try {
     await calendarApi.toggleCompletion(todo.plan_task_id, !todo.completed, selectedDay.value)
@@ -261,21 +292,67 @@ function refreshDayTodos(newData) {
   }
 }
 
+function openCreateTodo(dateStr) {
+  creatingDate.value = dateStr
+  newTodoTitle.value = ""
+  newTodoPriority.value = "P1"
+  newTodoStage.value = ""
+  newTodoDate.value = dateStr
+  newTodoMinutes.value = ""
+}
+
 async function handleCreateTodo() {
   if (!creatingDate.value || !newTodoTitle.value.trim()) return
   try {
-    await todoApi.create({ title: newTodoTitle.value.trim(), due_date: creatingDate.value })
-    creatingDate.value = null; newTodoTitle.value = ""
+    const minutes = parseInt(newTodoMinutes.value) || 0
+    const dueDate = newTodoDate.value || creatingDate.value
+    await todoApi.create({
+      title: newTodoTitle.value.trim(),
+      priority: newTodoPriority.value,
+      stage: newTodoStage.value || undefined,
+      source: "manual",
+      due_date: dueDate,
+      estimated_minutes: minutes > 0 ? String(minutes) : undefined,
+    })
+    creatingDate.value = null; newTodoTitle.value = ""; newTodoPriority.value = "P1"
+    newTodoStage.value = ""; newTodoDate.value = ""; newTodoMinutes.value = ""
+    selectedDay.value = dueDate
     const res = await calendarApi.getPhases()
     if (res.data) { data.value = res.data; refreshDayTodos(res.data) }
   } catch {}
 }
 
+function openEditTodo(todo) {
+  editingTodo.value = {
+    id: todo.id,
+    planTaskId: todo.plan_task_id,
+    source: todo.source,
+    title: todo.title,
+    date: selectedDay.value,
+  }
+  editTodoTitle.value = todo.title || ""
+  editTodoMinutes.value = todo.estimated_minutes != null ? String(todo.estimated_minutes) : ""
+}
+
 async function handleEditTodo() {
   if (!editingTodo.value || !editTodoTitle.value.trim()) return
   try {
-    await todoApi.update(editingTodo.value.id, { title: editTodoTitle.value.trim() })
+    const minutes = parseInt(editTodoMinutes.value)
+    const hasMinutes = Number.isFinite(minutes) && minutes >= 0
+    if (editingTodo.value.source === "manual") {
+      await todoApi.update(editingTodo.value.id, {
+        title: editTodoTitle.value.trim(),
+        estimated_minutes: hasMinutes ? String(minutes) : undefined,
+      })
+    } else if (editingTodo.value.planTaskId) {
+      await planningApi.updateTask({
+        taskId: editingTodo.value.planTaskId,
+        title: editTodoTitle.value.trim(),
+        estimatedMinutes: hasMinutes ? minutes : undefined,
+      })
+    }
     editingTodo.value = null; editTodoTitle.value = ""
+    editTodoMinutes.value = ""
     const res = await calendarApi.getPhases()
     if (res.data) { data.value = res.data; refreshDayTodos(res.data) }
   } catch {}
@@ -290,8 +367,12 @@ async function handleDeleteTodo(todoId) {
 }
 
 function deleteDailyClick(todo) {
-  if (todo.source === "daily_recurring") deletingDailyTask.value = { planTaskId: todo.plan_task_id || todo.id, title: todo.title, date: selectedDay.value }
+  if (isPlanningTodo(todo)) deletingDailyTask.value = { planTaskId: todo.plan_task_id || todo.id, title: todo.title, date: selectedDay.value }
   else if (confirm("删除「" + todo.title + "」？")) handleDeleteTodo(todo.id)
+}
+
+function isPlanningTodo(todo) {
+  return todo?.source === "daily_recurring" || todo?.source === "weekly" || todo?.source === "planning"
 }
 
 async function handleDeleteDailyTask(scope) {
