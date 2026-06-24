@@ -1,3 +1,31 @@
+/*
+ * ============================================================================
+ * AgentController.java — AI 规划助手控制器
+ * ============================================================================
+ *
+ * 【功能定位】
+ * 这是项目的"大脑"入口，负责所有 AI 相关的交互。用户在前端 Chat 页面做的所有
+ * 操作（聊天、确认规划、总结日报）都先经过这里。
+ *
+ * 【答辩要点——需求层面】
+ * 这个控制器实现了"对话即规划"的核心业务流程：
+ *   用户聊天 → AI 回复（自然语言）→ 用户觉得差不多了 → 点"确认AI规划"
+ *   → 后端从对话历史提取结构化规划 → 保存到数据库 → 同步到执行工具
+ *
+ * 【答辩要点——技术链路】
+ * 控制器本身只做"路由转发"，不包含业务逻辑：
+ *   ① 接收 HTTP 请求 → ② 从 JWT 获取 userId → ③ 调 Service 层处理
+ *   → ④ 返回统一格式的 ApiResponse
+ *
+ * 【接口列表】
+ * POST /api/agent/chat              — AI 对话（核心）
+ * POST /api/agent/extract-plan      — 从对话提取规划草案
+ * POST /api/agent/check-draft       — 检查规划三类是否齐全
+ * POST /api/agent/daily-review      — 生成日报
+ * POST /api/agent/daily-review/process — 处理日报调整询问
+ * POST /api/agent/daily-review/finalize — 确认保存日报
+ * ============================================================================
+ */
 package com.aethel.controller;
 
 import com.aethel.dto.request.ChatRequest;
@@ -29,72 +57,200 @@ import java.util.UUID;
 @CrossOrigin(origins = "*")
 public class AgentController {
 
+    /*
+     * 依赖注入（通过 Lombok @RequiredArgsConstructor 自动构造器注入）
+     * ──────────────────────────────────────────────────────────────
+     * llmService         — 调 DeepSeek 等大模型 API
+     * memoryService      — 管理对话历史、用户画像、System Prompt 组装
+     * planningService    — 规划生成、保存、版本管理
+     * infoPackageUpdateService — 用户信息包完整更新（LLM 审查后保存）
+     * objectMapper       — Jackson JSON 解析工具
+     */
     private final LLMService llmService;
     private final MemoryService memoryService;
     private final PlanningService planningService;
     private final InfoPackageUpdateService infoPackageUpdateService;
     private final ObjectMapper objectMapper;
 
+    /*
+     * ========================================================================
+     * POST /api/agent/chat — AI 对话（核心接口）
+     * ========================================================================
+     *
+     * 【需求层面】
+     * 这是用户使用"AI 规划助手"的主要入口。用户在前端对话输入框打字发送，
+     * 后端做了以下事情：
+     *   ① 从 JWT 获取当前用户 ID
+     *   ② 组装 System Prompt——把用户画像、当前规划、执行数据全部注入
+     *   ③ 加载对话历史，保持上下文连续性
+     *   ④ 调 DeepSeek API，返回 AI 回复
+     *   ⑤ 保存双方消息到数据库
+     *   ⑥ 检查是否需要触发"自笔记"（AI 自动总结更新画像）
+     *
+     * 【技术链路——数据流】
+     * 前端 Chat.vue                    后端 AgentController           LLMService
+     * ┌────────────┐         ┌──────────────────┐         ┌───────────┐
+     * │ 用户打字    │──POST──→│ chat()            │──调用──→│ DeepSeek  │
+     * │ 点发送      │         │                   │         │   API     │
+     * │            │←─JSON───│ 返回 AI 回复       │←─回复──│           │
+     * └────────────┘         └────────┬─────────┘         └───────────┘
+     *                                  │
+     *                  ┌───────────────┼───────────────┐
+     *                  ▼               ▼               ▼
+     *           assembleSystemPrompt  saveMessage    maybeTriggerSelfNote
+     *           (读user_profiles等)   (写chat_messages) (更新画像)
+     *
+     * 【数据结构——请求/响应】
+     * 请求体 ChatRequest:
+     *   { message: string, conversationId?: string }
+     * 响应体 ChatResponse:
+     *   { reply: string, hasProfile: boolean, coldStartType?: string,
+     *     conversationId: string }
+     *
+     * 【冷启动判断】
+     * 如果 hasProfile=false，前端会显示"COLD_START_NEEDED"标记，
+     * 触发冷启动对话框（双选项：快速启动/一步步聊聊）。
+     * ========================================================================
+     */
     @Operation(summary = "AI 对话（v2.1 — 带历史上下文 + 用户画像）")
     @PostMapping("/chat")
     public ApiResponse<ChatResponse> chat(@RequestBody ChatRequest request) {
         try {
+            /* ① 从 Spring Security 的上下文获取当前登录用户 ID */
             String userId = SecurityContextHolder.getContext().getAuthentication().getName();
 
-            // 使用前端传入的 conversationId，没有则自动生成 UUID
+            /*
+             * ② 会话管理：前端传入 conversationId 保持上下文
+             *    第一次对话时前端不传，后端自动生成 UUID
+             */
             String conversationId = request.getConversationId();
             if (conversationId == null || conversationId.isBlank()) {
                 conversationId = UUID.randomUUID().toString();
             }
 
-            // v2.1: 加载该会话的历史消息
+            /* ③ 加载该会话的历史消息 */
             List<ChatMessage> history = memoryService.getConversationMessages(conversationId, userId);
             List<Map<String, String>> messages = new ArrayList<>();
 
-            // 1) System Prompt（用户画像 + 规划 + 执行数据）
+            /*
+             * ④ 组装 System Prompt——这是记忆系统的核心
+             *    assembleSystemPrompt() 从 user_profiles + plans + plan_tasks
+             *    + task_completions + pomodoro_records + task_change_log 聚合
+             *    拼成一段完整文本，告诉 AI "用户是谁、目标是什么、执行得怎么样"
+             */
             String systemPrompt = memoryService.assembleSystemPrompt(userId);
             messages.add(Map.of("role", "system", "content", systemPrompt));
 
-            // 2) 历史消息（保留上下文）
+            /* ⑤ 历史消息——让 AI 看到之前的对话上下文 */
             for (ChatMessage msg : history) {
                 messages.add(Map.of("role", msg.getRole(), "content", msg.getContent()));
             }
 
-            // 3) 当前用户消息
+            /* ⑥ 当前用户消息 */
             messages.add(Map.of("role", "user", "content", request.getMessage()));
 
-            // 保存用户消息到数据库
+            /* ⑦ 保存用户消息到数据库 chat_messages 表 */
             memoryService.saveMessage(userId, conversationId, "user", request.getMessage());
 
-            // 调用 LLM（传完整消息列表）
+            /*
+             * ⑧ 调用大模型 API
+             *    chatWithHistory() 内部会读 userId 对应的 user_api_keys，
+             *    优先用用户自定义的 API Key，没有则回退到环境变量
+             */
             String reply = llmService.chatWithHistory(userId, messages);
 
-            // 保存 AI 回复
+            /* ⑨ 保存 AI 回复到数据库 */
             memoryService.saveMessage(userId, conversationId, "assistant", reply);
 
-            // Fix 8: 自笔记 — 每5条消息+≥2h触发AI总结更新画像
+            /*
+             * ⑩ 自笔记触发检查
+             *    每5条消息 + 距上次触发≥2小时 → 自动调 LLM 总结更新用户画像
+             *    如果有 Agent 新报告 → 跳过时间和消息数限制，立即更新
+             */
             memoryService.maybeTriggerSelfNote(userId, conversationId);
 
-            // 返回是否有画像供前端判断冷启动
+            /* ⑪ 返回是否有画像，供前端判断是否显示冷启动 */
             boolean hasProfile = memoryService.getUserProfile(userId) != null;
             ChatResponse data = new ChatResponse(reply, hasProfile,
                     hasProfile ? null : "COLD_START_NEEDED", conversationId);
             return ApiResponse.success(data);
+
         } catch (IOException e) {
+            /* 网络 IO 异常（如 DeepSeek API 超时/无法连接） */
             log.error("AI 对话失败(IO异常): {}", e.getMessage());
             return ApiResponse.error(400, e.getMessage());
         } catch (Exception e) {
+            /* 兜底：任何未预料的异常都返回友好提示，不暴露堆栈 */
             log.error("AI 对话失败(未知异常): {}", e.getMessage(), e);
             return ApiResponse.error(500, "AI 服务暂时不可用，请稍后再试");
         }
     }
 
+    /*
+     * ========================================================================
+     * POST /api/agent/extract-plan — 从对话历史提取规划草案（核心）
+     * ========================================================================
+     *
+     * 【需求层面】
+     * 用户在 Chat 页面和 AI 聊了一段时间后，觉得规划基本确定了，
+     * 点击对话栏上方的「确认AI规划」按钮，触发这个接口。
+     * 后端读取整个对话历史，用独立的 LLM 调用（不是之前的聊天）来提取
+     * 结构化的规划 JSON，返回给前端展示。
+     *
+     * 【为什么不用 SAVE_PLAN 标签了？】
+     * 早期版本是 AI 在回复中输出 [SAVE_PLAN] 标签来触发规划保存，
+     * 但这种方式不稳定——AI 有时不输出标签、有时格式错误。
+     * 现在改为：
+     *   ① AI 正常用自然语言聊天
+     *   ② 用户觉得可以了，主动点按钮
+     *   ③ 后端用新的 LLM 调用专门提取 JSON（用"JSON 生成器"角色）
+     *   ④ 前端展示卡片，用户确认后再保存
+     *
+     * 【技术链路】
+     * 前端 Chat.vue                 后端 AgentController           LLM
+     * ┌─────────────┐  POST        ┌────────────────┐  JSON prompt  ┌─────┐
+     * │ 用户点       │─────────────→│ extractPlan()   │──────────────→│ AI  │
+     * │ "确认AI规划" │              │ 读对话历史       │←──JSON 草案──│     │
+     * │             │←──草案 JSON──│ 解析/重试        │              └─────┘
+     * │ 展示卡片     │              └────────────────┘
+     * │ "确认规划"   │
+     * └──────┬──────┘
+     *        │→ POST /api/plans/generate（实际保存）
+     *
+     * 【数据结构——三段式规划草案】
+     * {
+     *   "goal": "考研408",                          ← 终极目标
+     *   "duration_weeks": 27,                       ← 总周数
+     *   "daily_hours": 8,                           ← 每日可用小时
+     *   "phases": [                                  ← 阶段列表
+     *     {
+     *       "name": "基础攻坚期",
+     *       "week_start": 1, "week_end": 12,
+     *       "goals": [{"title":"高数","target":"一轮结束"}],      ← 阶段目标
+     *       "daily_tasks": [{"title":"背单词","estimated_minutes":30}], ← 每日任务
+     *       "milestones": [{"date":"2026-09-01","title":"考研报名"}]  ← 里程碑
+     *     }
+     *   ]
+     * }
+     *
+     * 【设计要点】
+     * - 用独立 LLM 调用 + "JSON 生成器"角色，避免规划 Agent 角色干扰
+     * - 解析失败自动重试一次（改用完整的用户信息辅助）
+     * - 清理 markdown 代码块（AI 有时会输出 ```json ... ```）
+     * - 同时支持 snake_case 和 camelCase 键名
+     * ========================================================================
+     */
     @Operation(summary = "从对话中提取规划草案", description = "基于当前对话历史和用户画像，让AI提取/生成一份规划草案（纯JSON，无标签）。用于前端「确认AI规划」按钮。")
     @PostMapping("/extract-plan")
     public ApiResponse<?> extractPlan(@RequestBody Map<String, Object> request) {
         try {
+            /* 从 JWT 获取当前用户 ID */
             String userId = SecurityContextHolder.getContext().getAuthentication().getName();
-            // 同时支持 snake_case 和 camelCase
+
+            /*
+             * 获取会话 ID——前端传入 conversation_id（snake_case）
+             * 兼容旧版前端可能传 conversationId（camelCase）
+             */
             String conversationId = (String) request.get("conversation_id");
             if (conversationId == null || conversationId.isBlank()) {
                 conversationId = (String) request.get("conversationId");
@@ -103,10 +259,10 @@ public class AgentController {
                 return ApiResponse.error("conversation_id 不能为空");
             }
 
-            // 1. 加载 private agent 的完整 System Prompt（用户画像 + 规划 + 执行数据 + 调整记录）
+            /* ① 加载用户画像（供重试时使用） */
             String systemPrompt = memoryService.assembleSystemPrompt(userId);
 
-            // 2. 读取该会话的历史消息
+            /* ② 读取该会话的完整对话历史 */
             List<ChatMessage> history = memoryService.getConversationMessages(conversationId, userId);
             StringBuilder conversationText = new StringBuilder();
             for (ChatMessage msg : history) {
@@ -116,34 +272,42 @@ public class AgentController {
                 return ApiResponse.error("对话历史为空，无法提取规划");
             }
 
-            // 3. 构造提取指令：用 JSON 生成器角色，避免与私人 Agent 角色冲突
+            /*
+             * ③ 构造提取 prompt——用"JSON 生成器"角色
+             *    关键设计：不混入私人 Agent 的 System Prompt，
+             *    避免 AI 以"规划助手"身份输出对话，只让它输出 JSON
+             */
             String extractPrompt = "你是一个 JSON 生成器。根据以下对话历史，输出一个完整的规划草案 JSON。"
                     + "只输出 JSON，不要有任何其他文字。\n\n对话历史：\n" + conversationText
                     + "\n\nJSON 格式：{\"goal\":\"...\",\"duration_weeks\":数字,\"daily_hours\":数字,\"phases\":[{\"name\":\"...\",\"description\":\"...\",\"week_start\":1,\"week_end\":4,\"daily_hours\":数字,\"goals\":[{\"title\":\"...\",\"target\":\"...\"}],\"daily_tasks\":[{\"title\":\"...\",\"estimated_minutes\":30}],\"milestones\":[{\"date\":\"YYYY-MM-DD\",\"title\":\"...\"}]}]}"
                     + "（当前日期 " + java.time.LocalDate.now() + "，所有里程碑日期必须使用当前日期之后的日期）";
 
-            // 4. 调用 LLM（纯 JSON 角色，不含私人 Agent 的 System Prompt）
+            /* ④ 第一次调用：纯 JSON 角色，不传 userId（不走用户自定义配置） */
             String llmReply = llmService.chatWithSystem(extractPrompt, "生成 JSON");
 
-            // 5. 清理响应：移除可能的 markdown 代码块或多余字符
+            /* ⑤ 清理——AI 有时会输出 ```json ... ```，需要去掉 */
             String cleanJson = llmReply;
             if (cleanJson.contains("```")) {
                 cleanJson = cleanJson.replaceAll("(?s)```(?:json)?\\s*", "").trim();
             }
-            // 尝试找到第一个 { 和最后一个 }
+            /* 只取第一个 { 到最后一个 }，去除 AI 多余的文字 */
             int braceStart = cleanJson.indexOf("{");
             int braceEnd = cleanJson.lastIndexOf("}");
             if (braceStart != -1 && braceEnd > braceStart) {
                 cleanJson = cleanJson.substring(braceStart, braceEnd + 1);
             }
 
-            // 6. 解析 JSON，失败则重试一次（用带用户画像的完整信息）
+            /* ⑥ 解析 JSON，失败则重试——带用户画像辅助 */
             Map<String, Object> planDraft = null;
             try {
                 planDraft = objectMapper.readValue(cleanJson, LinkedHashMap.class);
             } catch (Exception e1) {
                 log.warn("extract-plan 首次解析失败，重试一次: {}", e1.getMessage());
-                // 重试：改用完整用户信息辅助提取
+                /*
+                 * 重试策略：第一次失败后，改用带用户完整信息的 prompt
+                 * 让 AI 不仅能从对话提取，还能根据用户画像（目标/背景等）
+                 * 补充合理的规划内容
+                 */
                 String retryPrompt = systemPrompt + "\n\n"
                         + "【提取规划指令】\n"
                         + "请根据以上用户信息（画像+规划+执行数据）以及下面的对话历史，提取或生成一份完整的学习规划草案。\n\n"
@@ -153,25 +317,7 @@ public class AgentController {
                         + "3. 三个数组都不能为空\n\n"
                         + "【输出要求——严格遵循】\n"
                         + "只输出纯 JSON，不要加任何其他文字、不要加 markdown 代码块、不要加 [SAVE_PLAN] 或 [/SAVE_PLAN] 标签。\n"
-                        + "JSON 格式：\n"
-                        + "{\n"
-                        + "  \"goal\": \"用户终极目标\",\n"
-                        + "  \"duration_weeks\": 数字,\n"
-                        + "  \"daily_hours\": 数字,\n"
-                        + "  \"phases\": [\n"
-                        + "    {\n"
-                        + "      \"name\": \"阶段名称\",\n"
-                        + "      \"description\": \"阶段描述\",\n"
-                        + "      \"week_start\": 1,\n"
-                        + "      \"week_end\": 4,\n"
-                        + "      \"daily_hours\": 数字,\n"
-                        + "      \"goals\": [{\"title\": \"科目\", \"target\": \"达成的程度\"}],\n"
-                        + "      \"daily_tasks\": [{\"title\": \"具体任务\", \"estimated_minutes\": 30}],\n"
-                        + "      \"milestones\": [{\"date\": \"YYYY-MM-DD\", \"title\": \"事件名\"}]\n"
-                        + "    }\n"
-                        + "  ]\n"
-                        + "}\n\n"
-                        + "【重要：当前日期为 " + java.time.LocalDate.now() + "，所有里程碑日期必须使用当前日期之后的日期】\n\n"
+                        + "JSON 格式同前。\n\n"
                         + "对话历史：\n" + conversationText;
                 String retryReply = llmService.chatWithSystem(userId, retryPrompt, "请根据以上信息生成规划草案");
                 String retryClean = retryReply;
@@ -191,7 +337,7 @@ public class AgentController {
                 }
             }
 
-            // 7. 确保 phases 不为空
+            /* ⑦ 确保 phases 不为空 */
             if (planDraft != null) {
                 List<?> phases = (List<?>) planDraft.getOrDefault("phases", List.of());
                 if (phases.isEmpty()) {
@@ -199,6 +345,7 @@ public class AgentController {
                 }
             }
 
+            /* ⑧ 返回 JSON 草案给前端，前端渲染 PlanSummaryCard */
             return ApiResponse.success(planDraft);
 
         } catch (Exception e) {
@@ -560,11 +707,18 @@ public class AgentController {
         }
     }
 
-    /** 防重复点击锁：daily-review 锁 Map */
+    /*
+     * 防重复点击锁（ConcurrentHashMap 保证线程安全）
+     * 日报生成需要调 LLM，耗时可能 10s+，防止用户连续点击多次
+     */
     private final java.util.concurrent.ConcurrentMap<String, Boolean> dailyReviewLocks =
             new java.util.concurrent.ConcurrentHashMap<>();
 
-    /** 日报上下文存储：供 process 端点获取 daily-review 生成的上下文 */
+    /*
+     * 日报上下文缓存
+     * daily-review 端点生成的日报内容存放在这里，
+     * process 端点从中读取上次的日报内容 + JSON 数据 + 是否询问调整
+     */
     private final java.util.concurrent.ConcurrentMap<String, Map<String, Object>> dailyReviewContexts =
             new java.util.concurrent.ConcurrentHashMap<>();
 }

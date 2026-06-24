@@ -1,3 +1,53 @@
+/*
+ * ============================================================================
+ * PlanningService.java — 规划生成与管理（核心业务服务）
+ * ============================================================================
+ *
+ * 【功能定位】
+ * 负责一切与"规划"相关的业务逻辑：
+ *   ① 规划生成草案（generatePlanDraft — 快速启动流程）
+ *   ② 从对话确认保存规划（savePlanFromConversation — 核心）
+ *   ③ 三段式结构解析（goals/daily_tasks/milestones）
+ *   ④ 阶段/任务 CRUD（createPhase/updatePhase/deletePhase/createTask 等）
+ *   ⑤ 规划版本管理（原地更新 vs 新建）
+ *   ⑥ 用户画像同步（syncProfileWithPlan）
+ *   ⑦ AI 自检分类补齐（classifyAndFillPlan）
+ *
+ * 【答辩要点——需求层面】
+ * 规划是整个项目的数据骨架。用户和 AI 聊出来的规划，最终都通过这个
+ * Service 保存到数据库。保存时做以下事情：
+ *   ① 解析三段式结构（goals → phase_goal, daily_tasks → daily_recurring,
+ *      milestones → milestone）
+ *   ② 逐阶段写入 plan_phases 表，逐任务写入 plan_tasks 表
+ *   ③ 同步用户画像（goal/daily_capacity/current_phase 等）
+ *   ④ 自动修正 duration_weeks（取所有阶段的 max week_end）
+ *
+ * 【技术要点——三段式存储】
+ * plan_tasks 表用 task_category 字段区分任务类型：
+ *   'phase_goal'       → 阶段目标（我的规划页展示）
+ *   'daily_recurring'  → 每日重复任务（日历/Todo 中查询时合成）
+ *   'milestone'        → 里程碑（日历高亮）
+ *   'weekly'           → 周任务（按周几出现 + 进度追踪）
+ *
+ * 关键设计：规划任务不预创建 Todo，而是"查询时合成"。
+ * 详见 TaskAggregationService。
+ *
+ * 【技术要点——原地更新策略】
+ * savePlanFromConversation() 检测到已有活跃规划时：
+ *   → 按阶段名合并（同名更新、新名插入、旧名删除）
+ *   → 清空旧任务、写入新任务
+ *   → 版本号递增（v1.0 → v1.1 → ...）
+ *   这样不会产生多个"active"规划导致混乱。
+ *
+ * 【数据结构——涉及的表】
+ * plans             → 规划主表（goal/weeks/hours/version）
+ * plan_phases       → 阶段表（name/dates/status/daily_hours/plan_version）
+ * plan_tasks        → 任务表（category/title/minutes/milestone_date/plan_version）
+ * task_change_log   → 变更日志（记录每次增删改）
+ * task_completions  → 完成记录（按天记录，清理旧任务时删除）
+ * user_profiles     → 用户画像（保存规划后同步）
+ * ============================================================================
+ */
 package com.aethel.service;
 
 import com.aethel.dto.request.*;

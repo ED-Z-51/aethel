@@ -1,3 +1,44 @@
+/*
+ * ============================================================================
+ * MemoryService.java — 分层记忆系统（核心服务）
+ * ============================================================================
+ *
+ * 【功能定位】
+ * 这是项目"记忆系统"的核心，负责：
+ *   ① 对话消息的持久化与查询（chat_messages 表）
+ *   ② 用户画像的读写与维护（user_profiles 表）
+ *   ③ System Prompt 组装——每次对话前把用户画像+规划+执行数据拼成一段文本
+ *   ④ 自笔记机制——对话中自动触发 LLM 总结更新用户画像
+ *   ⑤ 信息包导出——供 Agent 切换时续接上下文
+ *   ⑥ 日报 prompt 组装与日报保存
+ *
+ * 【答辩要点——需求层面】
+ * AI 每次对话都能"记住"用户是谁，靠的不是大模型的固有记忆，
+ * 而是在每次调用 API 之前，从数据库实时查询用户的完整信息，
+ * 拼到 System Prompt 里告诉 AI。这样即使换模型（DeepSeek/GPT/Claude），
+ * 只要 System Prompt 格式一致，AI 就能"认识"用户。
+ *
+ * 【分层记忆结构】
+ *   第一层（核心画像）: user_profiles 表 — 目标/背景/强弱项（结构化存储）
+ *   第二层（动态状态）: plans + plan_tasks — 当前规划摘要
+ *   第三层（执行数据）: task_completions + pomodoro_records — 今日/本周执行
+ *   第四层（变更历史）: task_change_log — 近期手动调整记录
+ *   第五层（Agent报告）: agent_reports — 定制 Agent 的能力简报
+ *
+ * 【数据流——System Prompt 组装路径】
+ * assembleSystemPrompt(userId)
+ *   → buildFullPrompt(userId, profile)
+ *     → userProfileMapper.findByUserId()     ← 用户画像
+ *     → planMapper.findByUserIdAndStatus()    ← 当前规划
+ *     → planPhaseMapper.findByPlanId()        ← 阶段列表
+ *     → planTaskMapper.findByPhaseId()        ← 任务明细
+ *     → taskCompletionMapper...               ← 完成状态
+ *     → taskChangeLogService.getRecentChanges() ← 变更记录
+ *     → pomodoroRecordMapper.getStats()       ← 番茄钟统计
+ *     → agentReportMapper.findNewByUserId()   ← Agent 报告
+ *     → 拼成一段完整文本返回
+ * ============================================================================
+ */
 package com.aethel.service;
 
 import com.aethel.entity.ChatMessage;
@@ -50,6 +91,29 @@ import java.util.concurrent.CompletableFuture;
 @RequiredArgsConstructor
 public class MemoryService {
 
+    /* ====================================================================
+     * 依赖注入（共 16 个依赖，覆盖所有数据源）
+     * ====================================================================
+     * 【数据层 Mapper】
+     * chatMessageMapper      — chat_messages 表（对话消息）
+     * userProfileMapper      — user_profiles 表（用户画像）
+     * planMapper             — plans 表（规划）
+     * planPhaseMapper        — plan_phases 表（阶段）
+     * planTaskMapper         — plan_tasks 表（任务）
+     * todoMapper             — todos 表（手动 Todo）
+     * taskCompletionMapper   — task_completions 表（完成记录）
+     * pomodoroRecordMapper   — pomodoro_records 表（番茄钟记录）
+     * agentReportMapper      — agent_reports 表（定制 Agent 报告）
+     * agentMapper            — agents 表（定制 Agent）
+     * dailyReportMapper      — daily_reports 表（日报）
+     *
+     * 【业务 Service】
+     * taskChangeLogService   — 变更日志系统
+     * llmService             — 大模型 API 调用
+     * infoPackageUpdateService — 信息包完整更新
+     * taskAggregationService — 任务聚合（Todo/日历/报告统一口径）
+     * ====================================================================
+     */
     private final ChatMessageMapper chatMessageMapper;
     private final UserProfileMapper userProfileMapper;
     private final PlanMapper planMapper;
@@ -66,7 +130,16 @@ public class MemoryService {
     private final InfoPackageUpdateService infoPackageUpdateService;
     private final TaskAggregationService taskAggregationService;
 
-    // ── 自笔记机制（Fix 8）：消息计数与上次触发时间 ──
+    /*
+     * 自笔记机制（Fix 8 引入，Session 21 扩展为全字段更新）
+     * ─────────────────────────────────────────────────────────────
+     * userMessageCounter   — 每个用户的累积消息计数
+     * userLastSelfNote     — 每个用户的上次自笔记触发时间
+     * SELF_NOTE_...        — 触发阈值：5 条消息 + 2 小时间隔
+     * 逻辑：每次 chat() 末尾调用 maybeTriggerSelfNote()，
+     *       检查是否达到阈值，达到则调 LLM 总结更新画像。
+     *       如果有 Agent 新报告则跳过阈值检查立即触发。
+     */
     private final Map<String, Integer> userMessageCounter = new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<String, LocalDateTime> userLastSelfNote = new java.util.concurrent.ConcurrentHashMap<>();
     private static final int SELF_NOTE_MESSAGE_THRESHOLD = 5;
@@ -181,12 +254,66 @@ public class MemoryService {
         return profile;
     }
 
-    /**
-     * 组装用户画像为 System Prompt 文本（v2.1 扩展版）。
-     * <p>包含用户画像 + 当前规划摘要 + 今日执行数据。</p>
+    /*
+     * ========================================================================
+     * assembleSystemPrompt() — System Prompt 组装（分层记忆系统的核心入口）
+     * ========================================================================
      *
-     * @param userId 用户 ID
-     * @return System Prompt 字符串
+     * 【答辩重点——需求层面】
+     * 这个方法是"分层记忆系统"的核心出口。每次用户发送消息时，
+     * AgentController.chat() 都会先调这个方法，把用户的完整信息
+     * 拼成一段文本，作为 System Prompt 传给大模型。
+     *
+     * 最终 AI 收到的是这样的 prompt（简化示例）：
+     * ┌─────────────────────────────────────────────────────┐
+     * │  你是用户的私人规划 Agent...                         │
+     * │                                                    │
+     * │  【用户目标】                                        │
+     * │  终极目标：考研408，目标350+                          │
+     * │                                                    │
+     * │  【当前规划】                                        │
+     * │  基础攻坚期（进行中） 2026-07-01 ~ 2026-09-30        │
+     * │    每日任务：背单词(30min) ✅ 高数看课(2h) ❌       │
+     * │                                                    │
+     * │  【用户操作记录】                                    │
+     * │  调整基础阶段每日任务 | 来源：manual | 时间：2026-...│
+     * │                                                    │
+     * │  【定制Agent能力报告】                               │
+     * │  英语教练：推断题薄弱，建议每日专项训练                │
+     * └─────────────────────────────────────────────────────┘
+     *
+     * 【技术链路】
+     *   assembleSystemPrompt(userId)
+     *     ├─ userProfileMapper.findByUserId()  → 用户画像
+     *     ├─ 找到吗？
+     *     │  ├─ 没找到 → buildBasePrompt()  ← 简短版本，引导用户创建规划
+     *     │  └─ 找到 → buildFullPrompt()    ← 完整版本
+     *     │       ├─ 【用户目标】 Part 1: goal/targetSchool/background
+     *     │       ├─ 【当前状态】 Part 2: currentPhase/dailyCapacity
+     *     │       ├─ 【用户信息包】 Part 3: summary 叙事文本
+     *     │       ├─ 【认知标签】 Part 4: strengthTags/weaknessTags
+     *     │       ├─ 【当前规划】 Part 5: 阶段列表 + 进行中阶段任务明细
+     *     │       ├─ 【用户操作记录】 Part 6: 24h内 task_change_log
+     *     │       ├─ 【定制Agent能力报告】 Part 7: new 状态报告
+     *     │       ├─ 【今日任务快照】 Part 8: 手动Todo+规划任务+完成状态
+     *     │       └─ 【本周执行数据】 Part 9: 完成率/连续未完成/周环比
+     *     └─ 返回拼接后的完整 prompt 字符串
+     *
+     * 【数据结构——涉及的表】
+     *   user_profiles     → 用户画像
+     *   plans             → 规划
+     *   plan_phases       → 阶段
+     *   plan_tasks        → 任务
+     *   task_completions  → 完成状态
+     *   task_change_log   → 变更记录
+     *   pomodoro_records  → 番茄钟统计
+     *   todos             → 手动 Todo
+     *   agent_reports     → Agent 报告
+     *
+     * 【设计要点】
+     * - 任何查询异常都降级到 base prompt，保证对话不中断
+     * - 没有用户画像时引导用户创建规划（冷启动）
+     * ========================================================================
      */
     public String assembleSystemPrompt(String userId) {
         UserProfile profile;
@@ -210,8 +337,14 @@ public class MemoryService {
         }
     }
 
-    /**
-     * 基础 prompt：无用户画像时的简短版本。
+    /*
+     * ========================================================================
+     * buildBasePrompt() — 无画像时的基础 prompt
+     * ========================================================================
+     * 新用户首次进入对话时，还没有 user_profiles 记录。
+     * 这个 prompt 告诉 AI "用户是新人，引导他创建规划"。
+     * 不输出 JSON/标签，只用自然语言交流。
+     * ========================================================================
      */
     private String buildBasePrompt() {
         String today = java.time.LocalDate.now().toString();
@@ -222,8 +355,32 @@ public class MemoryService {
                 + "不要输出 JSON 或任何机器可读的规划标签。";
     }
 
-    /**
-     * 完整 prompt：有用户画像时的详细版本（含规划/执行数据/调整记录等）。
+    /*
+     * ========================================================================
+     * buildFullPrompt() — 完整 prompt（有用户画像时）
+     * ========================================================================
+     *
+     * 【需求层面】
+     * 这个方法拼接了 9 个信息块，告诉 AI 用户的完整情况。
+     * 每个块都是实时从数据库查询的，不是缓存。
+     *
+     * 输出结构（按出现顺序）：
+     *   ① 【用户目标】终极目标/学校/专业/背景
+     *   ② 【当前状态】当前阶段/每日可用小时
+     *   ③ 【用户信息包】summary 叙事文本（由 LLM 生成）
+     *   ④ 【认知标签】优势/待加强（含置信度）
+     *   ⑤ 【当前规划】各阶段状态 + 进行中阶段的任务明细 + 完成状态
+     *   ⑥ 【用户操作记录】24h 内 task_change_log
+     *   ⑦ 【定制Agent能力报告】new 状态的报告
+     *   ⑧ 【今日任务快照】手动 Todo + 规划每日任务 + 完成率
+     *   ⑨ 【本周执行数据】周完成率/连续未完成/周环比/各科专注时长
+     *
+     * 【技术要点】
+     * - 用到 N+1 优化：14 天范围的 todo + completion 用 2 次 SQL 批量查完
+     *   替代以前每天单独查询的 N 次调用
+     * - 所有查询都有 safeList() 包裹 + try-catch 兜底
+     * - prompt 总长度可能几百到一千多 token
+     * ========================================================================
      */
     private String buildFullPrompt(String userId, UserProfile profile) {
         StringBuilder sb = new StringBuilder();
@@ -339,6 +496,13 @@ public class MemoryService {
             } log.trace("buildFullPrompt: Part 4 done, elapsed={}ms", System.currentTimeMillis() - mark);
 
             // ── Part 6: 用户操作变更记录（task_change_log，最近24h最多30条） ──
+            /*
+             * 为什么需要这部分？
+             * 用户可能在规划页手动编辑了阶段/任务，AI 如果不读到这些变更，
+             * 就不知道用户已经做了什么调整。task_change_log 记录了每次手动操作
+             * （字段级：改了哪个字段、旧值、新值），AI 读到后可以主动询问：
+             * "我注意到你把每日时长从6h调到了8h，最近学习强度加大了？"
+             */
             List<TaskChangeLog> recentChanges = taskChangeLogService.getRecentChanges(userId);
             if (!recentChanges.isEmpty()) {
                 sb.append("【用户操作记录】\n");
@@ -351,7 +515,17 @@ public class MemoryService {
                 sb.append("\n");
             }
 
-            // ── Part 6c: 定制 Agent 能力报告（每个关联主目标的 Agent 的最新报告） ──
+            // ── Part 7: 定制 Agent 能力报告（每个关联主目标的 Agent 的最新报告） ──
+            /*
+             * 定制 Agent（如"英语教练"）可以生成能力报告，同步给主 Agent。
+             * 主 Agent 在 System Prompt 中读到这些报告后，可以在对话中主动提及：
+             * "我注意到英语教练说你推断题薄弱，要不要调整一下计划？"
+             *
+             * 状态说明：
+             *   new              → 刚生成，尚未被主 Agent 讨论过
+             *   in_info_package  → 已纳入信息包（已讨论过）
+             *   archived         → 被更新报告取代
+             */
             try {
                 List<com.aethel.entity.Agent> linkedAgents = agentMapper.findLinkedByUserId(userId);
                 if (!linkedAgents.isEmpty()) {
@@ -1103,6 +1277,39 @@ public class MemoryService {
     // Fix 8: 自笔记机制 — 每 N 条消息触发 AI 总结更新画像
     // ============================================================
 
+    /*
+     * ========================================================================
+     * maybeTriggerSelfNote() — 自笔记触发入口
+     * ========================================================================
+     *
+     * 【答辩重点——需求层面】
+     * 用户和 AI 对话过程中，AI 会逐渐了解用户更多信息（比如用户说
+     * "我其实数学基础不太好"）。如果不记录下来，下次对话 AI 就忘了。
+     *
+     * 自笔记机制的作用：
+     *   ① 每次 chat() 末尾自动调用（不阻塞回复）
+     *   ② 累计 5 条新消息 + 距上次触发 ≥ 2 小时 → 触发一次
+     *   ③ 如果有定制 Agent 的新报告 → 立即触发，不等待
+     *   ④ 触发时调 LLM 分析最近对话 + 更新 user_profiles 画像
+     *
+     * 【技术细节】
+     * - 异步执行（CompletableFuture.runAsync），不影响用户看到回复
+     * - 消息计数存在内存 ConcurrentHashMap 中（重启后会重置）
+     * - 条件C（有 Agent 新报告）是 Session 32 加的修复
+     * - 更新失败不清空计数器（下次有机会重试）
+     *
+     * 【时序图】
+     *   用户发送消息
+     *     → AgentController.chat() 返回回复（用户看到气泡）
+     *     → maybeTriggerSelfNote() 异步触发
+     *       → 检查条件（5条+2h 或 有Agent报告）
+     *         → 满足 → InfoPackageUpdateService.updateFullInfoPackage()
+     *           → 读最近对话 + 调 LLM → 更新 user_profiles
+     *           → 将 new Agent 报告改为 in_info_package
+     *         → 不满足 → 跳过（等下次）
+     * ========================================================================
+     */
+
     /**
      * 尝试触发自笔记。
      * <p>每收到一条新消息时调用。当累计消息数达到阈值(5)且距离上次触发达到冷却时间(2h)时，
@@ -1112,10 +1319,9 @@ public class MemoryService {
      * @param conversationId  当前会话 ID
      */
     public void maybeTriggerSelfNote(String userId, String conversationId) {
-        // 异步执行，不阻塞对话响应
+        // 异步执行，不阻塞对话响应——用户不用等自笔记跑完
         CompletableFuture.runAsync(() -> {
             try {
-                // 自笔记
                 innerTriggerSelfNote(userId, conversationId);
             } catch (Exception e) {
                 log.error("异步自笔记失败: {}", e.getMessage());
@@ -1123,6 +1329,24 @@ public class MemoryService {
         });
     }
 
+    /*
+     * 自笔记核心逻辑
+     * ─────────────────────────────────────────────────────────────
+     * 触发条件（三选一）:
+     *   A. 累计 ≥ 5 条新消息  AND 距上次触发 ≥ 2 小时
+     *   B. 有 Agent 新报告 → 跳过 A 条件，立即触发
+     *
+     * 触发后执行:
+     *   InfoPackageUpdateService.updateFullInfoPackage()
+     *   → 读取最近对话 + 当前画像 + Agent 新报告
+     *   → 调 LLM 生成完整信息包
+     *   → 审查后保存到 user_profiles
+     *   → 将被纳入信息包的 Agent 报告改为 in_info_package
+     *
+     * 计数器重置条件:
+     *   更新成功 → 计数器归零，记录触发时间
+     *   更新失败但因为有 Agent 报告才触发 → 不重置（下次再试）
+     */
     private void innerTriggerSelfNote(String userId, String conversationId) {
         try {
             int count = userMessageCounter.getOrDefault(userId, 0) + 1;
@@ -1133,15 +1357,31 @@ public class MemoryService {
             boolean thresholdMet = count >= SELF_NOTE_MESSAGE_THRESHOLD;
             boolean cooldownElapsed = lastTrigger == null
                     || ChronoUnit.HOURS.between(lastTrigger, now) >= SELF_NOTE_COOLDOWN_HOURS;
+            /*
+             * 关键逻辑：如果有 Agent 新报告，跳过时间和消息数限制
+             * 这是 Session 32 的修复——保证用户讨论了 Agent 报告后，
+             * 信息包能立即更新纳入报告内容
+             */
             boolean hasNewAgentReports = infoPackageUpdateService.hasNewLinkedAgentReports(userId);
             if (!hasNewAgentReports && (!thresholdMet || !cooldownElapsed)) {
-                return;
+                return; // 不满足条件，跳过
             }
 
+            /*
+             * 执行完整信息包更新
+             * 注意：这个调用会调 LLM，耗时较长，所以才需要异步执行
+             */
             boolean updated = infoPackageUpdateService.updateFullInfoPackage(
                     userId, conversationId, assembleSystemPrompt(userId));
             log.info("用户 {} 自笔记完整信息包更新完成，updated={}, has_new_agent_reports={}",
                     userId, updated, hasNewAgentReports);
+            /*
+             * 重置策略：
+             * - 更新成功（updated=true）→ 归零计数
+             * - 因为 Agent 报告触发但更新失败（hasNewAgentReports=true）
+             *   → 不归零，下次再来
+             * - 普通触发且更新失败 → 归零（避免卡死）
+             */
             if (updated || !hasNewAgentReports) {
                 userMessageCounter.put(userId, 0);
                 userLastSelfNote.put(userId, now);

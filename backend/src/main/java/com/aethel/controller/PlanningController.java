@@ -1,3 +1,28 @@
+/*
+ * ============================================================================
+ * PlanningController.java — 规划 CRUD 控制器
+ * ============================================================================
+ *
+ * 【功能定位】
+ * 提供规划的完整 CRUD 接口：
+ *   ① 生成规划草稿（POST /api/agent/plan-draft）
+ *   ② 保存规划（POST /api/agent/generate-plan）
+ *   ③ 阶段 CRUD（POST/PUT/DELETE /api/plans/phases）
+ *   ④ 任务 CRUD（POST/PUT/DELETE /api/plans/tasks）
+ *   ⑤ 获取当前规划（GET /api/plans/current）
+ *
+ * 【答辩要点——手动编辑路径】
+ * 早期版本规划调整走"Ai 建议"路径（调 AI 生成调整方案），
+ * 但用户明确不需要这个功能，改为纯手动编辑模式：
+ *   ① 用户在规划页直接增删改阶段/任务
+ *   ② 每次操作自动记录到 task_change_log
+ *   ③ AI 在日报/对话中读到变更记录后主动询问原因
+ *
+ * 【调整流程（Session 22 重构后）】
+ * 用户修改规划 → Controller 接收请求 → PlanningService CRUD
+ * → taskChangeLogService.record() 自动记录 → AI 下次 System Prompt 读到
+ * ============================================================================
+ */
 package com.aethel.controller;
 
 import com.aethel.dto.request.CreatePhaseRequest;

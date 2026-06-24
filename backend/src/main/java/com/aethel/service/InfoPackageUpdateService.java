@@ -1,3 +1,44 @@
+/*
+ * ============================================================================
+ * InfoPackageUpdateService.java — 信息包完整更新服务
+ * ============================================================================
+ *
+ * 【功能定位】
+ * 负责用户信息包（user_profiles）的完整更新流程，包含：
+ *   ① 读取最近对话 + 当前画像 + Agent 新报告
+ *   ② 调 LLM 生成完整信息包（不是增量，是完整替换）
+ *   ③ LLM 审查（review）生成的 info package
+ *   ④ 审查通过后保存到 user_profiles
+ *   ⑤ 将被纳入信息包的 Agent 报告状态改为 in_info_package
+ *
+ * 【答辩要点——需求层面】
+ * 早期版本是"增量更新"——自笔记只更新有变化的字段。
+ * 但这样有个问题：AI 只看到最近几轮对话，可能遗漏之前的上下文。
+ *
+ * Session 28 改为"完整替换"策略：
+ *   每次触发更新时，调 LLM 根据最近对话 + 当前完整画像 + Agent 报告，
+ *   重新生成一份完整的信息包，生成后再让 LLM 审查一次，
+ *   确保信息包不丢失旧内容、不引入错误内容。
+ *
+ * 【触发入口】
+ *   ① self-note 机制（MemoryService.maybeTriggerSelfNote）
+ *   ② 日报 finalize（AgentController.finalizeDailyReview）
+ *   ③ 有 Agent 新报告时强制触发
+ *
+ * 【数据流】
+ *   updateFullInfoPackage(userId, conversationId, basePrompt)
+ *     ├── collectRecentDialog() — 读取最近对话（当前会话+前后各最多5条）
+ *     ├── 读 user_profiles 当前值 → 作为"旧信息包"
+ *     ├── 查 Agent 新报告（status='new'且linked）
+ *     ├── 调 LLM 生成完整信息包 prompt：
+ *     │     "你是...请根据最近对话和当前画像，生成一份完整的信息包..."
+ *     ├── reviewInfoPackage() — 第二次 LLM 调用审查
+ *     │     检查：是否丢失了旧信息包的重要内容？
+ *     │     是否有虚构内容？
+ *     ├── saveFullInfoPackage() — 保存
+ *     └── promoteIncludedReports() — new→in_info_package
+ * ============================================================================
+ */
 package com.aethel.service;
 
 import com.aethel.entity.AgentReport;
@@ -26,10 +67,10 @@ import java.util.Set;
 public class InfoPackageUpdateService {
 
     private final ChatMessageMapper chatMessageMapper;
-    private final UserProfileMapper userProfileMapper;
     private final AgentMapper agentMapper;
     private final AgentReportMapper agentReportMapper;
     private final LLMService llmService;
+    private final UserProfileMapper userProfileMapper;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 

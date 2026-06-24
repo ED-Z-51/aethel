@@ -1,3 +1,61 @@
+/*
+ * ============================================================================
+ * TaskAggregationService.java — 任务聚合服务（工具联动的核心）
+ * ============================================================================
+ *
+ * 【功能定位】
+ * 这是"规划→工具联动"的技术核心。它负责把来自不同来源的任务合并成
+ * 一份统一的每日任务列表，供日历/Todo/仪表盘/报告/System Prompt 共同使用。
+ *
+ * 【答辩重点——需求层面】
+ * 一个核心设计问题：规划确认后，要不要提前创建 Todo 记录？
+ * 答案：不提前创建，查询时合成。
+ *
+ * 原因：
+ *   - 如果提前创建，用户调整规划后旧的 Todo 会变成"孤儿"
+ *   - 规划可能有 27 周 × 每天 5 个任务 = 945 条 Todo 记录，太冗余
+ *   - 每次查询时实时聚合，数据永远最新
+ *
+ * 【任务来源（三类）】
+ *   ① 手动 Todo（todos 表）
+ *     - 用户自己创建的，有 due_date
+ *     - 来源标记：manual
+ *
+ *   ② 规划每日任务（plan_tasks + task_category='daily_recurring'）
+ *     - AI 生成规划时产生的
+ *     - 不在 todos 表里，查询时从 plan_tasks 读取再按日期合成
+ *     - 来源标记：daily_recurring
+ *
+ *   ③ 周任务（plan_tasks + task_category='weekly'）
+ *     - 按 weekly_schedule（monday/tuesday/weekday/weekend）匹配当天
+ *     - 来源标记：weekly
+ *
+ * 【完成状态判定】
+ *   - 手动 Todo：查 todos 表的 status 字段
+ *   - 规划任务：查 task_completions 表（按日期 + 任务 ID）
+ *     → completed=true 已完成
+ *     → completed=false 已忽略（不显示）
+ *     → 无记录 未完成
+ *
+ * 【谁调用这个 Service】
+ *   CalendarService.getCalendarPhases()     → 日历展示
+ *   TodoService.listTodos()                  → Todo 列表（含进度条）
+ *   DashboardService.getDailyCompletions()   → 效率日历
+ *   ReportsService.getDailyReport()          → 日报统计
+ *   MemoryService.buildFullPrompt()          → System Prompt 快照
+ *
+ * 【数据结构——核心方法返回】
+ * getDailySnapshot() 返回 DailyTaskSnapshot:
+ *   {
+ *     date,                          ← 日期
+ *     items: [TaskItem],             ← 当天所有任务
+ *     total, completed,              ← 总数/已完成
+ *     manual, dailyRecurring, weekly ← 各来源计数
+ *     completionRate                 ← 完成率
+ *     weightedTotal, weightedDone    ← 时间加权（按预计分钟数）
+ *   }
+ * ============================================================================
+ */
 package com.aethel.service;
 
 import com.aethel.entity.Plan;
