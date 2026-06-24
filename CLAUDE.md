@@ -14,14 +14,12 @@
 2️⃣ 阅读 docs/VIBE_CODING_RULES.md → 了解行为约束
 3️⃣ 阅读 docs/DEVELOPMENT_LOG.md → 了解跨 Session 开发进度和决策记录
 4️⃣ 阅读 docs/版本2.0优化方案.md → 了解完整优化方案和实施指南
-5️⃣ 阅读 docs/3-Agent并行开发调度方案.md → 了解并行分工方案，确认自己是哪个 Agent
-6️⃣ → 向用户确认 "我是 Agent A / B / C，现在开始 [你的任务]"（见调度方案 §2 分工表）
-7️⃣ git branch --show-current → 确认当前分支
-8️⃣ git status → 确认不在冲突中
-9️⃣ 开始工作
+5️⃣ git branch --show-current → 确认当前分支
+6️⃣ git status → 确认不在冲突中
+7️⃣ 开始工作
 ```
 
-> ⚠️ **重要（多人并行时）**：第 5-6 步为**必做**——你必须读取 3-Agent 调度方案，然后向用户报告自己的角色和即将执行的任务，让人类知道谁在做什么。
+> 注：历史 3-Agent 并行调度方案已完成并归档到 `docs/archive/`。只有用户明确要求恢复多人并行调度时，才需要读取对应归档文件。
 
 ---
 
@@ -34,28 +32,31 @@
 | 文件 | 作用 | 更新规则 |
 |------|------|:--------:|
 | `docs/版本2.0优化方案.md` | **版本2.0完整优化方案 + 实施指南（🔄 动态）** | 每次重大调整后更新 |
+| `docs/差距分析报告.md` | **需求 vs 实现逐项对照（🔄 动态）** | 每次重大功能新增后同步 |
 | `docs/DEVELOPMENT_LOG.md` | 跨 Session 开发进度与决策日志（🔄 动态） | 每次 Session 后追加 |
 | `docs/VIBE_CODING_RULES.md` | AI 行为约束（🏛️ 约） | 讨论后改 |
-| `backend/src/main/resources/db/schema.sql` | **数据库建库脚本（完整镜像）** | mysqldump 重新导出时更新 |
+| `backend/src/main/resources/db/schema.sql` | **数据库建库脚本（完整镜像，新装用这个）** | mysqldump 重新导出时更新 |
+| `backend/src/main/resources/db/migration.sql` | **数据库增量迁移（已有库升级用）** | 每次表结构变更时追加 |
 
 ### 通用参考文件（需要时可查阅）
 
 | 文件 | 作用 | 更新规则 |
 |------|------|:--------:|
-| `docs/《以太伙伴 Aethel》软件需求规格说明书.md` | 需求定义（🏛️ 约） | 讨论后改 |
-| `docs/《以太伙伴 Aethel》软件设计文档.md` | 架构设计（🏛️ 约） | 讨论后改 |
+| `docs/《以太伙伴 Aethel》软件需求规格说明书 3745fa5e3c0480248e89deacff16bc37.md` | 需求定义（🏛️ 约） | 讨论后改 |
+| `docs/《以太伙伴 Aethel》软件设计文档 3725fa5e3c0480f4bb67d22f2a851efc.md` | 架构设计（🏛️ 约） | 讨论后改 |
 | `docs/技术栈与敏捷开发方案.md` | 技术选型（🏛️ 约） | 讨论后改 |
-| `docs/人员A接口文档.md` | 后端 API 接口定义（🔄 动态） | 自动更新 |
-| `docs/人员B任务清单.md` | 人员B遗留任务（历史存档） | 静态 |
-| `docs/人员B接口文档.md` | 人员B接口（历史存档） | 静态 |
+| `docs/当前API接口总览.md` | 当前 Vue 版本联调速查（🔄 动态） | API 变更后同步 |
+| `docs/答辩文档.md` | 展示与答辩材料（🔄 动态） | 展示口径变化后同步 |
 
-### 并行调度文件（多人并行时必读）
+### 历史归档文件（需要追溯时可查）
 
 | 文件 | 作用 | 更新规则 |
 |:-----|:------|:---------|
-| `docs/3-Agent并行开发调度方案.md` | **3 Agent 并行调度策略与分工表（当前活跃）** | 🔄 动态，每次调整分工时更新 |
+| `docs/archive/3-Agent并行开发调度方案.md` | 12 项同步链路修复的历史并行调度方案 | 归档 |
+| `docs/archive/人员A任务清单.md` / `docs/archive/人员B任务清单.md` | 早期两人分工任务清单 | 归档 |
+| `docs/archive/人员A接口文档.md` / `docs/archive/人员B接口文档.md` | 早期分模块接口文档 | 归档 |
 
-> 💡 **熟记**：每次会话开始必须先读 `docs/DEVELOPMENT_LOG.md` + `docs/3-Agent并行开发调度方案.md`，了解当前进度、分工和重点方向后再开始工作。
+> 💡 **熟记**：每次会话开始必须先读 `docs/DEVELOPMENT_LOG.md`，了解当前进度、分工和重点方向后再开始工作。
 
 ---
 
@@ -64,7 +65,7 @@
 **项目名称**: 《以太伙伴 Aethel》
 **项目类型**: 课设展示项目
 **开发模式**: Vibe Coding
-**项目状态**: 🟡 架构重构阶段 — 基础功能已完成，但产品形态与原始构想存在差距
+**项目状态**: 🟢 功能完整 — 基础功能 + 产品形态对齐阶段核心功能均已实现
 
 **核心愿景**: 一个"有记忆、会成长、可组队"的 AI 伙伴，以长期目标规划为核心，自由装配个性化助学 Agent 的智能成长工作台。
 
@@ -74,13 +75,13 @@
 
 ```
 第一阶段（已完成）: 基础功能开发
-  后端全套 API + 前端 12 页面 + 执行工具（番茄钟/Todo/日历）
+  后端全套 API + 前端 14 页面 + 执行工具（番茄钟/Todo/日历）
 
-→ 你现在在这里 ← 第二阶段（进行中）: 产品形态对齐
-   分层记忆系统 + 对话→规划一体化 + Agent 信息包自动导出/导入
+第二阶段（已完成）: 产品形态对齐 ✅
+  分层记忆系统 + 对话→规划一体化 + Agent 信息包自动导出/导入 + 置信度校正
 
-第三阶段（待开始）: 体验增强
-   数据看板增强 + Assistant 小窗 + 时间节点标注
+第三阶段（未开始）: 体验增强
+  番茄钟助理小窗 + 成就系统 + 日历拖拽 + 关键节点主动推送
 ```
 
 ## Tech Stack
@@ -92,62 +93,54 @@
 - **大模型**: OkHttp → DeepSeek API | **端口**: 8080
 
 ### 前端
-- **框架**: Next.js 14 (App Router) | **语言**: TypeScript 5+
-- **UI库**: shadcn/ui + Tailwind CSS | **状态管理**: Zustand
-- **图表**: Recharts | **端口**: 3000
+- **框架**: Vue 3 (Vite) | **语言**: JavaScript (ES Module)
+- **状态管理**: Pinia | **路由**: Vue Router 4
+- **样式**: Tailwind CSS 3 | **构建**: Vite 5
+- **端口**: 5173（开发）
 
 ### 部署
 - 前端: Vercel（免费）| 后端: Railway（免费）| 数据库: Railway PostgreSQL
 
 ## Current Focus
 
-目前项目处于 **产品形态对齐阶段**。基础功能已全部实现（后端 16+ API、前端 12 页面、执行工具完整），但现有实现与原始构想的"有记忆的私人 AI 伙伴"存在差距。详见 `docs/版本2.0优化方案.md`。
+**当前活跃工作：第二阶段收口后的体验增强与文档同步**。详见 `docs/DEVELOPMENT_LOG.md` Session 28+。
 
-### 核心差距（摘要）
+第二阶段（产品形态对齐）**核心功能已全部实现**。详见 `docs/版本2.0优化方案.md` 和 `docs/差距分析报告.md`。
 
-| 差距 | 当前状态 | 目标状态 |
-|:-----|:---------|:---------|
-| 对话与规划的关系 | 独立功能 | 对话即规划—AI 在对话中感知/调整规划 |
-| 记忆系统 | 仅存原始聊天记录 | 分层结构化画像，每次对话自动注入 |
-| Agent 切换/上下文续接 | 不支持 | 自动导出"Agent 信息包"无缝续接 |
-| 定制 Agent 协作 | 独立 CRUD | 能力报告同步到规划 Agent |
-
-### Phase 1 当前重点
+### 核心完成状态
 
 ```
-核心（后端）:
-  ├─ user_profiles 表 + 自动加载到 System Prompt ✅
-  ├─ 阶段进度实时计算（从 Todo 完成率）✅
-  ├─ CalendarService 返回每日 TODO 列表
-  └─ 阶段增加status字段，支持手动设置状态 ✅
-
-前端:
-  ├─ Private Agent 对话列表 absolute浮动 ✅
-  ├─ 我的规划（阶段卡片+进度条+状态+手动编辑CRUD）✅
-  ├─ 去除AI建议功能，直接编辑模式 ✅
-  ├─ 任务完成勾选始终可用 ✅
-  ├─ 阶段状态下拉选择 + 任务时间自定义 ✅
-  ├─ NEW标记自动检测新增项 ✅
-  ├─ 导航栏顺序调整 ✅
-  ├─ 改动自动记录到adjustments表同步AI ✅
-  ├─ Todo页手动新建传due_date（待修）🟡
-  ├─ 番茄钟加载手动Todo（待修）🟡
-  └─ 日历增删改当天任务（待修）🟡
-
-后端:
-  ├─ adjustments表注入System Prompt ✅
-  ├─ 本周执行数据注入Prompt ✅
-  ├─ 自笔记机制 ✅
-  ├─ daily_recurring忽略删除 ✅
-  └─ weekly任务接入日历 ✅
-
-Phase 1+ 新增:
-  ├─ task_change_log 独立变更日志表 ✅
-  ├─ System Prompt 注入当前阶段任务明细+完成状态 ✅
-  ├─ 日历每日任务删除弹窗（单日/后续所有）✅
-  ├─ Todo/日历操作统一记录变更日志 ✅
-  └─ 时区修复（getLocalDateStr）✅
+第二阶段完成度：~95% ✅
+  ├─ 分层记忆系统（user_profiles + System Prompt + 自笔记）        ✅
+  ├─ 对话→规划一体化（对话生成/确认规划）                          ✅
+  ├─ Agent 信息包导出/导入（export/import API + 前端UI）           ✅
+  ├─ 定制 Agent 简报同步（agent_reports表 + 生成/同步/列表UI）     ✅
+  ├─ 置信度 + 用户校正（ConfidenceBadge + CorrectionModal）        ✅
+  ├─ 12 项同步链路修复（Todo→日历→番茄钟→AI全链路）               ✅
+  ├─ 变更日志系统（task_change_log 独立表）                        ✅
+  ├─ 零封监测 + 跨周期对比                                        ✅
+  ├─ 苏格拉底式冷启动（socraticSteps 多轮引导）                   ✅
+  ├─ 多模型切换（用户自定义 API Key/地址/模型）                    ✅
+  ├─ 数据库优化（索引 + N+1 消除 + JSON类型 + 字段清理）          ✅
+  ├─ 日报总结流程（完整决策树6分支+Skill Prompt+⑧⑨⑩）            ✅
+  └─ 前端 Vue 3 迁移（14 页面 + 全部组件 + 仪表盘重构）           ✅
 ```
+
+### 第三阶段（待开始）方向
+
+```
+体验增强（8 项，建议优先级排序）:
+  ├─ 🟡 番茄钟助理小窗 — 专注时呼出Agent悬浮窗
+  ├─ 🟡 成就系统 — 里程碑推送通知
+  ├─ 🟡 日历拖拽交互 — 拖拽调时间，触发AI询问
+  ├─ 🟡 关键节点主动干预 — AI主动推送提醒卡片
+  ├─ 🟡 调整后质量检查 — AI检查调整后规划是否平衡
+  ├─ 🟡 默声陪伴模式 — 番茄钟极简文字加油
+  ├─ 🔵 长期知识库（向量检索）— 全量历史向量化存储
+  └─ 🔵 意图路由器 — 按用户输入分发Agent
+```
+
+详细差距分析见 `docs/差距分析报告.md`。
 
 
 ```
@@ -160,11 +153,12 @@ backend/
 ├── pom.xml                              # Maven依赖（Spring Boot 3.2.5 / MyBatis Plus 3.5.5 / JWT / OkHttp）
 └── src/main/java/com/aethel/
     ├── AethelApplication.java           # Spring Boot入口
-    ├── controller/                      # 12 个控制器（全部已实现）
+    ├── controller/                      # 13 个控制器（全部已实现）
     │   ├── AuthController.java          #   注册/登录
     │   ├── AgentController.java         #   AI对话
     │   ├── AgentManageController.java   #   定制Agent CRUD
-    │   ├── PlanningController.java      #   规划生成/获取/调整/采纳/拒绝
+    │   ├── PlanningController.java      #   规划获取/阶段与任务 CRUD
+    │   ├── AgentReportController.java   #   定制 Agent 报告
     │   ├── DashboardController.java     #   仪表盘指标聚合
     │   ├── ReportsController.java       #   日/周/月报告 + 调整模式分析
     │   ├── CalendarController.java      #   日历阶段/里程碑/每日任务
@@ -173,66 +167,72 @@ backend/
     │   ├── TodoController.java          #   待办清单
     │   ├── StatsController.java         #   统计数据
     │   └── ApiKeyController.java        #   API Key管理
-    ├── service/                         # 11 个服务
+    ├── service/                         # 15 个服务
     │   ├── AuthService.java
     │   ├── LLMService.java              #   DeepSeek API 调用
-    │   ├── PlanningService.java         #   生成/调整/采纳/拒绝闭环
+    │   ├── PlanningService.java         #   规划生成/确认/版本管理
     │   ├── AgentService.java            #   定制Agent CRUD
-    │   ├── MemoryService.java           #   ⚠️ 仅存原始聊天记录，待扩展
+    │   ├── AgentReportService.java      #   定制Agent报告状态流转
+    │   ├── MemoryService.java           #   对话记忆 + System Prompt 聚合
+    │   ├── InfoPackageUpdateService.java #   信息包完整更新与审查
+    │   ├── TaskAggregationService.java  #   Todo/日历/日报/Prompt 共用任务合成
+    │   ├── TaskChangeLogService.java    #   手动变更日志
     │   ├── DashboardService.java        #   7项核心指标聚合
     │   ├── ReportsService.java          #   报告 + AI洞察
     │   ├── CalendarService.java
     │   ├── TimerService.java
     │   ├── TodoService.java
     │   └── StatsService.java
-    ├── mapper/                          # 11 个 Mapper
-    ├── entity/                          # 11 个实体（User/Plan/PlanPhase/PlanTask/Adjustment/Agent等）
-    ├── dto/request/                     # 11 个 Request DTO
+    ├── mapper/                          # 15 个 Mapper
+    ├── entity/                          # 15 个实体（User/Plan/PlanPhase/PlanTask/TaskChangeLog/Agent等）
+    ├── dto/request/                     # 12 个 Request DTO
     ├── dto/response/                    # ApiResponse + ChatResponse
     ├── config/                          # SecurityConfig / CorsConfig / JwtAuthFilter / MyBatisPlusConfig
     └── util/                            # JwtUtil
 ```
 
-### 前端结构（当前完整状态）
+### 前端结构（当前完整状态 — Vue 3）
 ```
-frontend/
-├── src/
-│   ├── app/                          # Next.js App Router — 12 页面全部已实现
-│   │   ├── layout.tsx                # 根布局（ThemeProvider + 全局样式）
-│   │   ├── globals.css               # 全局样式 + CSS变量
-│   │   ├── page.tsx                  # 首页仪表盘 ✅ 已对接真实API
-│   │   ├── chat/page.tsx             # AI对话 ✅ 已对接真实API
-│   │   ├── planning/page.tsx         # 规划（冷启动+展示+调整）✅ 已对接真实API
-│   │   ├── reports/page.tsx          # 数据报告 ✅ 已对接真实API
-│   │   ├── calendar/page.tsx         # 同步日历 ✅ 已对接真实API
-│   │   ├── timer/page.tsx            # 番茄钟 ✅ 已对接真实API
-│   │   ├── todos/page.tsx            # 待办清单 ✅ 已对接真实API
-│   │   ├── agents/page.tsx           # 定制Agent ✅ 已对接真实API
-│   │   ├── tools/page.tsx            # 工具总览 ✅
-│   │   ├── settings/page.tsx         # 设置 ✅
-│   │   └── auth/                     # 登录/注册 ✅ 已实现
-│   ├── components/
-│   │   ├── app-layout.tsx            # 全局布局
-│   │   ├── sidebar.tsx               # 侧边导航
-│   │   ├── top-bar.tsx               # 顶栏
-│   │   ├── auth-initializer.tsx      # 认证状态恢复
-│   │   ├── theme-provider.tsx        # next-themes主题提供者
-│   │   ├── theme-toggle.tsx          # 亮/暗模式切换按钮
-│   │   ├── settings-menu.tsx         # 设置菜单
-│   │   ├── dashboard-metrics.tsx     # 仪表盘组件
-│   │   └── planning/                 # 规划专用组件
-│   │       ├── onboarding-flow.tsx   #   冷启动引导
-│   │       └── adjust-confirm-card.tsx # 调整确认卡片
-│   └── lib/
-│       ├── types.ts                  # 完整类型定义 ✅
-│       ├── store.ts                  # ThemeStore + UserStore ✅
-│       ├── utils.ts                  # 工具函数
-│       └── api.ts                    # 统一API封装（Token管理+字段转换）✅
-│
-├── middleware.ts                     # Edge层路由守卫 ✅
-├── tailwind.config.ts
-├── tsconfig.json
-└── package.json
+frontend-vue/
+├── package.json                    # Vue 3 + Vite + Pinia + Tailwind
+├── vite.config.js                  # Vite 配置 + API 代理
+├── tailwind.config.js              # Tailwind 配置
+├── postcss.config.js               # PostCSS 配置
+└── src/
+    ├── main.js                     # Vue 应用入口
+    ├── App.vue                     # 根组件（AuthInitializer + <router-view>）
+    ├── api/
+    │   └── index.js                # 统一API封装（Token管理+401拦截+字段转换）✅
+    ├── router/
+    │   └── index.js                # 14 条路由 + 导航守卫 ✅
+    ├── store/
+    │   └── index.js                # Pinia：ThemeStore + AuthStore + ConversationStore ✅
+    ├── assets/
+    │   └── globals.css             # Tailwind 指令 + 全局基础样式
+    ├── utils/
+    │   └── helpers.js              # getLocalDateStr() 工具函数
+    ├── components/
+    │   ├── AppLayout.vue           # 全局布局壳
+    │   ├── Sidebar.vue             # 侧边导航（含定制Agent展开列表）
+    │   ├── TopBar.vue              # 顶栏
+    │   ├── AuthInitializer.vue     # 认证状态恢复
+    │   ├── ConversationList.vue    # 对话列表浮动面板
+    │   └── SettingsMenu.vue        # 设置菜单
+    └── views/                      # 14 个页面 ✅ 全部对接真实API
+        ├── Dashboard.vue           # 首页仪表盘（7项指标+饼图+效率日历+甘特图）
+        ├── Chat.vue                # AI对话（冷启动+日报+规划确认）
+        ├── Planning.vue            # 我的规划（阶段卡片+CRUD+NEW标记）
+        ├── Calendar.vue            # 同步日历（里程碑高亮+每日任务CRUD）
+        ├── Timer.vue               # 番茄钟（开始/暂停/完成+Todo列表）
+        ├── Todos.vue               # 待办清单（分级+时间加权进度+每日重复）
+        ├── Agents.vue              # 定制Agent列表（创建卡片+编辑+报告）
+        ├── AgentChat.vue           # 定制Agent对话（多会话+角色模板）
+        ├── Reports.vue             # 数据报告（日/周/月+AI洞察）
+        ├── Profile.vue             # 个人中心（信息包+置信度校正）
+        ├── Settings.vue            # 设置（API Key+模型切换）
+        ├── Tools.vue               # 工具总览
+        ├── Login.vue               # 登录
+        └── Register.vue            # 注册
 ```
 
 ## API Conventions
@@ -240,7 +240,7 @@ frontend/
 - Base URL: `http://localhost:8080/api`（开发）
 - 响应格式: `{"code": 200, "message": "string", "data": {}}`
 - 认证: `Authorization: Bearer {token}`
-- 前端统一通过 `frontend/lib/api.ts` 调用
+- 前端统一通过 `frontend-vue/src/api/index.js` 调用
 
 ## Common Commands
 
@@ -251,9 +251,8 @@ cd backend && mvn compile                      # 编译
 cd backend && mvn test                         # 测试
 
 # 前端
-cd frontend && npm run dev                     # 启动
-cd frontend && npx tsc --noEmit                # 类型检查
-cd frontend && npm run build                   # 构建
+cd frontend-vue && npm run dev                 # 启动
+cd frontend-vue && npm run build               # 构建
 
 # 数据库
 docker run -d --name postgres-aethel -e POSTGRES_PASSWORD=postgres -p 5432:5432 postgres:15
@@ -264,7 +263,7 @@ psql -h localhost -U postgres -d postgres -f backend/src/main/resources/db/schem
 
 ### 已完成 ✅
 - 后端全部 API（16+ 端点）
-- 前端全部 12 页面（均已对接真实 API）
+- 前端全部 14 页面（均已对接真实 API）
 - 执行工具（番茄钟/Todo/日历）
 - 调整闭环（意图推测+确认+采纳/拒绝+版本管理）
 - 日/周/月报告系统 + AI 洞察
@@ -272,11 +271,12 @@ psql -h localhost -U postgres -d postgres -f backend/src/main/resources/db/schem
 - 认证系统（注册/登录/JWT/路由守卫）
 - 定制 Agent CRUD
 
-### 当前开发阶段 🟢 — 功能完整+数据库优化+27/27测试通过（2026-06-11）
+### 当前开发阶段 🟢 — 第二阶段核心功能完整，第三阶段待开始（2026-06-12）
 
-> **状态更新**：12 项同步链路修复全部完成，新增独立 `task_change_log` 变更日志系统，
-> AI 现可通过 System Prompt 看到当前阶段每日任务明细+完成状态+用户所有操作变更记录。
-> 数据库查询和表结构已全面优化，Dashboard 500 错误已修复，全部 27 个测试通过。
+> **状态更新**：第二阶段（产品形态对齐）核心功能已全部实现。日报总结流程已追加。
+> 完成内容：分层记忆系统、对话→规划一体化、Agent信息包导出/导入、置信度+校正、
+> 定制Agent简报同步、12项同步链路修复、变更日志系统、零封监测、数据库优化、日报总结。
+> 详见 `docs/差距分析报告.md` 逐项对照。
 
 ```
 已完成 12 项 Fix:
@@ -287,7 +287,7 @@ psql -h localhost -U postgres -d postgres -f backend/src/main/resources/db/schem
   ✅ Fix 3: daily_recurring 支持忽略（任务完成标记）
   ✅ Fix 4: 日历增删改当天任务（弹窗 CRUD）
   ✅ Fix 5: 日历响应结构统一（字段对齐）
-  ✅ Fix 6: 手动变更注入 System Prompt（读 adjustments）
+  ✅ Fix 6: 手动变更注入 System Prompt（读 task_change_log）
 
 第二批（AI 感知增强）:
   ✅ Fix 7: 本周执行数据注入 Prompt
@@ -300,7 +300,7 @@ psql -h localhost -U postgres -d postgres -f backend/src/main/resources/db/schem
   ✅ Fix 12: Agent 报告管道联通（syncToProfile）
 
 新增功能:
-  ✅ task_change_log 独立变更日志表（与adjustments职责分离）
+  ✅ task_change_log 独立变更日志表（替代旧 adjustments 审计）
   ✅ 全量任务状态注入 System Prompt（进行中阶段展示每日任务+完成状态+里程碑）
   ✅ 日历删除每日任务弹窗（单日/后续所有）
   ✅ 日期时区修复（getLocalDateStr替代toISOString）
@@ -332,26 +332,27 @@ Bug修复:
 ```
 
 ### 后续方向
-- 置信度前端展示 + 用户校正
-- 定制 Agent 简报同步增强
-- 零封监测 + 跨周期对比
+- **第三阶段（体验增强）**: 番茄钟助理小窗 / 成就系统 / 日历拖拽 / 关键节点主动推送
+- 详细差距分析见 `docs/差距分析报告.md`
 
-### 完整优化方案和实施指南见 `docs/版本2.0优化方案.md`
+### 优化方案和差距分析
+- `docs/版本2.0优化方案.md` — 完整优化方案和实施指南
+- `docs/差距分析报告.md` — 需求 vs 实现逐项对照
 
 ## Git Workflow
 
 > 详细规范见 `docs/VIBE_CODING_RULES.md` §2、§3、§6、§8
 
 - 主分支: `main` | 开发主线: `develop`
-- 当前功能分支: `feature/3agent-sync-fix`
+- 当前功能分支: `feature`
 - 提交格式: `<type>(<scope>): <subject>`
 
 ## Critical Integration Points
 
 1. **JWT认证**: 已完整实现（register + login + JWT + SecurityConfig + CorsConfig）
-2. **数据库表**: 15 张表已全部建好（users/user_profiles/plans/plan_phases/plan_tasks/adjustments/task_change_log/task_completions/agents/agent_reports/chat_messages/timers/pomodoro_records/todos/user_api_keys）
+2. **数据库表**: 当前 15 张核心表已全部建好（users/user_profiles/plans/plan_phases/plan_tasks/task_change_log/task_completions/agents/agent_reports/chat_messages/timers/pomodoro_records/todos/daily_reports/user_api_keys）。历史 16 张口径包含已废弃移除的 adjustments 表。
 3. **API 基础 URL**: `http://localhost:8080/api`，响应格式 `{"code": 200, "message": "string", "data": {}}`
-4. **前端基础设施**: `api.ts`（Token 管理 + snake_case ↔ camelCase 转换）、`store.ts`（ThemeStore + UserStore）、`types.ts`（完整类型定义）
+4. **前端基础设施**: `api/index.js`（Token 管理 + 401 拦截 + snake_case ↔ camelCase 转换）、`store/index.js`（ThemeStore + AuthStore + ConversationStore）、`router/index.js`（14 条路由 + 导航守卫）
 5. **数据库**: 开发环境 MySQL 8.0（localhost:3306/aethel），部署待配 PostgreSQL
 
 ## Environment Variables

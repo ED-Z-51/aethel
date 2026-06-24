@@ -1,6 +1,6 @@
 package com.aethel.service;
 
-import com.aethel.mapper.AdjustmentMapper;
+import com.aethel.mapper.DailyReportMapper;
 import com.aethel.mapper.PomodoroRecordMapper;
 import com.aethel.mapper.TaskCompletionMapper;
 import com.aethel.mapper.TodoMapper;
@@ -29,16 +29,16 @@ class ReportsServiceTest {
 
     @Mock private TodoMapper todoMapper;
     @Mock private PomodoroRecordMapper pomodoroRecordMapper;
-    @Mock private AdjustmentMapper adjustmentMapper;
     @Mock private TaskCompletionMapper taskCompletionMapper;
     @Mock private LLMService llmService;
+    @Mock private DailyReportMapper dailyReportMapper;
 
     private ReportsService reportsService;
 
     @BeforeEach
     void setUp() {
         reportsService = new ReportsService(todoMapper, pomodoroRecordMapper,
-                adjustmentMapper, taskCompletionMapper, llmService);
+                taskCompletionMapper, llmService, dailyReportMapper);
 
         Authentication auth = mock(Authentication.class);
         when(auth.getName()).thenReturn("user-001");
@@ -55,8 +55,6 @@ class ReportsServiceTest {
         when(pomodoroRecordMapper.findByUserIdAndDateRange(anyString(), any(), any()))
                 .thenReturn(List.of());
         when(pomodoroRecordMapper.getLongestStreak(anyString())).thenReturn(0L);
-        when(adjustmentMapper.findRecentByUserId(anyString(), anyInt()))
-                .thenReturn(List.of());
 
         Map<String, Object> report = reportsService.getDailyReport(null);
 
@@ -64,14 +62,12 @@ class ReportsServiceTest {
         assertTrue(report.containsKey("date"));
         assertTrue(report.containsKey("stats"));
         assertTrue(report.containsKey("ai_insights"));
-        assertTrue(report.containsKey("adjustment_patterns"));
         assertTrue(report.containsKey("suggestions"));
 
         Map<String, Object> stats = (Map<String, Object>) report.get("stats");
         assertTrue(stats.containsKey("completion_rate"));
         assertTrue(stats.containsKey("focus_minutes"));
         assertTrue(stats.containsKey("streak_days"));
-        assertTrue(stats.containsKey("adoption_rate"));
     }
 
     @Test
@@ -84,8 +80,6 @@ class ReportsServiceTest {
         when(pomodoroRecordMapper.findByUserIdAndDateRange(anyString(), any(), any()))
                 .thenReturn(List.of());
         when(pomodoroRecordMapper.getLongestStreak(anyString())).thenReturn(3L);
-        when(adjustmentMapper.findRecentByUserId(anyString(), anyInt()))
-                .thenReturn(List.of());
 
         Map<String, Object> report = reportsService.getDailyReport("2026-06-05");
         Map<String, Object> stats = (Map<String, Object>) report.get("stats");
@@ -93,21 +87,6 @@ class ReportsServiceTest {
         assertEquals("2026-06-05", report.get("date"));
         assertEquals(1.0, (Double) stats.get("completion_rate"), 0.01);
         assertEquals(3L, ((Number) stats.get("streak_days")).longValue());
-    }
-
-    @Test
-    @DisplayName("调整模式分析 → 返回聚合数据")
-    void getAdjustmentPatterns_shouldReturnAggregatedData() {
-        when(adjustmentMapper.findRecentByUserId(anyString(), anyInt()))
-                .thenReturn(List.of());
-
-        Map<String, Object> result = reportsService.getAdjustmentPatterns(7);
-
-        assertNotNull(result);
-        assertTrue(result.containsKey("total_adjustments"));
-        assertTrue(result.containsKey("patterns"));
-        assertTrue(result.containsKey("ai_summary"));
-        assertEquals(0, ((Number) result.get("total_adjustments")).intValue());
     }
 
     // ==================== 多周期报告（待版本2.0实现） ====================

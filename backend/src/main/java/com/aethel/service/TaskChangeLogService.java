@@ -1,6 +1,12 @@
 package com.aethel.service;
 
+import com.aethel.entity.Plan;
+import com.aethel.entity.PlanPhase;
+import com.aethel.entity.PlanTask;
 import com.aethel.entity.TaskChangeLog;
+import com.aethel.mapper.PlanMapper;
+import com.aethel.mapper.PlanPhaseMapper;
+import com.aethel.mapper.PlanTaskMapper;
 import com.aethel.mapper.TaskChangeLogMapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +30,9 @@ import java.util.Map;
 public class TaskChangeLogService {
 
     private final TaskChangeLogMapper taskChangeLogMapper;
+    private final PlanMapper planMapper;
+    private final PlanPhaseMapper planPhaseMapper;
+    private final PlanTaskMapper planTaskMapper;
     private final ObjectMapper objectMapper;
 
     /**
@@ -44,6 +53,7 @@ public class TaskChangeLogService {
             entity.setUserId(userId);
             entity.setTargetType(targetType);
             entity.setTargetId(targetId);
+            enrichPlanVersion(entity);
             entity.setAction(action);
             entity.setChanges(changes != null && !changes.isEmpty() ? objectMapper.writeValueAsString(changes) : null);
             entity.setSummary(summary);
@@ -62,5 +72,41 @@ public class TaskChangeLogService {
     public List<TaskChangeLog> getRecentChanges(String userId) {
         LocalDateTime since = LocalDateTime.now().minusHours(24);
         return taskChangeLogMapper.findRecentByUser(userId, since, 30);
+    }
+
+    private void enrichPlanVersion(TaskChangeLog entity) {
+        try {
+            String targetType = entity.getTargetType();
+            String targetId = entity.getTargetId();
+            if (targetType == null || targetId == null || targetId.isBlank()) {
+                return;
+            }
+            Plan plan = null;
+            String version = null;
+            if ("plan".equals(targetType)) {
+                plan = planMapper.selectById(targetId);
+            } else if ("phase".equals(targetType)) {
+                PlanPhase phase = planPhaseMapper.selectById(targetId);
+                if (phase != null) {
+                    entity.setPlanId(phase.getPlanId());
+                    version = phase.getPlanVersion();
+                    plan = planMapper.selectById(phase.getPlanId());
+                }
+            } else if ("task".equals(targetType) || "milestone".equals(targetType)) {
+                PlanTask task = planTaskMapper.selectById(targetId);
+                if (task != null) {
+                    entity.setPlanId(task.getPlanId());
+                    version = task.getPlanVersion();
+                    plan = planMapper.selectById(task.getPlanId());
+                }
+            }
+
+            if (plan != null) {
+                entity.setPlanId(plan.getPlanId());
+                entity.setPlanVersion(version != null ? version : plan.getVersion());
+            }
+        } catch (Exception e) {
+            log.debug("补全操作日志规划版本失败: {}", e.getMessage());
+        }
     }
 }

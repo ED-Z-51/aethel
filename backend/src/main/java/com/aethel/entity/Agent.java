@@ -33,6 +33,9 @@ public class Agent {
     /** 角色类型：知识教练型 / 心理陪伴型 / 效率监督型 */
     private String role;
 
+    /** 用户自定义描述（专长、定位、行为指令） */
+    private String description;
+
     /** Agent 类型：planning / custom */
     private String type;
 

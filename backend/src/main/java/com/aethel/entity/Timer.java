@@ -21,7 +21,7 @@ import java.time.LocalDateTime;
 public class Timer {
 
     /** 番茄钟唯一标识（UUID） */
-    @TableId(type = IdType.ASSIGN_UUID)
+    @TableId(value = "timer_id", type = IdType.ASSIGN_UUID)
     private String timerId;
 
     /** 所属用户 ID */

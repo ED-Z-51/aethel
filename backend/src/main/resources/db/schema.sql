@@ -24,32 +24,6 @@ CREATE DATABASE /*!32312 IF NOT EXISTS*/ `aethel` /*!40100 DEFAULT CHARACTER SET
 USE `aethel`;
 
 --
--- Table structure for table `adjustments`
---
-
-DROP TABLE IF EXISTS `adjustments`;
-/*!40101 SET @saved_cs_client     = @@character_set_client */;
-/*!50503 SET character_set_client = utf8mb4 */;
-CREATE TABLE `adjustments` (
-  `adjustment_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `plan_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `user_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
-  `reason` text COLLATE utf8mb4_unicode_ci,
-  `suggested_changes` json DEFAULT NULL,
-  `ai_reasoning` text COLLATE utf8mb4_unicode_ci,
-  `intention_tag` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-  `intention_confirmed` tinyint(1) DEFAULT NULL,
-  `status` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT 'pending',
-  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`adjustment_id`),
-  KEY `plan_id` (`plan_id`),
-  KEY `user_id` (`user_id`),
-  CONSTRAINT `adjustments_ibfk_1` FOREIGN KEY (`plan_id`) REFERENCES `plans` (`plan_id`),
-  CONSTRAINT `adjustments_ibfk_2` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-/*!40101 SET character_set_client = @saved_cs_client */;
-
---
 -- Table structure for table `agent_reports`
 --
 
@@ -67,13 +41,13 @@ CREATE TABLE `agent_reports` (
   `weakness_tags` json DEFAULT NULL,
   `key_metrics` json DEFAULT NULL,
   `tactical_suggestion` text COLLATE utf8mb4_unicode_ci,
-  `status` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT 'pending',
+  `status` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT 'new',
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `synced_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`report_id`),
   KEY `agent_id` (`agent_id`),
   KEY `user_id` (`user_id`),
-  CONSTRAINT `agent_reports_ibfk_1` FOREIGN KEY (`agent_id`) REFERENCES `agents` (`agent_id`),
+  CONSTRAINT `agent_reports_ibfk_1` FOREIGN KEY (`agent_id`) REFERENCES `agents` (`agent_id`) ON DELETE CASCADE,
   CONSTRAINT `agent_reports_ibfk_2` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
@@ -90,6 +64,7 @@ CREATE TABLE `agents` (
   `user_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
   `name` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
   `role` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `description` text COLLATE utf8mb4_unicode_ci COMMENT '用户自定义描述，注入 Agent System Prompt',
   `type` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT 'custom',
   `linked_to_main_goal` tinyint(1) DEFAULT '0',
   `status` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT 'active',
@@ -130,6 +105,7 @@ DROP TABLE IF EXISTS `plan_phases`;
 CREATE TABLE `plan_phases` (
   `phase_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
   `plan_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `plan_version` varchar(10) COLLATE utf8mb4_unicode_ci DEFAULT 'v1.0',
   `name` varchar(200) COLLATE utf8mb4_unicode_ci NOT NULL,
   `description` text COLLATE utf8mb4_unicode_ci,
   `week_start` int NOT NULL,
@@ -138,6 +114,7 @@ CREATE TABLE `plan_phases` (
   `end_date` date DEFAULT NULL,
   `progress` decimal(4,3) DEFAULT '0.000',
   `status` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT NULL COMMENT '手动状态覆盖(completed/active/pending)',
+  `daily_hours` decimal(4,1) DEFAULT NULL COMMENT '本阶段每日可用小时数，NULL表示沿用规划的全局默认值',
   PRIMARY KEY (`phase_id`),
   KEY `plan_id` (`plan_id`),
   CONSTRAINT `plan_phases_ibfk_1` FOREIGN KEY (`plan_id`) REFERENCES `plans` (`plan_id`) ON DELETE CASCADE
@@ -155,6 +132,7 @@ CREATE TABLE `plan_tasks` (
   `task_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
   `phase_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
   `plan_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `plan_version` varchar(10) COLLATE utf8mb4_unicode_ci DEFAULT 'v1.0',
   `title` varchar(200) COLLATE utf8mb4_unicode_ci NOT NULL,
   `type` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT 'daily',
   `priority` varchar(5) COLLATE utf8mb4_unicode_ci DEFAULT 'P1',
@@ -232,6 +210,8 @@ CREATE TABLE `task_change_log` (
   `user_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
   `target_type` varchar(30) COLLATE utf8mb4_unicode_ci NOT NULL,
   `target_id` varchar(36) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `plan_id` varchar(36) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `plan_version` varchar(10) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `action` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
   `changes` json DEFAULT NULL,
   `summary` text COLLATE utf8mb4_unicode_ci,
@@ -254,6 +234,8 @@ CREATE TABLE `task_completions` (
   `completion_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
   `user_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
   `plan_task_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `plan_id` varchar(36) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `plan_version` varchar(10) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `completion_date` date NOT NULL,
   `completed` tinyint(1) DEFAULT '1',
   `completed_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
@@ -262,7 +244,7 @@ CREATE TABLE `task_completions` (
   KEY `plan_task_id` (`plan_task_id`),
   KEY `idx_completions_user_date` (`user_id`,`completion_date`),
   CONSTRAINT `task_completions_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`),
-  CONSTRAINT `task_completions_ibfk_2` FOREIGN KEY (`plan_task_id`) REFERENCES `plan_tasks` (`task_id`)
+  CONSTRAINT `task_completions_ibfk_2` FOREIGN KEY (`plan_task_id`) REFERENCES `plan_tasks` (`task_id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 
@@ -308,6 +290,7 @@ CREATE TABLE `todos` (
   `plan_task_id` varchar(36) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `status` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT 'pending',
   `due_date` date DEFAULT NULL,
+  `estimated_minutes` int DEFAULT '0' COMMENT '预计时长（分钟），0表示未设置',
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `completed_at` timestamp NULL DEFAULT NULL,
   PRIMARY KEY (`todo_id`),
@@ -326,6 +309,7 @@ DROP TABLE IF EXISTS `user_api_keys`;
 CREATE TABLE `user_api_keys` (
   `key_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
   `user_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `provider` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT 'custom' COMMENT 'API 提供商',
   `api_key` varchar(500) COLLATE utf8mb4_unicode_ci NOT NULL,
   `api_url` varchar(500) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `model` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
@@ -365,6 +349,29 @@ CREATE TABLE `user_profiles` (
   PRIMARY KEY (`profile_id`),
   UNIQUE KEY `user_id` (`user_id`),
   CONSTRAINT `user_profiles_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
+--
+-- Table structure for table `daily_reports`
+--
+
+DROP TABLE IF EXISTS `daily_reports`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!50503 SET character_set_client = utf8mb4 */;
+CREATE TABLE `daily_reports` (
+  `report_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `user_id` varchar(36) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `report_date` date NOT NULL,
+  `content` json NOT NULL COMMENT '日报完整内容（JSON：执行详情+调整记录+AI洞察+最终结论）',
+  `ai_insight` text COLLATE utf8mb4_unicode_ci COMMENT 'AI 洞察文本',
+  `adjustment_summary` text COLLATE utf8mb4_unicode_ci COMMENT '调整摘要',
+  `status` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT 'final' COMMENT 'draft / final',
+  `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`report_id`),
+  UNIQUE KEY `uk_user_date` (`user_id`,`report_date`),
+  KEY `idx_report_user_date` (`user_id`,`report_date` DESC),
+  CONSTRAINT `daily_reports_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 /*!40101 SET character_set_client = @saved_cs_client */;
 

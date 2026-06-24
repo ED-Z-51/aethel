@@ -39,6 +39,8 @@ public class PlanTask {
     /** 所属规划 ID */
     private String planId;
 
+    private String planVersion;
+
     /** 任务标题 */
     private String title;
 

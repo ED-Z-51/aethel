@@ -33,6 +33,10 @@ public class TaskCompletion {
     /** 关联的规划任务 ID */
     private String planTaskId;
 
+    private String planId;
+
+    private String planVersion;
+
     /** 完成日期 */
     private LocalDate completionDate;
 

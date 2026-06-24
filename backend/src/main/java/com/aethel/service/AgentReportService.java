@@ -2,9 +2,11 @@ package com.aethel.service;
 
 import com.aethel.entity.Agent;
 import com.aethel.entity.AgentReport;
+import com.aethel.entity.ChatMessage;
 import com.aethel.entity.UserProfile;
 import com.aethel.mapper.AgentMapper;
 import com.aethel.mapper.AgentReportMapper;
+import com.aethel.mapper.ChatMessageMapper;
 import com.aethel.mapper.UserProfileMapper;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -31,6 +33,7 @@ public class AgentReportService {
     private final AgentReportMapper agentReportMapper;
     private final AgentMapper agentMapper;
     private final UserProfileMapper userProfileMapper;
+    private final ChatMessageMapper chatMessageMapper;
     private final LLMService llmService;
     private final ObjectMapper objectMapper;
 
@@ -44,37 +47,64 @@ public class AgentReportService {
      * @return 生成的简报
      */
     @Transactional
-    public AgentReport generateReport(String agentId, String userId, String reportType, String chatHistory) {
+    public AgentReport generateReport(String agentId, String userId, String reportType) {
         Agent agent = agentMapper.selectById(agentId);
         if (agent == null) throw new IllegalArgumentException("Agent 不存在");
 
-        // 调用 LLM 生成结构化分析
-        String systemPrompt = """
-                你是一个学习评估助手。请根据用户的对话记录，生成一份结构化能力评估报告。
-                只输出 JSON 格式，不要包含其他文字：
+        // 从数据库查询该 Agent 最近的对话记录（作为评估依据）
+        String agentConvPrefix = "agent_" + agentId + "_";
+        List<ChatMessage> recentMessages = chatMessageMapper.findByConversationPrefix(agentConvPrefix, userId, 30);
+        StringBuilder conversationLog = new StringBuilder();
+        for (ChatMessage msg : recentMessages) {
+            String role = "user".equals(msg.getRole()) ? "用户" : agent.getName();
+            conversationLog.append(role).append("：").append(msg.getContent()).append("\n");
+        }
+
+        if (conversationLog.length() == 0) {
+            throw new RuntimeException("暂无与该 Agent 的对话记录，无法生成能力评估报告");
+        }
+
+        // 以 Agent 本人的身份评估用户（不是"学习评估助手"，而是 agent 自己）
+        String desc = (agent.getDescription() != null && !agent.getDescription().isBlank())
+                ? "你的专长定位：" + agent.getDescription() + "。" : "";
+        String systemPrompt = String.format("""
+                你是「%s」，身份是%s。%s
+
+                请以你自己的专业眼光，基于你与用户的真实对话记录，评估用户在你专业领域内的能力表现。
+                注意：
+                1. 只评估属于你专业领域的技能
+                2. 如果对话不足以评估某项能力，标注"数据不足"
+                3. 诚恳直接，不要过度夸奖或贬低
+                4. 输出严格的 JSON 格式，不要包含其他文字：
 
                 {
                     "capability_changes": [
-                        {"skill": "技能名", "trend": "improving/declining/stable", "accuracy": 0.65}
+                        {"skill": "技能名", "trend": "improving/declining/stable", "accuracy": 0-1之间的数字}
                     ],
-                    "weakness_tags": ["弱点1", "弱点2"],
-                    "key_metrics": {"accuracy": 0.65, "avg_time": 120},
-                    "tactical_suggestion": "建议..."
+                    "weakness_tags": ["用户的具体弱点"],
+                    "key_metrics": {"accuracy": 0-1, "avg_time": 平均用时(分钟)},
+                    "tactical_suggestion": "针对用户能力短板的具体改进建议"
                 }
-                """;
+                """, agent.getName(), agent.getRole(), desc);
 
         String userMessage = String.format("""
-                Agent 名称：%s
-                Agent 角色：%s
-                报告类型：%s
-                用户对话摘要：%s
-                """, agent.getName(), agent.getRole(), reportType, chatHistory);
+                以下是你与用户的对话记录，请评估用户在「%s」方面的能力表现：
+
+                %s
+                """, agent.getRole(), conversationLog.toString());
 
         try {
-            String llmResponse = llmService.chatWithSystem(systemPrompt, userMessage);
+            String llmResponse = llmService.chatWithSystem(userId, systemPrompt, userMessage);
             String json = llmResponse;
             if (json.contains("```")) {
                 json = json.replaceAll("(?s)```(?:json)?\\s*", "").trim();
+            }
+
+            // 尝试提取 JSON 对象（从第一个 { 到最后一个 }）
+            int braceStart = json.indexOf("{");
+            int braceEnd = json.lastIndexOf("}");
+            if (braceStart != -1 && braceEnd > braceStart) {
+                json = json.substring(braceStart, braceEnd + 1);
             }
 
             var root = objectMapper.readTree(json);
@@ -94,7 +124,7 @@ public class AgentReportService {
                     ? objectMapper.writeValueAsString(root.get("key_metrics")) : "{}");
             report.setTacticalSuggestion(root.has("tactical_suggestion")
                     ? root.get("tactical_suggestion").asText() : null);
-            report.setStatus("pending");
+            report.setStatus("new");
             report.setCreatedAt(LocalDateTime.now());
 
             agentReportMapper.insert(report);
@@ -156,12 +186,12 @@ public class AgentReportService {
             profile.setLastUpdated(LocalDateTime.now());
             userProfileMapper.updateById(profile);
 
-            // 更新报告状态
-            report.setStatus("synced");
+            // 更新报告状态（手动设为 in_info_package，覆盖自笔记流程）
+            report.setStatus("in_info_package");
             report.setSyncedAt(LocalDateTime.now());
             agentReportMapper.updateById(report);
 
-            log.info("报告 {} 同步到用户画像成功", reportId);
+            log.info("报告 {} 手动同步到信息包成功", reportId);
         } catch (Exception e) {
             log.error("同步报告失败: {}", e.getMessage());
             throw new RuntimeException("同步失败", e);
@@ -172,7 +202,7 @@ public class AgentReportService {
 
     /**
      * 自动同步所有待处理的简报到用户画像（Fix 12）。
-     * <p>查找所有 status=pending 的简报，逐条合并 weakness_tags 到 user_profiles，
+     * <p>查找所有 status=new 的简报，逐条合并 weakness_tags 到 user_profiles，
      * 并将 tactical_suggestion 追加到 strategy_notes 中。</p>
      *
      * @param userId 用户 ID
@@ -180,7 +210,7 @@ public class AgentReportService {
      */
     @Transactional
     public int syncToProfile(String userId) {
-        List<AgentReport> pendingReports = agentReportMapper.findByUserIdAndStatus(userId, "pending");
+        List<AgentReport> pendingReports = agentReportMapper.findByUserIdAndStatus(userId, "new");
         if (pendingReports.isEmpty()) {
             log.info("用户 {} 无待处理的 Agent 报告", userId);
             return 0;
@@ -230,8 +260,8 @@ public class AgentReportService {
                             .append(report.getTacticalSuggestion()).append("\n");
                 }
 
-                // 标记为已同步
-                report.setStatus("synced");
+                // 标记为已进入信息包
+                report.setStatus("in_info_package");
                 report.setSyncedAt(LocalDateTime.now());
                 agentReportMapper.updateById(report);
                 syncedCount++;
@@ -273,10 +303,10 @@ public class AgentReportService {
     }
 
     /**
-     * 获取用户的待处理简报列表（status=pending）。
+     * 获取用户的新建简报列表（status=new）。
      */
     public List<AgentReport> getPendingReports(String userId) {
-        return agentReportMapper.findByUserIdAndStatus(userId, "pending");
+        return agentReportMapper.findByUserIdAndStatus(userId, "new");
     }
 
     /**
@@ -293,5 +323,44 @@ public class AgentReportService {
             map.put("created_at", r.getCreatedAt() != null ? r.getCreatedAt().toString() : null);
             return map;
         }).toList();
+    }
+
+    public void deleteReport(String reportId, String userId) {
+        AgentReport report = agentReportMapper.selectById(reportId);
+        if (report == null) throw new IllegalArgumentException("报告不存在");
+        if (!report.getUserId().equals(userId)) throw new IllegalArgumentException("无权操作");
+        agentReportMapper.deleteById(reportId);
+    }
+
+    /**
+     * 检查 Agent 是否存在且返回 Agent 信息（供Controller验证关联状态）。
+     */
+    public Agent checkAgentLinked(String agentId, String userId) {
+        Agent agent = agentMapper.selectById(agentId);
+        if (agent == null) throw new IllegalArgumentException("Agent 不存在");
+        if (!agent.getUserId().equals(userId)) throw new IllegalArgumentException("无权操作");
+        return agent;
+    }
+
+    public List<Map<String, Object>> getAllReportsWithAgentInfo(String userId, int limit) {
+        List<AgentReport> reports = agentReportMapper.findRecentByUserId(userId, limit);
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (AgentReport r : reports) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("report_id", r.getReportId());
+            item.put("agent_id", r.getAgentId());
+            item.put("report_type", r.getReportType());
+            item.put("period_start", r.getPeriodStart());
+            item.put("period_end", r.getPeriodEnd());
+            item.put("weakness_tags", r.getWeaknessTags());
+            item.put("tactical_suggestion", r.getTacticalSuggestion());
+            item.put("status", r.getStatus());
+            item.put("created_at", r.getCreatedAt());
+            Agent agent = agentMapper.selectById(r.getAgentId());
+            item.put("agent_name", agent != null ? agent.getName() : "未知");
+            item.put("agent_role", agent != null ? agent.getRole() : "未知");
+            result.add(item);
+        }
+        return result;
     }
 }

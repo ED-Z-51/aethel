@@ -12,4 +12,5 @@ public class ChatResponse {
     private String reply;
     private boolean hasProfile;
     private String hint;
+    private String conversationId;
 }

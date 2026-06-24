@@ -703,3 +703,760 @@ b4d7d4d fix(frontend): 日历展示预计时长
 3. Calendar API 输出不变（验证通过），dashboard/reports 的 500 错误为预先存在（DEEPSEEK_API_KEY 未配置）
 4. PlanningServiceTest 已修复（11/11 通过）
 5. 后续可做：Phase 2 置信度展示、Phase 3 定制Agent简报同步增强、零封监测+跨周期对比
+
+---
+
+## 2026-06-12 Session 13 — 差距分析 + 文档同步 + 分支清理
+
+### 做了什么
+- **差距分析**：对照《需求规格说明书》和《版本2.0优化方案》，逐项检查实际代码
+  - 发现多项之前误判为"未实现"的功能实际已存在（置信度校正、信息包导出/导入、苏格拉底式冷启动、零封监测、Agent简报前端UI 等）
+  - 确认真正未实现的功能仅 8 项，均为第三阶段（体验增强）范围
+- **创建 `docs/差距分析报告.md`**：完整记录需求 vs 实现的逐项对照表
+- **更新 `CLAUDE.md`**：
+  - 项目状态：🟡 → 🟢（功能完整）
+  - 阶段定位：第二阶段标记为 ✅ 已完成
+  - Current Focus：重写为第二阶段完成状态概览 + 第三阶段方向
+  - 文档总览：新增 `docs/差距分析报告.md`
+  - 分支名：`feature/3agent-sync-fix` → `feature`
+- **合并与分支清理**：`feature/3agent-sync-fix` → `develop`（fast-forward），删除6个旧feature分支，推送两个远程仓库，新建 `feature` 分支
+- **更新 `版本2.0优化方案.md`**：同步差距表状态
+
+### 决策记录
+- **差距分析基准**：以实际代码检查结果为准，而非文档描述 | 原因：文档滞后于代码，Session 7-12 的修复使多项 2.0 方案功能已变为已实现
+- **第二阶段标记完成**：第二阶段核心功能（分层记忆、对话→规划、信息包、置信度、简报同步）皆已实现，剩余均为第三阶段体验增强
+
+### 当前进度
+- 第一阶段（基础功能）：✅ 100%
+- 第二阶段（产品形态对齐）：✅ ~95%（核心功能完成）
+- 第三阶段（体验增强）：⏳ ~10%（8项未实现）
+- 差距分析文档：✅ 已创建
+
+### 本次 git log
+```
+acf2853 docs: 同步CLAUDE.md项目状态+数据库表结构优化记录
+14936f8 fix: 修复Dashboard API 500错误+测试修复
+9ac6f89 refactor: 清理user_profiles废弃字段+更新实体
+18eee97 refactor: 统一JSON字段类型TEXT→JSON，9个字段改为原生JSON类型
+f186716 refactor: 统一plan_tasks.type→task_category，废弃type字段
+（合并 feature/3agent-sync-fix → develop，fast-forward）
+```
+
+### 下次开始前要了解的事
+1. 第二阶段核心功能已全部实现，项目状态已更新为 🟢 功能完整
+2. 差距分析报告 `docs/差距分析报告.md` 记录了需求 vs 实现的完整对照
+3. 当前分支为 `feature`，与 `develop` 完全一致
+4. 后续开发方向：第三阶段体验增强（番茄钟助理小窗 / 成就系统 / 日历拖拽 / 关键节点主动推送）
+
+---
+
+## 2026-06-12 Session 14 — 定制 Agent 增强（对话+创建卡片+编辑删除+描述注入）
+
+### 做了什么
+- **定制 Agent 对话页**：新建 `agents/[agentId]/page.tsx`，完整的聊天界面（消息气泡+Sparkles图标+输入框+localStorage持久化）
+- **侧边栏展开子列表**：`sidebar.tsx` "定制Agent" 支持展开，显示已创建的 Agent 列表，点击跳转对应对话页
+- **创建卡片弹窗**：替代 `prompt()`，含名称/描述/关联主目标 toggle + ⓘ tooltip 解释
+- **编辑/删除 Agent**：卡片悬停显示编辑/删除按钮，编辑弹窗可修改名称/描述/关联状态，删除带二次确认
+- **description 字段全链路打通**：
+  - 数据库 `agents.description` 列（schema.sql + migration.sql）
+  - Agent 实体 + DTO + Service + Controller
+  - 前端创建/编辑表单发送 description
+  - **对话时注入 System Prompt** → LLM 按用户描述行为
+- **后端 API**：`PUT /api/agents/{id}` 更新、`DELETE /api/agents/{id}` 删除（级联清理报告）
+- **修复创建/删除 Bug**：create 加 try-catch；删除改为先删报告再删 Agent；toggle 样式修正（黑底→翠绿色）
+
+### 决策记录
+- **description 全链路**：不只是存起来，而是真正注入 System Prompt 影响 AI 行为 | 原因：用户要求"不只是摆设"
+- **侧边栏展开**：鼠标悬停显示展开/收起箭头，点击展开子列表 | 原因：不占空间，用的时候才出现
+
+### 当前进度
+- 定制 Agent 对话：✅ 完整实现
+- 定制 Agent 创建卡片：✅ 完整实现（名称/描述/关联开关）
+- 定制 Agent 编辑/删除：✅ 完整实现
+- 定制 Agent description 全链路：✅ 注入 System Prompt
+
+### 本次 git log
+```
+（待提交—见下方）
+```
+
+---
+
+## 2026-06-13 Session 15 — 日报总结流程（完整决策树 + 分三批首批实现）
+
+### 做了什么
+- **文档同步**：
+  - `docs/版本2.0优化方案.md` — 新增「日报总结流程」完整方案（6分支决策树 + 分三批实现 + 用户5问决定 + Prompt Skill设计 + 兜底策略）
+  - 版本升级 v2.0 → v2.1
+- **数据库**：`schema.sql` + `migration.sql` 新增 `daily_reports` 表
+- **后端实体+Mapper**：新建 `DailyReport` 实体 + `DailyReportMapper`
+- **后端 Service**：`MemoryService` 新增 `assembleDailyReviewPrompt()` / `saveDailyReport()` / `updateProfileFromDailyReport()` / `clearSyncedAgentReports()` / `buildFallbackDailyReport()` — 完整 ⑧⑨⑩ 逻辑
+- **后端 Controller**：`AgentController` 新增 `POST /api/agent/daily-review`（AI生成日报）+ `POST /api/agent/daily-review/finalize`（⑧⑨⑩）+ 防重复点击锁
+- **后端 Reports**：`ReportsController` 新增 `GET /api/reports/daily-history`（日报历史列表端点）
+- **前端 api.ts**：新增 `agentApi.dailyReview()` + `agentApi.finalizeDailyReview()`
+- **前端 chat/page.tsx**：
+  - 替换旧的 `handleDailyReport`（静态数据）为 AI 驱动的新流程
+  - 新增 `handleFinalizeDailyReport()` + 状态管理
+  - 新增「确认日报」绿色按钮（日报生成后出现）
+  - 与已有的「确认AI规划」按钮联动（用户调整后确认规划→再确认日报）
+
+### 决策记录
+- **Skill Prompt 模式**：日报 prompt 按需组装（`assembleSystemPrompt` + 今日数据 + 日报指令），不塞入主 System Prompt | 原因：不影响正常对话的 prompt 长度
+- **首批只做两条主干路径**：跳过"AI判断更好方案"和"多报告冲突"的复杂分支 | 原因：覆盖 90% 场景，复杂分支后续迭代
+- **防重复点击锁**：ConcurrentMap 做 daily-review 的幂等控制 | 原因：LLM 调用耗时，防止用户多次点击触发多次 LLM
+
+### 当前进度
+- Batch 1 日报核心闭环：✅ 已实现（数据库+后端+前端+LLM组装+兜底）
+- Batch 2 自动触发：⏳ 待实现
+- Batch 3 日报历史 UI：⏳ 待实现（后端已就绪，前端个人中心 tab 待做）
+
+### 编译状态
+- ✅ Maven compile 通过
+- ✅ TypeScript tsc --noEmit 通过
+
+### 下次开始前要了解的事
+1. Batch 1 的全部代码已到位：后端 daily-review + finalize 端点、前端「总结日报」「确认日报」按钮
+2. 日报采用 Skill Prompt 模式：不影响正常对话的 System Prompt
+3. 兜底策略已实现：LLM 超时时返回聚合原始数据
+4. 后续批次：Batch 2（自动触发⑧⑨⑩）、Batch 3（个人中心日报历史 tab）
+
+---
+
+## 2026-06-13 Session 16 — 完整决策树6分支+规划合并修复+数据库迁移
+
+### 做了什么
+- **完整决策树 6 分支实现**：
+  - 后端 `POST /api/agent/daily-review/process` — 处理用户回复，走完整决策树
+  - 后端 `MemoryService.assembleDailyProcessPrompt()` — 含 A-1/A-2/B-1-a/B-1-b/B-2-a/B-2-b 全部逻辑
+  - 后端 `daily-review` 端点增加 `has_report_suggestions` 标记 + 上下文存储
+  - 前端日报决策面板：「没有调整，直接确认」/「需要调整」+ 原因输入框
+  - 前端 process 结果处理：finalize / show_plan(PlanSummaryCard) / user_adjust
+
+- **Fix A：规划合并保存（修复部分调整覆盖完整规划）**
+  - `PlanningService.savePlanFromConversation()` 改为按阶段名合并
+  - 同名阶段 → 更新字段+清空旧任务重新写入；新阶段名 → 新建；被删除阶段 → 清理
+
+- **Fix B：日报模式不自动弹出 PlanSummaryCard**
+  - `handleSend` 增加 `!dailyReviewActive` 守卫，日报期间 `[SAVE_PLAN]` 不触发卡片
+  - 日报的调整方案改由 process 端点的 `plan_draft` 结构化数据触发
+
+- **数据库迁移**：在真实 MySQL 中执行 `CREATE TABLE daily_reports`
+
+### 决策记录
+- **规划合并策略**：按阶段名匹配，不全删重建 | 原因：AI 调整方案可能只涉及部分阶段，其他阶段应保留
+- **前端守卫**：`dailyReviewActive` 标志控制 `[SAVE_PLAN]` 解析 | 原因：日报模式下的调整由 process 端点管理，不依赖标签解析
+
+### 当前分支
+- 分支名：`feature`
+- 提交：`191d8cb fix(plan): 规划合并保存+日报模式不自动触发卡片`
+
+### 本次 git log
+```
+44a3dfd feat(daily-review): 完整决策树6分支+process端点+前端面板
+191d8cb fix(plan): 规划合并保存+日报模式不自动触发卡片
+```
+
+### 编译状态
+- ✅ Maven compile 通过
+- ✅ TypeScript tsc --noEmit 通过
+
+### 下次开始前要了解的事
+1. 日报总结流程已全部实现：daily-review → 决策面板 → process(6分支) → finalize(⑧⑨⑩)
+2. 规划合并保存：AI 部分调整不会覆盖完整规划，同名阶段合并
+3. `daily_reports` 表已在真实数据库中创建
+4. Batch 2（自动触发⑧⑨⑩）、Batch 3（个人中心日报历史 tab）待实现
+5. 当前分支 `feature`，有未提交的新建 文本文档.md
+
+---
+
+## 2026-06-14 Session 17 — 问题总结修复（根据 test2 数据排查 + 用户反馈）
+
+### 做了什么
+- **全量数据排查**: 检查 test2 用户的 16 张表数据，识别 10 项问题（规划周数不一致、画像滞后、无审计记录、前端"网络连接失败"假错误等）
+- **修复 5 项**：
+
+**Commit 1 — OkHttp readTimeout 200s→120s**
+- `LLMService.java`: `.readTimeout(200→120, TimeUnit.SECONDS)`
+- 与文档一致，确保后端 LLM 超时 < 前端超时，消除竞态条件
+
+**Commit 2 — 前端 catch 诊断 + 错误类型区分**
+- `chat/page.tsx handleSend`: 加 `console.error("[ChatError]", err?.name, err?.message, err)`
+- 新增 SyntaxError 分支 → 显示"服务器返回了异常格式，数据已保存"
+- `handleExtractPlan`: catch 加 error 参数，区分 AbortError → "提取规划超时" vs 其他 → "提取规划失败"
+
+**Commit 3 — duration_weeks 自动修正**
+- `PlanningService.generatePlan()`: 新增阶段周数一致性检查，`duration_weeks` 自动取 `max(week_end)`
+- `PlanningService.savePlanFromConversation()`: 同样逻辑
+- 修复 test2 已有数据：`UPDATE plans SET duration_weeks=27`（原来是 24，但阶段到 27）
+
+**Commit 4 — 画像同步 + 审计日志**
+- `syncProfileWithPlan()`: daily_capacity 变化时在 summary 追加变更记录
+- `savePlanFromConversation()`: 新增 `taskChangeLogService.record("plan", ...)` 记录规划确认审计
+
+**Commit 5 — 同步测试文档**
+- 提交 7 个测试文档（集成测试方案 v3.1 + 执行报告）
+
+### 决策记录
+- **前端"网络连接失败"根因待确认**: 加了诊断日志，等用户复现后看 console 输出
+- **duration_weeks 自动修正而非告警**: 与其让用户看到不一致的数据，不如静默修正并记录日志
+- **画像变更追加到 summary 而非全量重生成**: 避免不必要的 LLM 调用
+
+### 当前进度
+- 第一阶段：✅ 100%
+- 第二阶段：✅ ~95%
+- 第三阶段：⏳ ~10%
+- 修复项进度：5/7 项已提交代码，2 项（前端根因确认 + 番茄钟文案）待后续
+
+### 未完成/待复现
+- [ ] **P0**: 前端"网络连接失败"根因确认 — 需复现后看 console `[ChatError]` 输出
+  - 如果 SyntaxError → 后端序列化问题（LLM 回复含特殊字符）
+  - 如果 TypeError → 网络/代理连接中断
+- [ ] 🟡 番茄钟日报文案（elapsed vs duration 展示优化）
+
+---
+## 2026-06-15 Session 18 — 全面 E2E 集成测试执行（19 方面全覆盖）
+
+> **测试方案**: `docs/端到端集成测试方案_v3_综合版.md`
+> **测试结果**: `docs/集成测试执行报告.md`
+
+### 执行概要
+- **19 个测试方面全部执行完毕**，覆盖 65+ API 端点、16 张数据表、22 种用户行为模式
+- 总测试步骤 ~130+，数据完整性检查 C1-C8 全部通过
+- **总体通过率: ~80%**，核心功能完整
+
+### 测试结果亮点
+
+| 方面 | 通过率 | 关键状态 |
+|:----:|:------:|:---------|
+| 番茄钟生命周期 | 11/11 (100%) | start→pause→resume→complete 全流程 ✅ |
+| 报告系统+零封 | 8/8 (100%) | 日报/周报/月报/零封/跨周期全部正常 ✅ |
+| API Key 切换 | 4/4 (100%) | CRUD 全部通过 ✅ |
+| 跨天数据 | 3/3 (100%) | 跨天完成/忽略/恢复正常 ✅ |
+| 偏科保护 | 4/4 (100%) | phases 数不被覆盖 ✅ |
+| 全链路场景 | 15/15 (100%) | 变更传播矩阵全部验证通过 ✅ |
+| 日历边界 | 4/4 (100%) | 1月/2月/闰年/跨年全部正常 ✅ |
+| 认证系统 | ✅ | 无Token→401(已修复)，无效Token→401 ✅ |
+| 月报类型 | ✅ | 返回 period=monthly(之前返回weekly，已修复) ✅ |
+| 信息包 | ✅ | 含 milestones(之前缺失，已修复) ✅ |
+
+### 发现的问题
+
+**🟡 P1 问题 (3项):**
+1. Agent 报告生成需关联主目标，但关联后仍返回 400 — 需检查链路逻辑
+2. `POST /api/plans/adjust` 返回 400 — 参数格式需确认
+3. 前端 `setInput("")` 在 `await` 前执行，发送失败后输入内容丢失
+
+**🔵 P2 问题 (2项):**
+1. `pendingDraft` 是 React state，导航后丢失
+2. API 字段 snake_case/camelCase 混用
+
+### 当前进度
+- 第一阶段：✅ 100%
+- 第二阶段：✅ ~95%
+- 第三阶段：⏳ ~10%
+- 集成测试：✅ 19方面全覆盖
+
+### 下次开始前要了解的事
+1. 完整测试结果见 `docs/集成测试执行报告.md`，包含所有 19 方面详细记录
+2. 5 个待修复项中，P1 的 Agent 报告链路和 adjust 参数是核心
+3. 前端输入丢失修复：将 `setInput("")` 移到 await 成功分支内
+4. 当前分支 `feature`，工作区干净（仅 docs/答辩文档.md 未跟踪）
+
+### 本次 git log
+```
+（尚未提交 — 测试执行报告已写入 docs/集成测试执行报告.md）
+```
+
+---
+
+## 2026-06-15 Session 19 — 第二轮全面E2E集成测试（新API Key）
+
+> **测试方案**: `docs/端到端集成测试方案_v3_综合版.md`
+> **测试结果**: `docs/集成测试执行报告.md`
+
+### 执行概要
+- **用户提供的API Key**: `sk-o9s5o5FWruDZDbeDa3smcXxxJme5CEWv`
+- **API级测试通过率**: ~80% (API核心功能 62/75通过)
+- **UI级测试**: ⛔ 前端服务未就绪，待手动执行
+- **关键发现**: 核心功能与第一轮结果一致，无回归
+
+### 测试结果按方面
+
+| 方面 | 结果 | 关键点 |
+|:----:|:----:|:--------|
+| 1 认证+冷启动 | ✅ 7/7 | 规划4阶段/27周/8h |
+| 2 同步链路 | ✅ 6/6 | 日历/里程碑/Todo全部通过 |
+| 3 番茄钟 | 🟡 7/9 | 核心流程✅; pause空参200❌; 重复complete 200❌ |
+| 4 Agent | 🟡 6/7 | 创建/对话/报告✅; 不关联Agent❌ |
+| 5 日报 | ✅ 5/5 | daily-review→process→finalize全部通过 |
+| 6 记忆系统 | 🟡 3/4 | 画像+信息包含milestones✅; 导入❌ |
+| 7 调整闭环 | 🟡 3/4 | adjust✅; intention❌ |
+| 8 报告系统 | ✅ 5/5 | 全部通过(月报已修复✅) |
+| 9 API Key | ✅ 4/4 | CRUD全部通过 |
+| 10 错误处理 | 🟡 6/7 | 日历边界4个月通过; 重复注册HTTP码问题 |
+| 11 跨天数据 | ✅ 2/2 | streak/daily-summary正常 |
+| 12 多Agent | 🟡 1/2 | pending正常; 创建Agent冲突 |
+| 13 偏科保护 | ✅ 4/4 | goal/phases/dw/dh全部未回退 |
+| 14-19 UI验证 | ⛔ | 前端未就绪，需 `cd frontend && npm run dev` |
+
+### 本轮新发现的Bug
+
+| # | 方面 | 问题 | 严重度 |
+|:-:|:----:|:-----|:------:|
+| 1 | 3 | 番茄钟pause空参返回200(应400) | 🔵 P2 |
+| 2 | 3 | 重复complete返回200(应409) | 🔵 P2 |
+| 3 | 4 | 创建不关联Agent返回400 | 🔵 P2 |
+| 4 | 6 | 信息包导入JSON格式不匹配(400) | 🟡 P2 |
+| 5 | 10 | 重复注册返回HTTP200(应400) | 🔵 P3 |
+
+### 本次 git log
+```
+（尚未提交 — 测试执行报告已更新）
+```
+
+---
+
+## 2026-06-15 Session 20 — 阶段级每日可用小时（per-phase daily_hours）
+
+### 做了什么
+- **问题发现**：`plans.daily_hours` 是全局值，但不同阶段可用时长可能不同（如基础阶段6h/天、冲刺阶段10h/天）
+- **数据库**：`plan_phases` 表新增 `daily_hours DECIMAL(4,1) DEFAULT NULL`（NULL=继承 plans.daily_hours）
+- **后端实体+DTO**：`PlanPhase` + `CreatePhaseRequest` + `UpdatePhaseRequest` 新增 dailyHours
+- **PlanningService 7 处改动**：
+  - AI Prompt：指导 LLM 为每个阶段输出独立的 daily_hours
+  - `generatePlanDraft()` / `generatePlan()`：解析并持久化 per-phase daily_hours
+  - `savePlanFromConversation()`：解析 per-phase daily_hours
+  - `getCurrentPlan()`：返回结果含 phase.daily_hours
+  - `createPhase()` / `updatePhase()`：支持手动设置 daily_hours
+  - `syncProfileWithPlan()`：`user_profiles.daily_capacity` 改为取**当前活跃阶段**的 daily_hours
+- **MemoryService 3 处改动**：
+  - [SAVE_PLAN] 格式示例更新（phase 层级增加 daily_hours 字段）
+  - `generateProfileFromConversation()`：优先用第一阶段的 daily_hours
+  - buildFullPrompt：补充"每阶段可不同 daily_hours"说明
+- **AgentController**：extract-plan 示例格式同步更新
+- **前端 5 文件**：
+  - `types.ts`：ApiPlanPhase 新增 daily_hours?
+  - `api.ts`：createPhase/updatePhase 支持 dailyHours 参数
+  - `chat/page.tsx`：PlanSummaryCard 显示各阶段 h/天
+  - `planning/page.tsx`：阶段卡片展示 + 编辑模式输入每日可用小时
+
+### 决策记录
+- **`plans.daily_hours` 保留为全局默认值**：阶段没有设置 daily_hours 时继承该值，兼容已有数据（NULL）
+- **`syncProfileWithPlan` 改为取当前活跃阶段值**：AI 在 System Prompt 中看到的"每日可用"现在是当前阶段的值
+- **字段不是必需的**：plan_phases.daily_hours 允许 NULL，向后兼容
+
+### 当前进度
+- 第一阶段：✅ 100%
+- 第二阶段：✅ ~95%
+- 第三阶段：⏳ ~10%
+- 本次改动：per-phase daily_hours 完整实现 ✅
+
+### 编译状态
+- ✅ Maven compile 通过
+- ✅ TypeScript tsc --noEmit 通过
+
+### 本次 git log
+```
+795d35b feat(plan): 阶段级每日可用小时——plan_phases新增daily_hours字段
+```
+
+---
+
+## 2026-06-16 Session 21 — user_profiles 全字段维护改造
+
+### 做了什么
+- **背景**：用户指出各维护入口只更新 user_profiles 的子集字段，但任何字段都可能在任何场景下变化
+- **分析确认**：MyBatis Plus 默认 NOT_NULL + 代码中 null-safe 模式已免疫"写空白"风险，可以安全扩展到全字段
+
+- **① syncProfileWithPlan** — 规划确认时：
+  - strategy_notes：从 plan_phases.description 聚合各阶段策略
+  - risk_factors：从 milestones 日期密集度推导风险
+
+- **③ innerTriggerSelfNote** — 自笔记（对话中）：
+  - LLM prompt 从 4 字段扩展到 10 字段：goal、target_school、target_major、background、strength_tags、weakness_tags、current_phase、daily_capacity、strategy_notes、risk_factors
+  - 规则："只输出【有变化】的字段"
+  - 解析代码全部 null-safe
+
+- **④ daily-review → finalize** — 日报确认时：
+  - daily-review prompt 的 JSON 增加 `profile_updates` 块（weakness_tags/strength_tags/strategy_notes/risk_factors）
+  - `updateProfileFromDailyReport()` 改为接受结构化 `Map<String,Object> profileUpdates` 参数
+  - finalize 端点从 json_data 提取 profile_updates 传入
+
+- **⑤ 用户手动校正**：
+  - MemoryController 新增 `PUT /api/memory/profile` 端点
+  - 支持手动更新所有画像字段（goal、target_school、target_major、background、tags、phase等）
+
+### 安全机制
+- 所有 LLM 数据来源入口使用 `if (root.has("x") && !root.get("x").isNull())` 模式
+- 结构化数据来源入口（syncProfileWithPlan）只写有值字段
+- MyBatis Plus 默认 NOT_NULL 策略：null 字段不写入数据库
+
+### 当前进度
+- 第一阶段：✅ 100%
+- 第二阶段：✅ ~95%
+- 第三阶段：⏳ ~10%
+- user_profiles 全字段维护：✅ 全部 6 个入口已打通
+
+### 编译状态
+- ✅ Maven compile 通过
+- ✅ TypeScript tsc --noEmit 通过
+
+### 本次 git log
+```
+059a410 refactor(profile): user_profiles全字段维护——各入口覆盖所有可更新属性
+```
+
+---
+
+## 2026-06-16 Session 22 — 移除 adjustments 表（规划已转手动模式）
+
+### 做了什么
+- **背景**：规划调整已全部转为手动模式（规划页CRUD + 对话[SAVE_PLAN]直接输出）
+- **删除 6 个文件**：Adjustment.java/Mapper、AcceptAdjustmentRequest/IntentionRequest/RejectAdjustmentRequest、adjust-confirm-card.tsx
+- **数据库**：schema.sql删除adjustments表定义、migration.sql追加 DROP TABLE
+- **PlanningService**：移除8个方法（adjust/accept/reject/feedbackIntention及4个辅助方法）
+- **recordManualChange** 简化为仅写 task_change_log（移除adjustments双写）
+- **MemoryService**：移除 System Prompt 中的 pending adjustments 段落
+- **ReportsService**：移除调整模式分析方法（无数据源）
+- **DashboardService**：移除调整指标
+- **前端**：api.ts/types.ts/dashboard-metrics.tsx 清理相关类型和UI
+
+### 编译状态
+- ✅ Maven compile 通过
+- ✅ TypeScript tsc --noEmit 通过
+
+### 本次 git log
+```
+def36a8 refactor(db): 移除adjustments表和所有相关代码（规划已转手动模式）
+```
+
+---
+
+## 2026-06-17 Session 23 — 前端迁移：Next.js → Vue 3（框架搭建 + 页面映射）
+
+### 背景
+用户决定将前端从 Next.js (TypeScript) 迁移到 Vue 3 (JavaScript)，以降低维护复杂度。
+
+### 做了什么
+
+**Vue 3 项目初始化**
+- 创建 `frontend-vue/` 目录，使用 Vite + Vue 3 + Pinia + Tailwind CSS 栈
+- 配置 `vite.config.js`（API 代理到 localhost:8080）
+- 配置 `tailwind.config.js` + `postcss.config.js`
+- 创建 `package.json`（vue 3.4, vue-router 4.3, pinia 2.1, tailwindcss 3.4）
+
+**基础设施搭建**
+- `src/main.js` — Vue 应用入口，挂载 router + pinia
+- `src/App.vue` — 根组件（AuthInitializer + `<router-view>`）
+- `src/router/index.js` — 14 条路由，含导航守卫（需要认证的页面自动跳转 /login）
+- `src/store/index.js` — Pinia 三 store（ThemeStore + AuthStore + ConversationStore）
+- `src/api/index.js` — 统一 API 调用层（Token 管理 + 401 拦截 + 超时控制 + snake_case 转换）
+- `src/assets/globals.css` — Tailwind 指令 + 全局基础样式
+- `src/utils/helpers.js` — `getLocalDateStr()` 工具函数
+
+**14 个视图页面全部映射完成**
+| 页面 | Vue 文件 | 对应原 Next.js |
+|:-----|:---------|:--------------|
+| 仪表盘 | Dashboard.vue | page.tsx |
+| AI 对话 | Chat.vue | chat/page.tsx |
+| 我的规划 | Planning.vue | planning/page.tsx |
+| 日历 | Calendar.vue | calendar/page.tsx |
+| 番茄钟 | Timer.vue | timer/page.tsx |
+| Todo | Todos.vue | todos/page.tsx |
+| 定制 Agent | Agents.vue | agents/page.tsx |
+| Agent 对话 | AgentChat.vue | agents/[agentId]/page.tsx |
+| 数据报告 | Reports.vue | reports/page.tsx |
+| 个人中心 | Profile.vue | profile/page.tsx |
+| 设置 | Settings.vue | settings/page.tsx |
+| 工具 | Tools.vue | tools/page.tsx |
+| 登录 | Login.vue | auth/login/page.tsx |
+| 注册 | Register.vue | auth/register/page.tsx |
+
+**6 个组件映射完成**
+- AppLayout.vue / Sidebar.vue / TopBar.vue / AuthInitializer.vue / ConversationList.vue / SettingsMenu.vue
+
+### 编译状态
+- ✅ `vite dev` 启动正常
+
+### 决策记录
+- **Vue 3 + JavaScript 而非 TypeScript**：降低复杂度，api 层用 snakeToCamel 函数代替类型定义
+- **Pinia 替代 Zustand**：Vue 3 推荐的官方状态管理
+- **删除 frontend/ 目录**：旧 Next.js 代码不再需要，git 跟踪已移除
+
+---
+
+## 2026-06-17~18 Session 24+ — Vue 页面逐文件复刻与 Bug 修复
+
+### 做了什么
+- **逐文件复刻 UI**：Batch 1（Layout/Sidebar/TopBar/Dashboard/Login/Register）→ Batch 2（Timer/Todos/Calendar/Tools/Settings/Reports）→ Batch 3（Planning/Agents/AgentChat/Profile）→ Batch 4（Chat 完整重写）
+- **修复编码问题**：Login/Register 页面 UI 修复 + 中文乱码修复（ANSI→UTF-8）
+- **Agents + AgentChat 重写**：角色模板 / 多会话 / 对话列表
+- **Profile 修复**：标签校正弹窗 + 置信度徽章 + 优势/弱点标签展示
+- **Timer 修复**：visibilitychange 切回刷新 + handleCancel 中断 + 暂停读秒修复 + 重置同步后端 + loading 转圈修复
+- **Sidebar 修复**：展开箭头合并到定制 Agent 选项内 + `@click.prevent` 防止路由导航
+- **Chat 修复**：初始加载卡转圈修复 + 日报模式自动保存 + 保存失败显示后端错误消息
+- **Planning 修复**：daily_hours 浮点数支持 + `@Min` Double 类型修复 + 历史版本按钮去除 + ANSI中文乱码修复 + whitespace-nowrap
+
+### 当前进度
+- Vue 迁移：✅ 14 页面全部就绪
+- 已知 Bug：逐步修复中
+
+---
+
+## 2026-06-18 Session 25+ — 后端时间加权完成率 + Agent 报告状态机重构 + 仪表盘重构
+
+### 做了什么
+
+**后端改动（时间加权完成率）**
+- `Todo.java` 实体新增 `estimatedMinutes` 字段
+- `TodoService.java` — createTodo/updateTodo 支持 estimatedMinutes；dailySummary 新增时间加权完成率（番茄钟在勾选前→用实际时长，后→用预计时长）
+- `TodoController.java` — 创建/更新端点解析 `estimated_minutes` 请求参数
+- `PomodoroRecordMapper.java` — 新增 `findFirstPomodoroByTaskAndDate()` + `sumDurationByTaskAndDate()`
+- `TaskCompletionMapper.java` — 新增 `findByUserAndTaskAndDate()`
+- `schema.sql` + `migration.sql` — todos 表新增 `estimated_minutes` 列
+
+**后端改动（Agent 报告状态机重构）**
+- 状态流转：`new`（新建，未讨论）→ `in_info_package`（已在信息包中）→ `archived`（被新报告取代）
+- `AgentReport` 注释更新
+- `AgentReportService` — 生成报告时旧 `in_info_package` 报告 → `archived`；手动同步 → `in_info_package`；getPendingReports 查 `new` 状态
+- `AgentMapper` — 新增 `findLinkedByUserId()`
+- `AgentReportMapper` — 新增 `findLatestByAgentId()`
+- `MemoryService` — System Prompt 新增【定制Agent能力报告】区块，每次对话后转换 `new`→`in_info_package`；自笔记中也转换
+- `AgentController` — 简化 daily-review 流程，移除 `has_report_suggestions` 上下文
+
+**后端改动（Dashboard/Reports 增强）**
+- `DashboardService` — 时间加权完成率 + `phases` 全阶段数据 + `tagsDistribution` 精力分配 + `dailyCompletion` 效率日历60天
+- `ReportsService` — 时间加权完成率
+- `UpdatePhaseRequest` + `PlanningService` — 支持 progress 字段
+
+**前端 Vue 改动**
+- `api/index.js` — updatePhase 支持 progress 字段；修复中文注释编码
+- `Dashboard.vue` — 仪表盘重构：效率日历改为按月切换（左右箭头）、饼图布局优化、甘特图定高滚动
+- `Todos.vue` — 进度条改为时间加权显示（分钟数）、新增预计时长输入框
+- `store/index.js` / `helpers.js` / `globals.css` — 修复中文注释编码
+
+### 编译状态
+- ✅ Maven compile 通过
+- ✅ 前端 vite dev 通过
+
+### 当前进度
+- 前端 Vue 迁移：✅ 100%（14 页面 + 全部组件）
+- 后端增强（时间加权完成率 + Agent 报告状态机）：✅ 完成
+- 未提交改动：24 个文件，等待本 Session 提交
+
+### 已知问题
+- CLAUDE.md 仍描述旧 Next.js 前端结构，需同步更新
+- `frontend/` 旧目录已删除，需确认可安全清理
+
+---
+
+## 2026-06-18 Session 27 — AI 状态感知与规划确认路径收口
+
+### 做了什么
+- **今日任务快照**：`MemoryService` 新增按日期合成的任务快照，统一读取手动 Todo、当前规划每日任务、周任务，并按当日 `task_completions` 判定完成/忽略，修复 AI 把 completion 记录当任务全集导致误判完成率的问题。
+- **SAVE_PLAN 路径移除**：Private Agent 主 prompt、日报 prompt、日报二次处理 prompt 不再要求输出规划 JSON；规划确认统一走对话栏上方「确认AI规划」按钮和 `/agent/extract-plan`。
+- **日报流程**：日报 prompt 增加权威今日任务快照，并约束输出「今日执行 / 发现的问题 / 是否需要调整 / 下一步建议」四段，避免只返回一句话。
+- **自笔记机制**：自笔记 summary 改为 `summary_update` 增量追加/同日替换，兼容旧 `summary` 返回但不再覆盖完整信息包。
+- **前端体验**：PrivateAgent 聊天等待回复时增加与定制 Agent 一致的助手加载气泡；前端移除聊天回复和日报中的 SAVE_PLAN 解析/草案展示路径。
+
+### 决策记录
+- `todos` 表继续只保存手动任务；规划每日任务仍按日期查询时合成。该组织方式合理，避免长期任务展开成大量冗余 Todo 行；后续可将本轮 `DailyTaskSnapshot` 上提为公共服务，让 Todo/Calendar/Reports/Memory 共用同一口径。
+- 历史 `task_change_log` 继续保留为背景记录，但 AI 今日任务状态以当前规划 + 当日完成/忽略记录为准，旧规划任务 ID 不再参与当前任务判断。
+- 番茄钟旧规划任务 ID 本轮不改表结构；完成记录保留 task_name 快照。后续如需更彻底，可在规划更新时将运行中旧任务 timer 的 `task_id` 置空并保留 `task_name`。
+
+### 编译状态
+- ✅ Maven compile 通过
+- ✅ Vue build 通过
+- ✅ git diff --check 通过
+
+### 协调状态
+- 当前分支：`feature`
+- 本轮涉及接口：`POST /api/agent/chat`、`POST /api/agent/extract-plan`、`POST /api/agent/daily-review`、`POST /api/agent/daily-review/process`
+
+---
+
+## 2026-06-18 Session 26 — 一致性修复与保守优化
+
+### 做了什么
+- **提交前清理**：先检查未提交内容，确认历史改动无异常后提交基线，保证 `feature` 分支干净再开始修复。
+- **数据库脚本**：`schema.sql` 中 `agent_reports.status` 默认值改为 `new`；`user_api_keys` 补齐实体需要的 `provider` 列。
+- **迁移脚本**：`migration.sql` 移除测试环境清库 `TRUNCATE` 块，保留为不丢数据的正式升级脚本；清库逻辑拆到 `reset-test-data.sql`。
+- **Agent 报告状态**：自动同步逻辑从查找 `pending` 改为查找 `new`，同步后写入 `in_info_package`，与 `new -> in_info_package -> archived` 状态机一致。
+- **Reports 页面**：Vue 报告页按 tab 调用真实接口，日报走 `/reports/daily`，周报/月报走 `/reports/period`；移除不存在的 `adjustment-patterns` 调用和虚假的 `adoption_rate` 展示，改为零封监测与周期对比。
+- **动态文档**：同步 `docs/当前API接口总览.md` 与 `docs/版本2.0优化方案.md`。
+
+### 决策记录
+- API Key 明文存储（优先修复第 5 项）按用户要求暂缓，不在本轮处理。
+- `application.yml` 硬编码开发配置（工程治理第 1 项）按用户要求暂缓，不在本轮处理。
+- 对体验优化只修正已确认的前后端错配，不新增后端语义，降低回归风险。
+
+### 当前进度
+- 修复范围：数据库一致性、Agent 报告状态一致性、Reports 前后端接口一致性。
+- 待验证：Maven compile、Vue build、git diff 检查。
+
+### 协调状态
+- 当前分支：`feature`
+- 本轮涉及接口：`GET /api/reports/daily`、`GET /api/reports/period`、`GET /api/agents/reports/pending`
+
+---
+
+---
+
+## 2026-06-22 Session 28 - Task Aggregation, Plan Versioning, Info Package Update
+
+### Did
+- Added `TaskAggregationService` as the shared daily task aggregation path for manual todos, daily recurring tasks, and weekly tasks; reused it from Todo, Calendar, Dashboard, Reports, and Memory prompt snapshots.
+- Added plan version binding to phases, tasks, completions, and task change logs; planning creation/update now writes the active plan version and task change logs backfill plan/version context.
+- Reworked self-note profile maintenance into full info-package regeneration with review before save via `InfoPackageUpdateService`; removed the `summary_update` incremental prompt path from the active self-note flow.
+- Adjusted Agent report state timing: new reports remain `new` until a reviewed info package is saved, then code promotes included reports to `in_info_package` and archives the previous `in_info_package` report for the same Agent.
+- Fixed `TaskCompletionMapper` delete annotation and kept item 10 (running pomodoro old task_id cleanup) out of this repair round per user instruction.
+
+### Validation
+- `mvn -q compile` passed.
+- `npm --prefix frontend-vue run build` passed.
+- `git diff --check` passed.
+
+### Notes
+- SAVE_PLAN remains only as compatibility cleanup / extract-plan negative instruction; planning confirmation continues through the top chat confirm button and extract-plan path.
+- Item 10 was intentionally not implemented in this session.
+
+---
+
+## 2026-06-22 Session 29 - Docs and Gitignore Sync
+
+### Did
+- Audited root docs, `docs/`, and ignore rules against the current Vue 3 project state.
+- Updated `.gitignore` to explicitly cover `frontend-vue/node_modules/`, `frontend-vue/dist/`, `frontend-vue/.vite/`, and `frontend-vue/.env*`.
+- Fixed the Maven wrapper jar exception rule so `backend/.mvn/wrapper/maven-wrapper.jar` can be tracked if needed.
+- Synced `AGENTS.md`, `CLAUDE.md`, and `README.md` with the current counts and active document set.
+- Updated current sections in `docs/版本2.0优化方案.md` from the retired `adjustments` wording to `task_change_log`.
+
+### Validation
+- `git diff --check` passed.
+- No backend or frontend code changed; compile/build not run for this docs-only sync.
+
+### Notes
+- Historical records in `DEVELOPMENT_LOG.md` and files under `docs/archive/` were intentionally left unchanged.
+- `backend/.mvn/wrapper/maven-wrapper.jar` is now visible as an untracked file after the ignore-rule fix; decide separately whether to add it.
+
+---
+
+## 2026-06-22 Session 30 - Dashboard No-Data Calendar and Plan Draft Save Fix
+
+### Did
+- Fixed Dashboard efficiency calendar no-data rendering after shared task aggregation: dates now only include `rate` when the user has actual execution records from `task_completions` or completed pomodoro records, so new users/planned-but-not-executed dates remain neutral instead of red.
+- Hardened conversation plan confirmation save against nested draft field naming differences by reading both snake_case and camelCase keys for phase weeks, daily hours, daily tasks, and estimated minutes.
+- Improved the Private Agent plan-save failure message to surface the backend error text instead of only showing a generic failure.
+
+### Validation
+- `mvn -q compile` passed.
+- `npm --prefix frontend-vue run build` passed.
+- `git diff --check` passed.
+
+---
+
+## 2026-06-22 Session 31 - Local DB Migration Sync and Mojibake Cleanup
+
+### Did
+- Synced the local MySQL `aethel` database with missing 2026-06-22 migration columns: `plan_phases.plan_version`, `plan_tasks.plan_version`, `task_change_log.plan_id`, `task_change_log.plan_version`, `task_completions.plan_id`, and `task_completions.plan_version`.
+- Confirmed `agents.description`, `user_api_keys.provider`, `plan_phases.daily_hours`, `todos.estimated_minutes`, and `daily_reports` already existed.
+- Scanned tracked source/docs/config text files for invalid UTF-8, typical mojibake characters, replacement characters, and consecutive question-mark corruption.
+- Fixed the only true text corruption found: `push-all.bat` had already-lost question-mark prompts, now rewritten as clear UTF-8 Chinese messages.
+
+### Validation
+- `mvn -q compile` passed.
+- `npm --prefix frontend-vue run build` passed.
+- `git diff --check` passed.
+- `git grep -n "???\|�" -- .` found no remaining tracked-file matches.
+
+---
+
+## 2026-06-22 Session 32 - Agent Report Info Package Trigger Audit
+
+### Did
+- Audited `test3` data: John generated a `new` linked Agent report and PrivateAgent discussed it, but the user info package did not contain John/report keywords and the report stayed `new`.
+- Identified the trigger gap: full info-package self-note only ran on the generic 5-message plus 2-hour cooldown rule, so recently generated/discussed Agent reports could be blocked by cooldown.
+- Added a stronger code trigger: if any linked Agent has a `new` report, PrivateAgent chat bypasses the generic threshold/cooldown and attempts a full info-package update immediately.
+- Synced local MySQL `agent_reports.status` default to `new` and migrated old `pending/synced` statuses to the current state names.
+
+### Validation
+- `mvn -q compile` passed.
+- `npm --prefix frontend-vue run build` passed.
+- `git diff --check` passed.
+- Local MySQL `agent_reports.status` default is `new`.
+
+### Notes
+- Existing `test3` data is not backfilled by SQL. The John report remains `new` until the backend is restarted with this code and the user sends another PrivateAgent message, which will trigger the reviewed full info-package update path.
+- PowerShell `Get-Content` without `-Encoding UTF8` can display UTF-8 docs as mojibake; git and explicit UTF-8 reads show the tracked docs are intact. The only true lost-text corruption found in this pass was `push-all.bat`, already repaired.
+
+---
+
+## 2026-06-22 Session 33 - Todo and Calendar Task Editing
+
+### Did
+- Left phase/plan progress unchanged per user instruction; only repaired Todo/Calendar task execution and editing issues.
+- Reused `TaskAggregationService` for Todo daily summary calculation so the Todo progress bar uses the same completion-rate basis as daily task snapshots, including time-weighted minutes and pomodoro-aware completed weight.
+- Added task editing UI to the Todo page for task title, due date for manual todos, and estimated minutes. Manual tasks update `todos`; planning-synced daily/weekly tasks update `plan_tasks`.
+- Added task editing UI to the Calendar day detail for task title and estimated minutes. Manual tasks update Todo records; planning-synced tasks update planning task records.
+- Fixed Calendar manual-task completion: manual todos now call the Todo completion API, while planning tasks still call the calendar completion API.
+- Filled `plan_id` and `plan_version` snapshots when calendar completion/ignore records are created, keeping later version-based reads connected.
+- Unified the Todo planning filter so `planning` means `daily_recurring + weekly`, and made weekly tasks use the same planning completion/ignore behavior as daily recurring tasks.
+- Made the Todo progress bar render directly from the shared `completion_rate` summary so zero-estimate tasks still show the correct item-based progress.
+- Restricted Calendar edit-modal deletion to manual tasks; planning-synced tasks continue to use the day-level ignore flow instead of accidental Todo deletion.
+- Expanded the Calendar create-task card to match the Todo create card: priority, stage, estimated minutes, and due date are now available from the calendar flow.
+
+### Validation
+- `mvn -q compile` passed.
+- `npm --prefix frontend-vue run build` passed.
+- `git diff --check` passed.
+
+### Notes
+- Updating a task's estimated minutes will affect completion-rate calculations on the next refresh because rates are computed from current task data plus completion/pomodoro records, not stored as fixed percentages.
+
+---
+
+## 2026-06-22 Session 34 - Manual Todo Pomodoro Item Progress
+
+### Did
+- Fixed the per-item pomodoro progress bar for manually created Todo tasks: when a Todo has no `plan_task_id`, the item progress now falls back to `todo_id`, matching the task id stored by Timer records.
+- Confirmed the overall completion rate and total Todo progress already use the shared backend aggregation path and were not the broken part.
+
+### Validation
+- `npm --prefix frontend-vue run build` passed.
+- `git diff --check` passed.
+
+### Notes
+- Manually created Todo tasks are currently single-date tasks stored in `todos`. Daily recurring tasks are still planning-synced `plan_tasks` with `task_category = daily_recurring`; manual recurring creation is not implemented yet.
+
+---
+
+## 2026-06-22 Session 35 - Daily Report History and Info Package Finalize
+
+### Did
+- Updated daily report history API to return the saved full report body from `daily_reports.content.reply`, while keeping `ai_insight` and `adjustment_summary` as separate fields.
+- Added a daily report history section to the Reports daily tab that displays full report content first, then AI insight and adjustment summary below it.
+- Updated the Profile daily history tab to use the same full report first layout and normalize `full_report` / `fullReport` / `content.reply`.
+- Replaced the retired Profile report card metric `adoption_rate` with `zero_day_warnings.length` displayed as `中断提醒`.
+- Changed interruption reminder display from warning segment count (`N条`) to the longest interruption streak days (`N天`) in both Profile and Reports pages.
+- Fixed zero-day interruption detection to ignore dates before the user's account creation date, avoiding false warnings for newly created users like `test3`.
+- Changed daily report finalize from the old `updateProfileFromDailyReport` field-append path to the reviewed full info-package update path through `InfoPackageUpdateService.updateFullInfoPackage(...)`.
+- Sent the current conversation id when confirming a daily report so the info-package update can prioritize the active PrivateAgent context.
+- Allowed full info-package update to continue when there is explicit trigger context, even if no recent persisted dialog is found, so a confirmed daily report can still update the package.
+
+### Validation
+- `mvn -q -f backend/pom.xml compile` passed.
+- `npm --prefix frontend-vue run build` passed.
+- `git diff --check` passed.
+
+---
+
+## 2026-06-23 Session 36 - Weekly Task Chain Deferred Until After Defense
+
+### Decision
+- Audited the `test3` conversation issue where the AI discussed a weekly task but it did not appear in Todo, Calendar, Timer, or dashboard tooling.
+- Root cause is in the planning extraction/save path: the current conversation plan draft schema preserves goals, daily tasks, and milestones, but does not yet persist AI-described weekly tasks as `plan_tasks.task_category = weekly`.
+- Existing shared task aggregation already has partial weekly-task support, so the future repair should focus on the conversation draft schema, plan-save/classification logic, schedule normalization, and draft-card display.
+- Per user decision, this is deferred until after the course defense and should not be described as a completed feature in the Word project report.
+
+### Deferred Item
+- Add a complete optional `weekly_tasks` path from PrivateAgent planning output to `plan_tasks`, then verify the same weekly task appears consistently in Todo, Calendar, Timer selection, dashboard/report aggregation, and AI prompt snapshots.

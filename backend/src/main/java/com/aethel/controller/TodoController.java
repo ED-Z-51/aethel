@@ -29,13 +29,23 @@ public class TodoController {
     @Operation(summary = "创建待办", description = "创建一个新的待办事项。支持设置优先级、阶段、来源等。")
     @PostMapping
     public ApiResponse<?> createTodo(@RequestBody Map<String, String> request) {
+        String title = request.get("title");
+        if (title == null || title.isBlank()) {
+            return ApiResponse.error("待办标题不能为空");
+        }
+        Integer estimatedMinutes = null;
+        try {
+            String em = request.get("estimated_minutes");
+            if (em != null && !em.isBlank()) estimatedMinutes = Integer.parseInt(em);
+        } catch (NumberFormatException ignored) {}
         return todoService.createTodo(
-            request.get("title"),
+            title,
             request.get("priority"),
             request.get("stage"),
             request.get("source"),
             request.get("plan_task_id"),
-            request.get("due_date") != null ? LocalDate.parse(request.get("due_date")) : null
+            request.get("due_date") != null ? LocalDate.parse(request.get("due_date")) : null,
+            estimatedMinutes
         );
     }
 
@@ -59,7 +69,12 @@ public class TodoController {
     public ApiResponse<?> updateTodo(@PathVariable String todoId, @RequestBody Map<String, String> request) {
         String title = request.get("title");
         LocalDate dueDate = request.get("due_date") != null ? LocalDate.parse(request.get("due_date")) : null;
-        return todoService.updateTodo(todoId, title, dueDate);
+        Integer estimatedMinutes = null;
+        try {
+            String em = request.get("estimated_minutes");
+            if (em != null && !em.isBlank()) estimatedMinutes = Integer.parseInt(em);
+        } catch (NumberFormatException ignored) {}
+        return todoService.updateTodo(todoId, title, dueDate, estimatedMinutes);
     }
 
     @Operation(summary = "删除待办", description = "删除指定待办事项。")

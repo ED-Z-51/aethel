@@ -1,3 +1,27 @@
+/*
+ * ============================================================================
+ * LLMService.java — 大模型 API 调用服务
+ * ============================================================================
+ *
+ * 【功能定位】
+ * 封装所有对大模型 API 的调用（目前使用 DeepSeek，但架构上可切换任意模型）：
+ *   ① chatWithSystem() — 带 System Prompt 的对话
+ *   ② chatWithHistory() — 带完整消息列表的对话
+ *   ③ resolveApiConfig() — API Key 解析（用户自定义 → 环境变量）
+ *
+ * 【答辩要点——多模型切换】
+ * 用户可在前端设置页配置自己的 API Key、API 地址、模型名。
+ * resolveApiConfig() 的查询优先级：
+ *   ① user_api_keys 表（用户自定义配置）→ 优先使用
+ *   ② 环境变量/application.yml → 兜底
+ * 这样每个用户可以用不同的模型（DeepSeek/GPT/Claude），互不影响。
+ *
+ * 【技术细节】
+ * - 使用 OkHttp 发送 HTTP POST 请求到 OpenAI 兼容接口
+ * - 超时配置：connect 30s / read 120s / write 30s
+ * - readTimeout 从 60s→120s（Session 11 修复，解决网络不稳定时的误报）
+ * ============================================================================
+ */
 package com.aethel.service;
 
 import com.aethel.entity.UserApiKey;
@@ -19,6 +43,7 @@ import java.util.concurrent.TimeUnit;
 @RequiredArgsConstructor
 public class LLMService {
 
+    // application.yml 中的默认配置（环境变量回退）
     @Value("${deepseek.api.key}")
     private String defaultApiKey;
 
@@ -30,6 +55,7 @@ public class LLMService {
 
     private final UserApiKeyMapper userApiKeyMapper;
 
+    // OkHttp 客户端：120s 读超时（足够处理长文本回复）
     private final OkHttpClient client = new OkHttpClient.Builder()
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(120, TimeUnit.SECONDS)

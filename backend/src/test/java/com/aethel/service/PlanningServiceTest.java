@@ -1,15 +1,9 @@
 package com.aethel.service;
 
-import com.aethel.dto.request.AcceptAdjustmentRequest;
-import com.aethel.dto.request.AdjustRequest;
 import com.aethel.dto.request.GeneratePlanRequest;
-import com.aethel.dto.request.IntentionRequest;
-import com.aethel.dto.request.RejectAdjustmentRequest;
-import com.aethel.entity.Adjustment;
 import com.aethel.entity.Plan;
 import com.aethel.entity.PlanPhase;
 import com.aethel.entity.PlanTask;
-import com.aethel.mapper.AdjustmentMapper;
 import com.aethel.mapper.PlanMapper;
 import com.aethel.mapper.PlanPhaseMapper;
 import com.aethel.mapper.PlanTaskMapper;
@@ -43,7 +37,6 @@ class PlanningServiceTest {
     @Mock private PlanMapper planMapper;
     @Mock private PlanPhaseMapper planPhaseMapper;
     @Mock private PlanTaskMapper planTaskMapper;
-    @Mock private AdjustmentMapper adjustmentMapper;
     @Mock private TodoMapper todoMapper;
     @Mock private MemoryService memoryService;
     @Mock private UserProfileMapper userProfileMapper;
@@ -56,7 +49,7 @@ class PlanningServiceTest {
     @BeforeEach
     void setUp() {
         planningService = new PlanningService(llmService, planMapper, planPhaseMapper,
-                planTaskMapper, adjustmentMapper, taskChangeLogService, objectMapper, todoMapper,
+                planTaskMapper, taskChangeLogService, objectMapper, todoMapper,
                 memoryService, userProfileMapper, taskCompletionMapper);
     }
 
@@ -180,157 +173,4 @@ class PlanningServiceTest {
         assertNull(planningService.getCurrentPlan("user-001"));
     }
 
-    // ==================== 调整规划 ====================
-
-    @Test
-    @DisplayName("请求调整 → 生成调整建议并持久化")
-    void adjust_shouldCreateAdjustment() throws Exception {
-        Plan plan = new Plan();
-        plan.setPlanId("plan-001");
-        plan.setUserId("user-001");
-        plan.setGoal("考研");
-
-        AdjustRequest request = new AdjustRequest();
-        request.setPlanId("plan-001");
-        request.setReason("时间不够");
-
-        when(planMapper.selectById("plan-001")).thenReturn(plan);
-
-        String llmResponse = """
-                {"suggested_changes":[{"type":"reduce_task","description":"减少词汇量"}],"reasoning":"时间紧张","intention":{"tag":"时间压力","question":"是否压力大？","details":"推测"}}
-                """;
-        when(llmService.chatWithSystem(anyString(), anyString())).thenReturn(llmResponse);
-
-        when(adjustmentMapper.insert(any(Adjustment.class))).thenAnswer(inv -> {
-            Adjustment a = inv.getArgument(0);
-            a.setAdjustmentId("adj-001");
-            return 1;
-        });
-
-        Map<String, Object> result = planningService.adjust("user-001", request);
-
-        assertNotNull(result);
-        assertEquals("adj-001", result.get("adjustment_id"));
-        assertEquals("pending", result.get("status"));
-        assertNotNull(result.get("intention"));
-        verify(adjustmentMapper).insert(any());
-    }
-
-    @Test
-    @DisplayName("调整他人规划 → 抛异常")
-    void adjust_otherUsersPlan_shouldThrow() {
-        Plan plan = new Plan();
-        plan.setPlanId("plan-001");
-        plan.setUserId("user-other");
-
-        when(planMapper.selectById("plan-001")).thenReturn(plan);
-
-        AdjustRequest request = new AdjustRequest();
-        request.setPlanId("plan-001");
-
-        assertThrows(IllegalArgumentException.class,
-                () -> planningService.adjust("user-001", request));
-    }
-
-    @Test
-    @DisplayName("规划不存在时调整 → 抛异常")
-    void adjust_planNotFound_shouldThrow() {
-        when(planMapper.selectById("ghost")).thenReturn(null);
-
-        AdjustRequest request = new AdjustRequest();
-        request.setPlanId("ghost");
-
-        assertThrows(IllegalArgumentException.class,
-                () -> planningService.adjust("user-001", request));
-    }
-
-    // ==================== 采纳调整 ====================
-
-    @Test
-    @DisplayName("采纳调整 → 版本号递增 v1.0 → v1.1")
-    void accept_shouldIncrementVersion() {
-        Plan plan = new Plan();
-        plan.setPlanId("plan-001");
-        plan.setVersion("v1.0");
-
-        Adjustment adjustment = new Adjustment();
-        adjustment.setAdjustmentId("adj-001");
-        adjustment.setPlanId("plan-001");
-        adjustment.setUserId("user-001");
-        adjustment.setStatus("pending");
-        adjustment.setSuggestedChanges("[]");
-
-        when(adjustmentMapper.selectById("adj-001")).thenReturn(adjustment);
-        when(planMapper.selectById("plan-001")).thenReturn(plan);
-
-        AcceptAdjustmentRequest request = new AcceptAdjustmentRequest();
-        request.setAdjustmentId("adj-001");
-
-        Map<String, Object> result = planningService.accept("user-001", request);
-
-        assertEquals("v1.1", result.get("version"));
-        assertEquals("accepted", adjustment.getStatus());
-        verify(adjustmentMapper).updateById(adjustment);
-        verify(planMapper).updateById(plan);
-    }
-
-    @Test
-    @DisplayName("采纳已处理的调整 → 抛异常")
-    void accept_alreadyProcessed_shouldThrow() {
-        Adjustment adjustment = new Adjustment();
-        adjustment.setAdjustmentId("adj-001");
-        adjustment.setUserId("user-001");
-        adjustment.setStatus("accepted");
-
-        when(adjustmentMapper.selectById("adj-001")).thenReturn(adjustment);
-
-        AcceptAdjustmentRequest request = new AcceptAdjustmentRequest();
-        request.setAdjustmentId("adj-001");
-
-        assertThrows(IllegalArgumentException.class,
-                () -> planningService.accept("user-001", request));
-    }
-
-    // ==================== 反馈意图 ====================
-
-    @Test
-    @DisplayName("反馈意图 → 意图标签被更新")
-    void feedbackIntention_shouldUpdateTag() {
-        Adjustment adj = new Adjustment();
-        adj.setAdjustmentId("adj-001");
-        adj.setUserId("user-001");
-
-        when(adjustmentMapper.selectById("adj-001")).thenReturn(adj);
-
-        IntentionRequest request = new IntentionRequest();
-        request.setAdjustmentId("adj-001");
-        request.setIntentionTag("时间压力");
-        request.setConfirmed(true);
-
-        Map<String, Object> result = planningService.feedbackIntention("user-001", request);
-
-        assertEquals("时间压力", result.get("intention_tag"));
-        assertEquals(true, result.get("confirmed"));
-        verify(adjustmentMapper).updateById(adj);
-    }
-
-    // ==================== 忽略调整 ====================
-
-    @Test
-    @DisplayName("忽略调整 → 状态变为 rejected")
-    void reject_shouldSetRejected() {
-        Adjustment adj = new Adjustment();
-        adj.setAdjustmentId("adj-001");
-        adj.setUserId("user-001");
-        adj.setStatus("pending");
-
-        when(adjustmentMapper.selectById("adj-001")).thenReturn(adj);
-
-        RejectAdjustmentRequest request = new RejectAdjustmentRequest();
-        request.setAdjustmentId("adj-001");
-
-        planningService.reject("user-001", request);
-        assertEquals("rejected", adj.getStatus());
-        verify(adjustmentMapper).updateById(adj);
-    }
 }

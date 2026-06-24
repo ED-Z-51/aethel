@@ -21,13 +21,6 @@ public class ReportsController {
         return ApiResponse.success(reportsService.getDailyReport(date));
     }
 
-    @Operation(summary = "调整模式分析", description = "获取用户近期的调整模式汇总，用于报告中展示。")
-    @GetMapping("/adjustment-patterns")
-    public ApiResponse<?> getAdjustmentPatterns(
-            @RequestParam(required = false, defaultValue = "7") Integer days) {
-        return ApiResponse.success(reportsService.getAdjustmentPatterns(days));
-    }
-
     @Operation(summary = "周期报告（v2.0）", description = "获取周报或月报，含与上一周期的对比数据。")
     @GetMapping("/period")
     public ApiResponse<?> getPeriodReport(
@@ -42,5 +35,12 @@ public class ReportsController {
     @GetMapping("/zero-days")
     public ApiResponse<?> getZeroDays() {
         return ApiResponse.success(reportsService.detectZeroDays());
+    }
+
+    @Operation(summary = "日报历史（v2.0）", description = "获取用户的历史日报列表，按日期倒序。")
+    @GetMapping("/daily-history")
+    public ApiResponse<?> getDailyHistory(
+            @RequestParam(required = false, defaultValue = "30") int limit) {
+        return ApiResponse.success(reportsService.getDailyHistory(limit));
     }
 }

@@ -37,4 +37,7 @@ public interface ChatMessageMapper extends BaseMapper<ChatMessage> {
      */
     @Select("SELECT * FROM chat_messages WHERE conversation_id = #{conversationId} ORDER BY created_at ASC")
     List<ChatMessage> findByConversationId(@Param("conversationId") String conversationId, @Param("userId") String userId);
+
+    @Select("SELECT * FROM chat_messages WHERE conversation_id LIKE CONCAT(#{prefix}, '%') AND user_id = #{userId} ORDER BY created_at ASC LIMIT #{limit}")
+    List<ChatMessage> findByConversationPrefix(@Param("prefix") String prefix, @Param("userId") String userId, @Param("limit") int limit);
 }

@@ -1,19 +1,66 @@
+/*
+ * ============================================================================
+ * PlanningService.java — 规划生成与管理（核心业务服务）
+ * ============================================================================
+ *
+ * 【功能定位】
+ * 负责一切与"规划"相关的业务逻辑：
+ *   ① 规划生成草案（generatePlanDraft — 快速启动流程）
+ *   ② 从对话确认保存规划（savePlanFromConversation — 核心）
+ *   ③ 三段式结构解析（goals/daily_tasks/milestones）
+ *   ④ 阶段/任务 CRUD（createPhase/updatePhase/deletePhase/createTask 等）
+ *   ⑤ 规划版本管理（原地更新 vs 新建）
+ *   ⑥ 用户画像同步（syncProfileWithPlan）
+ *   ⑦ AI 自检分类补齐（classifyAndFillPlan）
+ *
+ * 【答辩要点——需求层面】
+ * 规划是整个项目的数据骨架。用户和 AI 聊出来的规划，最终都通过这个
+ * Service 保存到数据库。保存时做以下事情：
+ *   ① 解析三段式结构（goals → phase_goal, daily_tasks → daily_recurring,
+ *      milestones → milestone）
+ *   ② 逐阶段写入 plan_phases 表，逐任务写入 plan_tasks 表
+ *   ③ 同步用户画像（goal/daily_capacity/current_phase 等）
+ *   ④ 自动修正 duration_weeks（取所有阶段的 max week_end）
+ *
+ * 【技术要点——三段式存储】
+ * plan_tasks 表用 task_category 字段区分任务类型：
+ *   'phase_goal'       → 阶段目标（我的规划页展示）
+ *   'daily_recurring'  → 每日重复任务（日历/Todo 中查询时合成）
+ *   'milestone'        → 里程碑（日历高亮）
+ *   'weekly'           → 周任务（按周几出现 + 进度追踪）
+ *
+ * 关键设计：规划任务不预创建 Todo，而是"查询时合成"。
+ * 详见 TaskAggregationService。
+ *
+ * 【技术要点——原地更新策略】
+ * savePlanFromConversation() 检测到已有活跃规划时：
+ *   → 按阶段名合并（同名更新、新名插入、旧名删除）
+ *   → 清空旧任务、写入新任务
+ *   → 版本号递增（v1.0 → v1.1 → ...）
+ *   这样不会产生多个"active"规划导致混乱。
+ *
+ * 【数据结构——涉及的表】
+ * plans             → 规划主表（goal/weeks/hours/version）
+ * plan_phases       → 阶段表（name/dates/status/daily_hours/plan_version）
+ * plan_tasks        → 任务表（category/title/minutes/milestone_date/plan_version）
+ * task_change_log   → 变更日志（记录每次增删改）
+ * task_completions  → 完成记录（按天记录，清理旧任务时删除）
+ * user_profiles     → 用户画像（保存规划后同步）
+ * ============================================================================
+ */
 package com.aethel.service;
 
 import com.aethel.dto.request.*;
-import com.aethel.entity.Adjustment;
 import com.aethel.entity.Plan;
 import com.aethel.entity.PlanPhase;
 import com.aethel.entity.PlanTask;
 import com.aethel.entity.Todo;
 import com.aethel.entity.UserProfile;
 import com.aethel.mapper.UserProfileMapper;
-import com.aethel.mapper.AdjustmentMapper;
 import com.aethel.mapper.PlanMapper;
 import com.aethel.mapper.PlanPhaseMapper;
 import com.aethel.mapper.PlanTaskMapper;
 import com.aethel.mapper.TodoMapper;
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -36,7 +83,6 @@ public class PlanningService {
     private final PlanMapper planMapper;
     private final PlanPhaseMapper planPhaseMapper;
     private final PlanTaskMapper planTaskMapper;
-    private final AdjustmentMapper adjustmentMapper;
     private final TaskChangeLogService taskChangeLogService;
     private final ObjectMapper objectMapper;
     private final TodoMapper todoMapper;
@@ -59,6 +105,7 @@ public class PlanningService {
                 + "      \"description\": \"阶段描述\",\n"
                 + "      \"week_start\": 1,\n"
                 + "      \"week_end\": 4,\n"
+                + "      \"daily_hours\": 8,\n"
                 + "      \"goals\": [\n"
                 + "        {\"title\": \"科目名\", \"target\": \"该阶段结束要达成的程度\"}\n"
                 + "      ],\n"
@@ -71,13 +118,14 @@ public class PlanningService {
                 + "    }\n"
                 + "  ]\n"
                 + "}\n"
+                + "每个阶段可以有不同的 daily_hours（每日可用小时数），如果某个阶段不填则默认与顶层的 daily_hours 一致。\n"
                 + "goals 描述程度（如'掌握2000词'），不是动作。\n"
                 + "daily_tasks 是每天能执行的具体动作。\n"
                 + "milestones 必须含具体日期。\n"
                 + "三个数组都不能为空。";
 
         String userMessage = String.format(
-                "目标：%s\n周期：%d周\n每天可用：%d小时\n当前水平：%s",
+                "目标：%s\n周期：%d周\n每天可用：%s小时\n当前水平：%s",
                 request.getGoal(), request.getDurationWeeks(), request.getDailyHours(),
                 request.getCurrentLevel() != null ? request.getCurrentLevel() : "无");
 
@@ -99,6 +147,9 @@ public class PlanningService {
                 phaseMap.put("description", phaseNode.has("description") ? phaseNode.get("description").asText() : "");
                 phaseMap.put("week_start", phaseNode.get("week_start").asInt());
                 phaseMap.put("week_end", phaseNode.get("week_end").asInt());
+                if (phaseNode.has("daily_hours") && !phaseNode.get("daily_hours").isNull()) {
+                    phaseMap.put("daily_hours", phaseNode.get("daily_hours").asDouble());
+                }
 
                 // v2.2: 解析三段结构
                 List<Map<String, Object>> goalList = new ArrayList<>();
@@ -206,7 +257,8 @@ public class PlanningService {
                 + "- 错误的例子：'数学二：高等数学系统巩固' → 这是阶段描述，不是每日任务\n"
                 + "- 正确的例子：'看武忠祥基础篇视频1节+做对应660题20道' → 这是每天能做的具体动作\n"
                 + "- goals 描述要达成的程度，不是动作本身\n"
-                + "- milestones 必须含具体日期\n\n"
+                + "- milestones 必须含具体日期\n"
+                + "- 每个阶段可以有不同的 daily_hours（每日可用小时数），如果某个阶段不填则默认与顶层的 daily_hours 一致。\n\n"
                 + "只输出 JSON，不要包含其他文字说明。JSON 格式：\n"
                 + "{\n"
                 + "  \"phases\": [\n"
@@ -215,6 +267,7 @@ public class PlanningService {
                 + "      \"description\": \"阶段描述\",\n"
                 + "      \"week_start\": 1,\n"
                 + "      \"week_end\": 4,\n"
+                + "      \"daily_hours\": 8,\n"
                 + "      \"start_date\": \"YYYY-MM-DD\",\n"
                 + "      \"end_date\": \"YYYY-MM-DD\",\n"
                 + "      \"goals\": [\n"
@@ -231,7 +284,7 @@ public class PlanningService {
                 + "}";
 
         String userMessage = String.format(
-                "目标：%s\n周期：%d周\n每天可用：%d小时\n当前水平：%s",
+                "目标：%s\n周期：%d周\n每天可用：%s小时\n当前水平：%s",
                 request.getGoal(),
                 request.getDurationWeeks(),
                 request.getDailyHours(),
@@ -283,6 +336,9 @@ public class PlanningService {
                         ? phaseNode.get("description").asText() : null);
                 phase.setWeekStart(phaseNode.get("week_start").asInt());
                 phase.setWeekEnd(phaseNode.get("week_end").asInt());
+                if (phaseNode.has("daily_hours") && !phaseNode.get("daily_hours").isNull()) {
+                    phase.setDailyHours(java.math.BigDecimal.valueOf(phaseNode.get("daily_hours").asDouble()));
+                }
 
                 // 计算阶段起止日期
                 LocalDate phaseStart = planStartDate.plusWeeks(phase.getWeekStart() - 1);
@@ -398,6 +454,17 @@ public class PlanningService {
                 phaseList.add(phaseMap);
             }
 
+            // 自动修正 duration_weeks：取所有阶段的 max(week_end)，而非用户传入的值
+            int maxWeekEnd = phaseList.stream()
+                    .mapToInt(pm -> ((Number) pm.get("week_end")).intValue())
+                    .max().orElse(plan.getDurationWeeks() != null ? plan.getDurationWeeks() : 1);
+            if (!Objects.equals(plan.getDurationWeeks(), maxWeekEnd)) {
+                log.info("自动修正 duration_weeks: {} → {}（来自阶段周数）", plan.getDurationWeeks(), maxWeekEnd);
+                plan.setDurationWeeks(maxWeekEnd);
+                plan.setUpdatedAt(LocalDateTime.now());
+                planMapper.updateById(plan);
+            }
+
             Map<String, Object> result = new LinkedHashMap<>();
             result.put("plan_id", planId);
             result.put("goal", plan.getGoal());
@@ -431,35 +498,51 @@ public class PlanningService {
         List<Plan> existingActive = planMapper.findByUserIdAndStatus(userId, "active");
         Plan plan;
         String planId;
+        String planVersion;
         LocalDate psd = LocalDate.now();
 
+        Map<String, PlanPhase> existingPhaseMap = new LinkedHashMap<>();
         if (!existingActive.isEmpty()) {
-            // 复用已有规划，清空旧阶段+任务重新写入
+            // 复用已有规划
             plan = existingActive.get(0);
             planId = plan.getPlanId();
             plan.setGoal(request.getGoal());
             plan.setDurationWeeks(request.getDurationWeeks());
             plan.setDailyHours(request.getDailyHours() != null ? BigDecimal.valueOf(request.getDailyHours()) : null);
             plan.setCurrentLevel(request.getCurrentLevel());
+            planVersion = incrementPlanVersion(plan.getVersion());
+            plan.setVersion(planVersion);
             plan.setUpdatedAt(LocalDateTime.now());
-            // 清空所有旧阶段（级联删除任务）
+
+            // 按名称索引现有阶段
             List<PlanPhase> oldPhases = planPhaseMapper.findByPlanId(planId);
-            for (PlanPhase oldPhase : oldPhases) {
-                List<PlanTask> oldTasks = planTaskMapper.findByPhaseId(oldPhase.getPhaseId());
-                for (PlanTask ot : oldTasks) planTaskMapper.deleteById(ot.getTaskId());
-                planPhaseMapper.deleteById(oldPhase.getPhaseId());
+            for (PlanPhase op : oldPhases) {
+                existingPhaseMap.put(op.getName(), op);
             }
-            // 清空旧 task_completions
-            List<PlanTask> allOldTasks = planTaskMapper.findByPlanId(planId);
-            for (PlanTask oldTask : allOldTasks) {
-                try { taskCompletionMapper.delete(
-                    new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<com.aethel.entity.TaskCompletion>()
-                        .eq(com.aethel.entity.TaskCompletion::getPlanTaskId, oldTask.getTaskId())); }
-                catch (Exception ignored) {}
+            // 收集新请求中所有阶段名
+            Set<String> newPhaseNames = new HashSet<>();
+            for (Map<String, Object> pd : request.getPhases()) {
+                String name = mapString(pd, "", "name");
+                if (!name.isEmpty()) newPhaseNames.add(name);
+            }
+            // 删除不在新请求中的旧阶段（用户可能主动删除了某阶段）
+            for (PlanPhase op : oldPhases) {
+                if (!newPhaseNames.contains(op.getName())) {
+                    List<PlanTask> oldTasks = planTaskMapper.findByPhaseId(op.getPhaseId());
+                    for (PlanTask ot : oldTasks) {
+                        try {
+                            taskCompletionMapper.delete(
+                                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<com.aethel.entity.TaskCompletion>()
+                                    .eq(com.aethel.entity.TaskCompletion::getPlanTaskId, ot.getTaskId()));
+                        } catch (Exception ignored) {}
+                        planTaskMapper.deleteById(ot.getTaskId());
+                    }
+                    planPhaseMapper.deleteById(op.getPhaseId());
+                }
             }
 
             planMapper.updateById(plan);
-            log.info("原地更新规划 {}（版本 {})", planId, plan.getVersion());
+            log.info("原地更新规划 {}（版本 {})，合并阶段", planId, plan.getVersion());
         } else {
             // 新建规划
             plan = new Plan();
@@ -467,7 +550,8 @@ public class PlanningService {
             plan.setDurationWeeks(request.getDurationWeeks());
             plan.setDailyHours(request.getDailyHours() != null ? BigDecimal.valueOf(request.getDailyHours()) : null);
             plan.setCurrentLevel(request.getCurrentLevel());
-            plan.setStatus("active"); plan.setVersion("v1.0");
+            planVersion = "v1.0";
+            plan.setStatus("active"); plan.setVersion(planVersion);
             plan.setCreatedAt(LocalDateTime.now()); plan.setUpdatedAt(LocalDateTime.now());
             planMapper.insert(plan);
             planId = plan.getPlanId();
@@ -475,28 +559,55 @@ public class PlanningService {
 
         List<Map<String, Object>> phaseList = new ArrayList<>();
         for (Map<String, Object> pd : request.getPhases()) {
-            PlanPhase phase = new PlanPhase();
-            phase.setPlanId(planId);
-            phase.setName((String) pd.getOrDefault("name", "阶段"));
-            phase.setDescription((String) pd.getOrDefault("description", ""));
-            int ws = ((Number) pd.getOrDefault("week_start", 1)).intValue();
-            int we = ((Number) pd.getOrDefault("week_end", 4)).intValue();
+            String phaseName = mapString(pd, "阶段", "name");
+            int ws = mapInt(pd, 1, "week_start", "weekStart");
+            int we = mapInt(pd, 4, "week_end", "weekEnd");
+
+            // 合并模式：检查同名阶段是否已存在
+            PlanPhase phase = existingPhaseMap != null ? existingPhaseMap.get(phaseName) : null;
+            boolean isNew = (phase == null);
+            if (isNew) {
+                phase = new PlanPhase();
+                phase.setPlanId(planId);
+                phase.setName(phaseName);
+            }
+            phase.setPlanVersion(planVersion);
+            phase.setDescription(mapString(pd, "", "description"));
             phase.setWeekStart(ws); phase.setWeekEnd(we);
+            Double phaseDailyHours = mapDouble(pd, "daily_hours", "dailyHours");
+            if (phaseDailyHours != null) {
+                phase.setDailyHours(java.math.BigDecimal.valueOf(phaseDailyHours));
+            }
             phase.setStartDate(psd.plusWeeks(ws - 1));
             phase.setEndDate(psd.plusWeeks(we).minusDays(1));
-            phase.setProgress(BigDecimal.ZERO);
-            planPhaseMapper.insert(phase);
+            if (isNew) {
+                phase.setProgress(BigDecimal.ZERO);
+                planPhaseMapper.insert(phase);
+            } else {
+                planPhaseMapper.updateById(phase);
+                // 清空该阶段的旧任务，准备重新写入
+                List<PlanTask> oldTasks = planTaskMapper.findByPhaseId(phase.getPhaseId());
+                for (PlanTask ot : oldTasks) {
+                    try {
+                        taskCompletionMapper.delete(
+                            new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<com.aethel.entity.TaskCompletion>()
+                                .eq(com.aethel.entity.TaskCompletion::getPlanTaskId, ot.getTaskId()));
+                    } catch (Exception ignored) {}
+                    planTaskMapper.deleteById(ot.getTaskId());
+                }
+            }
             String pid = phase.getPhaseId();
 
             // v2.2: 解析三段结构 — goals / daily_tasks / milestones
             // 1) goals（阶段目标）
-            List<Map<String, Object>> goalsData = (List<Map<String, Object>>) pd.getOrDefault("goals", List.of());
+            List<Map<String, Object>> goalsData = mapList(pd, "goals");
             for (Map<String, Object> gd : goalsData) {
-                String title = (String) gd.getOrDefault("title", "");
-                String target = (String) gd.getOrDefault("target", "");
+                String title = mapString(gd, "", "title");
+                String target = mapString(gd, "", "target");
                 String fullTitle = title + (target.isEmpty() ? "" : " → " + target);
                 PlanTask t = new PlanTask();
                 t.setPhaseId(pid); t.setPlanId(planId);
+                t.setPlanVersion(planVersion);
                 t.setTitle(fullTitle);
                 t.setTaskCategory("phase_goal");
                 t.setPriority("P0");
@@ -505,28 +616,31 @@ public class PlanningService {
             }
 
             // 2) daily_tasks（每日重复任务）
-            List<Map<String, Object>> dailyData = (List<Map<String, Object>>) pd.getOrDefault("daily_tasks", List.of());
+            List<Map<String, Object>> dailyData = mapList(pd, "daily_tasks", "dailyTasks");
             for (Map<String, Object> dd : dailyData) {
                 PlanTask t = new PlanTask();
                 t.setPhaseId(pid); t.setPlanId(planId);
-                t.setTitle((String) dd.getOrDefault("title", "任务"));
+                t.setPlanVersion(planVersion);
+                t.setTitle(mapString(dd, "任务", "title"));
                 t.setTaskCategory("daily_recurring");
-                t.setPriority((String) dd.getOrDefault("priority", "P1"));
-                t.setEstimatedMinutes(dd.get("estimated_minutes") != null ? ((Number) dd.get("estimated_minutes")).intValue() : null);
+                t.setPriority(mapString(dd, "P1", "priority"));
+                t.setEstimatedMinutes(mapInteger(dd, "estimated_minutes", "estimatedMinutes"));
                 t.setCompleted(false);
                 planTaskMapper.insert(t);
             }
 
             // 3) milestones（重要节点）
-            List<Map<String, Object>> msData = (List<Map<String, Object>>) pd.getOrDefault("milestones", List.of());
+            List<Map<String, Object>> msData = mapList(pd, "milestones");
             for (Map<String, Object> md : msData) {
                 PlanTask t = new PlanTask();
                 t.setPhaseId(pid); t.setPlanId(planId);
-                t.setTitle((String) md.getOrDefault("title", "事件"));
+                t.setPlanVersion(planVersion);
+                t.setTitle(mapString(md, "事件", "title"));
                 t.setTaskCategory("milestone");
                 t.setPriority("P0");
-                if (md.containsKey("date") && md.get("date") != null) {
-                    try { t.setMilestoneDate(java.time.LocalDate.parse((String) md.get("date"))); }
+                String milestoneDate = mapString(md, null, "date");
+                if (milestoneDate != null) {
+                    try { t.setMilestoneDate(java.time.LocalDate.parse(milestoneDate)); }
                     catch (Exception e) { /* 忽略日期解析失败 */ }
                 }
                 t.setCompleted(false);
@@ -534,16 +648,17 @@ public class PlanningService {
             }
 
             // 4) 兼容旧格式：tasks 数组（仅当前三类全部为空时使用）
-            List<Map<String, Object>> tasksData = (List<Map<String, Object>>) pd.getOrDefault("tasks", List.of());
+            List<Map<String, Object>> tasksData = mapList(pd, "tasks");
             boolean hasNewFormat = !goalsData.isEmpty() || !dailyData.isEmpty() || !msData.isEmpty();
             if (!hasNewFormat && !tasksData.isEmpty()) {
                 for (Map<String, Object> td : tasksData) {
                     PlanTask t = new PlanTask();
                     t.setPhaseId(pid); t.setPlanId(planId);
-                    t.setTitle((String) td.getOrDefault("title", "任务"));
-                    t.setTaskCategory(convertLegacyType((String) td.getOrDefault("type", "daily")));
-                    t.setPriority((String) td.getOrDefault("priority", "P1"));
-                    t.setEstimatedMinutes(td.get("estimated_minutes") != null ? ((Number) td.get("estimated_minutes")).intValue() : null);
+                    t.setPlanVersion(planVersion);
+                    t.setTitle(mapString(td, "任务", "title"));
+                    t.setTaskCategory(convertLegacyType(mapString(td, "daily", "type")));
+                    t.setPriority(mapString(td, "P1", "priority"));
+                    t.setEstimatedMinutes(mapInteger(td, "estimated_minutes", "estimatedMinutes"));
                     t.setCompleted(false);
                     planTaskMapper.insert(t);
                 }
@@ -561,9 +676,9 @@ public class PlanningService {
         // v2.2: AI 自检分类 + 补齐缺失维度（仅当三段数据全为空时触发）
         Map<String, Object> classifyResult = null;
         boolean needClassify = request.getPhases().stream().allMatch(pd -> {
-            List<?> g = (List<?>) pd.getOrDefault("goals", List.of());
-            List<?> d = (List<?>) pd.getOrDefault("daily_tasks", List.of());
-            List<?> m = (List<?>) pd.getOrDefault("milestones", List.of());
+            List<?> g = mapList(pd, "goals");
+            List<?> d = mapList(pd, "daily_tasks", "dailyTasks");
+            List<?> m = mapList(pd, "milestones");
             return g.isEmpty() && d.isEmpty() && m.isEmpty();
         });
         if (needClassify) {
@@ -573,6 +688,27 @@ public class PlanningService {
             } catch (Exception e) {
                 log.warn("对话规划 {} 分类失败: {}", planId, e.getMessage());
             }
+        }
+
+        // 自动修正 duration_weeks：取所有阶段的 max(week_end)
+        int maxWeekEnd = phaseList.stream()
+                .mapToInt(pm -> ((Number) pm.get("week_end")).intValue())
+                .max().orElse(plan.getDurationWeeks() != null ? plan.getDurationWeeks() : 1);
+        if (!Objects.equals(plan.getDurationWeeks(), maxWeekEnd)) {
+            log.info("自动修正 duration_weeks: {} → {}（来自阶段周数）", plan.getDurationWeeks(), maxWeekEnd);
+            plan.setDurationWeeks(maxWeekEnd);
+            plan.setUpdatedAt(LocalDateTime.now());
+            planMapper.updateById(plan);
+        }
+
+        // 记录规划确认/更新审计日志
+        if (planId != null) {
+            String action = existingActive.isEmpty() ? "创建规划" : "更新规划";
+            String detail = action + ": " + plan.getGoal()
+                    + "（" + phaseList.size() + "阶段, " + maxWeekEnd + "周, " + plan.getDailyHours() + "h/天）";
+            taskChangeLogService.record("plan", planId, existingActive.isEmpty() ? "create" : "update",
+                    null, detail, "plan_confirm");
+            log.info("规划审计: {}", detail);
         }
 
         Map<String, Object> result = new LinkedHashMap<>();
@@ -682,6 +818,7 @@ public class PlanningService {
             phaseMap.put("week_end", phase.getWeekEnd());
             phaseMap.put("start_date", phase.getStartDate() != null ? phase.getStartDate().toString() : null);
             phaseMap.put("end_date", phase.getEndDate() != null ? phase.getEndDate().toString() : null);
+            phaseMap.put("daily_hours", phase.getDailyHours());
             phaseMap.put("description", phase.getDescription());
             phaseMap.put("progress", realProgress);
             phaseMap.put("status", phaseStatus);
@@ -709,6 +846,8 @@ public class PlanningService {
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("plan_id", plan.getPlanId());
         result.put("goal", plan.getGoal());
+        result.put("duration_weeks", plan.getDurationWeeks());
+        result.put("daily_hours", plan.getDailyHours());
         result.put("status", plan.getStatus());
         result.put("phases", phaseList);
         result.put("current_phase", currentPhaseMap);
@@ -720,305 +859,12 @@ public class PlanningService {
     }
 
     // ============================================================
-    // 规划调整系列（adjust / accept / reject / intention）
-    // ============================================================
-
-    /**
-     * 请求调整规划 — AI 根据当前规划和用户原因生成调整建议。
-     *
-     * @param userId  当前用户 ID
-     * @param request 调整请求（含 planId + reason）
-     * @return 包含调整建议详情的 Map
-     */
-    @Transactional
-    public Map<String, Object> adjust(String userId, AdjustRequest request) {
-        Plan plan = planMapper.selectById(request.getPlanId());
-        if (plan == null) {
-            throw new IllegalArgumentException("规划不存在");
-        }
-        if (!plan.getUserId().equals(userId)) {
-            throw new IllegalArgumentException("无权操作此规划");
-        }
-
-        // 调用 LLM 生成调整建议
-        Map<String, Object> llmResult = generateAdjustmentSuggestion(plan, request.getReason());
-
-        // 保存调整记录
-        Adjustment adjustment = new Adjustment();
-        adjustment.setPlanId(plan.getPlanId());
-        adjustment.setUserId(userId);
-        adjustment.setReason(request.getReason());
-        try {
-            adjustment.setSuggestedChanges(
-                    objectMapper.writeValueAsString(llmResult.get("suggested_changes")));
-        } catch (JsonProcessingException e) {
-            log.warn("序列化 suggested_changes 失败: {}", e.getMessage());
-            adjustment.setSuggestedChanges("[]");
-        }
-        adjustment.setAiReasoning((String) llmResult.get("reasoning"));
-
-        @SuppressWarnings("unchecked")
-        Map<String, Object> intention = (Map<String, Object>) llmResult.get("intention");
-        if (intention != null) {
-            adjustment.setIntentionTag((String) intention.get("tag"));
-        }
-
-        adjustment.setStatus("pending");
-        adjustment.setCreatedAt(LocalDateTime.now());
-        adjustmentMapper.insert(adjustment);
-
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("adjustment_id", adjustment.getAdjustmentId());
-        data.put("plan_id", adjustment.getPlanId());
-        data.put("suggested_changes", llmResult.get("suggested_changes"));
-        data.put("reasoning", adjustment.getAiReasoning());
-        data.put("intention", intention);
-        data.put("status", adjustment.getStatus());
-        data.put("created_at", adjustment.getCreatedAt().toString());
-
-        return data;
-    }
-
-    /**
-     * 采纳调整建议 — 标记为 accepted 并更新规划版本号。
-     *
-     * @param userId  当前用户 ID
-     * @param request 采纳请求（含 adjustmentId）
-     * @return 更新后的规划摘要
-     */
-    @Transactional
-    public Map<String, Object> accept(String userId, AcceptAdjustmentRequest request) {
-        Adjustment adjustment = adjustmentMapper.selectById(request.getAdjustmentId());
-        if (adjustment == null) {
-            throw new IllegalArgumentException("调整建议不存在");
-        }
-        if (!adjustment.getUserId().equals(userId)) {
-            throw new IllegalArgumentException("无权操作此调整建议");
-        }
-        if (!"pending".equals(adjustment.getStatus())) {
-            throw new IllegalArgumentException("调整建议已处理，无法重复操作");
-        }
-
-        adjustment.setStatus("accepted");
-        adjustmentMapper.updateById(adjustment);
-
-        // 更新规划版本号（v1.0 → v1.1 → v1.2）
-        Plan plan = planMapper.selectById(adjustment.getPlanId());
-        if (plan != null) {
-            String currentVersion = plan.getVersion();
-            if (currentVersion == null || currentVersion.isBlank()) {
-                plan.setVersion("v1.0");
-            } else {
-                try {
-                    String[] parts = currentVersion.split("\\.");
-                    int major = Integer.parseInt(parts[0].substring(1));
-                    int minor = Integer.parseInt(parts[1]);
-                    plan.setVersion(String.format("v%d.%d", major, minor + 1));
-                } catch (Exception e) {
-                    plan.setVersion("v1.1");
-                }
-            }
-            plan.setUpdatedAt(LocalDateTime.now());
-            planMapper.updateById(plan);
-        }
-
-        // 解析变更日志
-        List<String> changeLog = parseChangeLog(adjustment.getSuggestedChanges());
-
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("plan_id", adjustment.getPlanId());
-        data.put("updated_at", LocalDateTime.now().toString());
-        data.put("version", plan != null ? plan.getVersion() : "v1.0");
-        data.put("change_log", Collections.singletonList(
-                Map.of("time", LocalDateTime.now().toString(), "changes", changeLog)
-        ));
-
-        return data;
-    }
-
-    /**
-     * 反馈调整意图 — 记录用户对 AI 推测意图的确认或修正。
-     *
-     * @param userId  当前用户 ID
-     * @param request 意图反馈请求
-     * @return 反馈结果摘要
-     */
-    @Transactional
-    public Map<String, Object> feedbackIntention(String userId, IntentionRequest request) {
-        Adjustment adjustment = adjustmentMapper.selectById(request.getAdjustmentId());
-        if (adjustment == null) {
-            throw new IllegalArgumentException("调整建议不存在");
-        }
-        if (!adjustment.getUserId().equals(userId)) {
-            throw new IllegalArgumentException("无权操作此调整建议");
-        }
-
-        adjustment.setIntentionTag(request.getIntentionTag());
-        adjustment.setIntentionConfirmed(request.getConfirmed());
-        adjustmentMapper.updateById(adjustment);
-
-        Map<String, Object> data = new LinkedHashMap<>();
-        data.put("adjustment_id", adjustment.getAdjustmentId());
-        data.put("intention_tag", adjustment.getIntentionTag());
-        data.put("confirmed", adjustment.getIntentionConfirmed());
-        data.put("recorded", true);
-
-        return data;
-    }
-
-    /**
-     * 忽略调整建议 — 标记为 rejected。
-     *
-     * @param userId  当前用户 ID
-     * @param request 忽略请求（含 adjustmentId）
-     */
-    @Transactional
-    public void reject(String userId, RejectAdjustmentRequest request) {
-        Adjustment adjustment = adjustmentMapper.selectById(request.getAdjustmentId());
-        if (adjustment == null) {
-            throw new IllegalArgumentException("调整建议不存在");
-        }
-        if (!adjustment.getUserId().equals(userId)) {
-            throw new IllegalArgumentException("无权操作此调整建议");
-        }
-        if (!"pending".equals(adjustment.getStatus())) {
-            throw new IllegalArgumentException("调整建议已处理，无法重复操作");
-        }
-
-        adjustment.setStatus("rejected");
-        adjustmentMapper.updateById(adjustment);
-    }
-
-    // ========== 规划调整私有辅助方法 ==========
-
-    /**
-     * 调用 LLM 生成规划调整建议。
-     */
-    private Map<String, Object> generateAdjustmentSuggestion(Plan plan, String reason) {
-        String systemPrompt = """
-                你是一个智能学习规划助手，用户请求调整他们的规划。
-                请根据用户当前的规划信息和调整原因，生成调整建议。
-
-                请严格按照以下 JSON 格式返回（不要包含 markdown 代码块标记）：
-                {
-                    "suggested_changes": [
-                        {
-                            "type": "reduce_task" 或 "extend_phase" 或 "add_task" 或 "reschedule" 或 "other",
-                            "phase_id": "阶段ID（如有）",
-                            "task_id": "任务ID（如有）",
-                            "description": "变更描述",
-                            "new_value": {}
-                        }
-                    ],
-                    "reasoning": "AI的推理过程说明",
-                    "intention": {
-                        "tag": "时间压力" 或 "进度超前" 或 "目标调整" 或 "其他",
-                        "question": "向用户确认的提问",
-                        "details": "推测依据"
-                    }
-                }
-                """;
-
-        String userMessage = String.format("""
-                当前规划目标：%s
-                规划状态：%s
-                当前版本：%s
-
-                调整原因：%s
-
-                请生成调整建议。""",
-                plan.getGoal(), plan.getStatus(), plan.getVersion(), reason);
-
-        try {
-            String llmResponse = llmService.chatWithSystem(systemPrompt, userMessage);
-            return parseLlmAdjustmentResponse(llmResponse);
-        } catch (IOException e) {
-            log.error("LLM 调用失败: {}", e.getMessage());
-            return buildFallbackAdjustment();
-        }
-    }
-
-    /**
-     * 解析 LLM 返回的调整建议 JSON。
-     */
-    private Map<String, Object> parseLlmAdjustmentResponse(String response) {
-        try {
-            String json = response;
-            if (json.contains("```")) {
-                json = json.replaceAll("(?s)```(?:json)?\\s*", "").trim();
-            }
-
-            JsonNode root = objectMapper.readTree(json);
-
-            Map<String, Object> result = new LinkedHashMap<>();
-            JsonNode changesNode = root.get("suggested_changes");
-            result.put("suggested_changes", changesNode != null
-                    ? objectMapper.treeToValue(changesNode, List.class)
-                    : Collections.emptyList());
-            result.put("reasoning", root.has("reasoning")
-                    ? root.get("reasoning").asText() : "AI 已生成调整建议");
-
-            if (root.has("intention") && !root.get("intention").isNull()) {
-                JsonNode intentionNode = root.get("intention");
-                Map<String, Object> intention = new LinkedHashMap<>();
-                intention.put("tag", intentionNode.has("tag") ? intentionNode.get("tag").asText() : "其他");
-                intention.put("question", intentionNode.has("question") ? intentionNode.get("question").asText() : "");
-                intention.put("details", intentionNode.has("details") ? intentionNode.get("details").asText() : "");
-                result.put("intention", intention);
-            } else {
-                result.put("intention", null);
-            }
-
-            return result;
-        } catch (Exception e) {
-            log.warn("解析 LLM 响应失败: {}", e.getMessage());
-            return buildFallbackAdjustment();
-        }
-    }
-
-    /**
-     * LLM 不可用时的降级方案。
-     */
-    private Map<String, Object> buildFallbackAdjustment() {
-        Map<String, Object> result = new LinkedHashMap<>();
-        result.put("suggested_changes", Collections.emptyList());
-        result.put("reasoning", "AI 服务暂时不可用，建议稍后再试。已记录你的调整请求。");
-        result.put("intention", Map.of(
-                "tag", "其他",
-                "question", "AI 服务暂时不可用，是否稍后重试？",
-                "details", "无法连接到 AI 服务，请检查网络后重试"
-        ));
-        return result;
-    }
-
-    /**
-     * 从 JSON 字符串解析变更日志描述列表。
-     */
-    private List<String> parseChangeLog(String suggestedChangesJson) {
-        if (suggestedChangesJson == null || suggestedChangesJson.isBlank()) {
-            return Collections.emptyList();
-        }
-        try {
-            JsonNode changes = objectMapper.readTree(suggestedChangesJson);
-            List<String> log = new ArrayList<>();
-            if (changes.isArray()) {
-                for (JsonNode change : changes) {
-                    log.add(change.has("description") ? change.get("description").asText() : "未知变更");
-                }
-            }
-            return log;
-        } catch (Exception e) {
-            return Collections.singletonList("规划已调整");
-        }
-    }
-
-    // ============================================================
     // 版本 2.0 — 手动编辑 CRUD（直接修改，不生成 AI 建议）
     // ============================================================
 
     /**
      * 手动新增阶段。
-     * <p>所有手动改动记录到 adjustments 表（status=manual）。</p>
+     * 
      */
     @Transactional
     public Map<String, Object> createPhase(String userId, com.aethel.dto.request.CreatePhaseRequest request) {
@@ -1028,12 +874,14 @@ public class PlanningService {
 
         PlanPhase phase = new PlanPhase();
         phase.setPlanId(request.getPlanId());
+        phase.setPlanVersion(plan.getVersion() != null ? plan.getVersion() : "v1.0");
         phase.setName(request.getName());
         phase.setDescription(request.getDescription());
         phase.setWeekStart(request.getWeekStart());
         phase.setWeekEnd(request.getWeekEnd());
         phase.setStartDate(request.getStartDate());
         phase.setEndDate(request.getEndDate());
+        phase.setDailyHours(request.getDailyHours());
         phase.setProgress(BigDecimal.ZERO);
         planPhaseMapper.insert(phase);
 
@@ -1065,6 +913,8 @@ public class PlanningService {
         if (request.getStartDate() != null) { changes.add(Map.of("field", "start_date", "old", phase.getStartDate() != null ? phase.getStartDate().toString() : "", "new", request.getStartDate().toString())); phase.setStartDate(request.getStartDate()); }
         if (request.getEndDate() != null) { changes.add(Map.of("field", "end_date", "old", phase.getEndDate() != null ? phase.getEndDate().toString() : "", "new", request.getEndDate().toString())); phase.setEndDate(request.getEndDate()); }
         if (request.getStatus() != null) { changes.add(Map.of("field", "status", "old", phase.getStatus() != null ? phase.getStatus() : "", "new", request.getStatus())); phase.setStatus(request.getStatus()); }
+        if (request.getDailyHours() != null) { changes.add(Map.of("field", "daily_hours", "old", phase.getDailyHours() != null ? phase.getDailyHours().toString() : "null", "new", request.getDailyHours().toString())); phase.setDailyHours(request.getDailyHours()); }
+		if (request.getProgress() != null) { phase.setProgress(request.getProgress()); }
         planPhaseMapper.updateById(phase);
 
         String desc = changes.isEmpty() ? "更新阶段: " + phase.getName()
@@ -1111,6 +961,7 @@ public class PlanningService {
         PlanTask task = new PlanTask();
         task.setPhaseId(request.getPhaseId());
         task.setPlanId(request.getPlanId());
+        task.setPlanVersion(plan.getVersion() != null ? plan.getVersion() : "v1.0");
         task.setTitle(request.getTitle());
         task.setPriority(request.getPriority() != null ? request.getPriority() : "P1");
         task.setEstimatedMinutes(request.getEstimatedMinutes());
@@ -1202,26 +1053,11 @@ public class PlanningService {
     }
 
     /**
-     * 记录手动变更（双写：adjustments 表保留供复盘 + task_change_log 写入结构化日志）。
+     * 记录手动变更到 task_change_log。
      */
     private void recordManualChange(String planId, String userId, String targetType, String targetId,
                                      String action, String description, List<Map<String, String>> changes) {
-        // 写入 adjustments（原有逻辑保留，供日报复盘）
-        try {
-            Adjustment adj = new Adjustment();
-            adj.setPlanId(planId);
-            adj.setUserId(userId);
-            adj.setReason(description + (changes != null && !changes.isEmpty() ? " | " + changes.toString() : ""));
-            adj.setSuggestedChanges("[{\"description\":\"" + description + "\"}]");
-            adj.setAiReasoning("用户手动编辑");
-            adj.setIntentionTag("手动编辑");
-            adj.setStatus("manual");
-            adj.setCreatedAt(LocalDateTime.now());
-            adjustmentMapper.insert(adj);
-        } catch (Exception e) {
-            log.warn("记录调整记录失败: {}", e.getMessage());
-        }
-        // 写入 task_change_log（结构化字段级变更）
+                // 写入 task_change_log（结构化字段级变更）
         taskChangeLogService.record(targetType, targetId, action, changes, description, "planning_page");
     }
 
@@ -1249,6 +1085,7 @@ public class PlanningService {
     public Map<String, Object> classifyAndFillPlan(String planId, String userId) {
         Plan plan = planMapper.selectById(planId);
         if (plan == null) throw new IllegalArgumentException("规划不存在");
+        String planVersion = plan.getVersion() != null ? plan.getVersion() : "v1.0";
 
         List<PlanPhase> phases = planPhaseMapper.findByPlanId(planId);
         List<Map<String, Object>> phaseData = new ArrayList<>();
@@ -1305,7 +1142,7 @@ public class PlanningService {
             String jsonStr;
             try {
                 jsonStr = objectMapper.writeValueAsString(phaseData);
-            } catch (JsonProcessingException e) {
+            } catch (Exception e) {
                 log.warn("序列化阶段数据失败", e);
                 return Map.of("classified", false, "message", "数据序列化失败");
             }
@@ -1356,12 +1193,14 @@ public class PlanningService {
 
                         if (existing != null) {
                             existing.setTaskCategory("phase_goal");
+                            existing.setPlanVersion(existing.getPlanVersion() != null ? existing.getPlanVersion() : planVersion);
                             planTaskMapper.updateById(existing);
                         } else {
                             // 新增阶段目标
                             PlanTask newTask = new PlanTask();
                             newTask.setPhaseId(phaseId);
                             newTask.setPlanId(planId);
+                            newTask.setPlanVersion(planVersion);
                             newTask.setTitle(fullTitle);
                             newTask.setTaskCategory("phase_goal");
                             newTask.setPriority("P0");
@@ -1385,6 +1224,7 @@ public class PlanningService {
 
                         if (existing != null) {
                             existing.setTaskCategory("daily_recurring");
+                            existing.setPlanVersion(existing.getPlanVersion() != null ? existing.getPlanVersion() : planVersion);
                             if (dt.has("estimated_minutes")) {
                                 existing.setEstimatedMinutes(dt.get("estimated_minutes").asInt());
                             }
@@ -1393,6 +1233,7 @@ public class PlanningService {
                             PlanTask newTask = new PlanTask();
                             newTask.setPhaseId(phaseId);
                             newTask.setPlanId(planId);
+                            newTask.setPlanVersion(planVersion);
                             newTask.setTitle(title);
                             newTask.setTaskCategory("daily_recurring");
                             newTask.setPriority("P1");
@@ -1417,6 +1258,7 @@ public class PlanningService {
 
                         if (existing != null) {
                             existing.setTaskCategory("milestone");
+                            existing.setPlanVersion(existing.getPlanVersion() != null ? existing.getPlanVersion() : planVersion);
                             if (ms.has("date")) {
                                 existing.setMilestoneDate(LocalDate.parse(ms.get("date").asText()));
                             }
@@ -1425,6 +1267,7 @@ public class PlanningService {
                             PlanTask newTask = new PlanTask();
                             newTask.setPhaseId(phaseId);
                             newTask.setPlanId(planId);
+                            newTask.setPlanVersion(planVersion);
                             newTask.setTitle(title);
                             newTask.setTaskCategory("milestone");
                             if (ms.has("date")) {
@@ -1445,6 +1288,7 @@ public class PlanningService {
             for (PlanTask t : allTasks) {
                 if (t.getTaskCategory() == null) {
                     t.setTaskCategory("daily_recurring");
+                    t.setPlanVersion(t.getPlanVersion() != null ? t.getPlanVersion() : planVersion);
                     planTaskMapper.updateById(t);
                     dailyCount++;
                 }
@@ -1483,22 +1327,88 @@ public class PlanningService {
         } else {
             // 已有画像：同步 goal 和 currentPhase，保持与规划一致
             existing.setGoal(plan.getGoal());
-            if (plan.getDailyHours() != null) {
-                existing.setDailyCapacity(plan.getDailyHours());
-            }
-            // 取第一阶段名称作为 currentPhase
+
+            // 取当前活跃阶段的 daily_hours 同步到画像；若无活跃阶段则用规划的全局默认值
+            java.math.BigDecimal phaseDailyHours = null;
+            String phaseName = null;
             try {
                 List<PlanPhase> phases = planPhaseMapper.findByPlanId(plan.getPlanId());
                 if (!phases.isEmpty()) {
-                    existing.setCurrentPhase(phases.get(0).getName());
+                    // 找当前活跃阶段
+                    LocalDate today = LocalDate.now();
+                    for (PlanPhase p : phases) {
+                        if (p.getStartDate() != null && p.getEndDate() != null
+                                && !today.isBefore(p.getStartDate()) && !today.isAfter(p.getEndDate())) {
+                            if (p.getDailyHours() != null) {
+                                phaseDailyHours = p.getDailyHours();
+                            }
+                            phaseName = p.getName();
+                            break;
+                        }
+                    }
+                    // 没找到活跃阶段则取第一个阶段
+                    if (phaseName == null) {
+                        phaseName = phases.get(0).getName();
+                        if (phases.get(0).getDailyHours() != null) {
+                            phaseDailyHours = phases.get(0).getDailyHours();
+                        }
+                    }
                 }
             } catch (Exception e) {
-                log.warn("同步画像阶段名失败: {}", e.getMessage());
+                log.warn("同步画像阶段信息失败: {}", e.getMessage());
             }
+
+            java.math.BigDecimal effectiveHours = phaseDailyHours != null ? phaseDailyHours : plan.getDailyHours();
+            if (effectiveHours != null) {
+                if (existing.getDailyCapacity() != null
+                        && existing.getDailyCapacity().compareTo(effectiveHours) != 0) {
+                    String note = "\n\n【系统记录】每日学习时长已更新: "
+                            + existing.getDailyCapacity() + "h → " + effectiveHours
+                            + "h（" + LocalDate.now() + "）";
+                    String oldSummary = existing.getSummary();
+                    existing.setSummary(oldSummary != null ? oldSummary + note : note);
+                }
+                existing.setDailyCapacity(effectiveHours);
+            }
+
+            if (phaseName != null) {
+                existing.setCurrentPhase(phaseName);
+            }
+
+            // 从 plan 数据推导 strategy_notes 和 risk_factors
+            try {
+                List<PlanPhase> phases = planPhaseMapper.findByPlanId(plan.getPlanId());
+                if (!phases.isEmpty()) {
+                    StringBuilder strategySb = new StringBuilder();
+                    StringBuilder riskSb = new StringBuilder();
+                    for (PlanPhase p : phases) {
+                        if (p.getDescription() != null && !p.getDescription().isBlank()) {
+                            strategySb.append("【").append(p.getName()).append("】").append(p.getDescription()).append("\n");
+                        }
+                        // 检查 milestones 的日期密集度推断风险
+                        List<PlanTask> tasks = planTaskMapper.findByPhaseId(p.getPhaseId());
+                        long milestoneCount = tasks.stream().filter(t -> "milestone".equals(t.getTaskCategory())).count();
+                        int weeks = p.getWeekEnd() - p.getWeekStart() + 1;
+                        if (milestoneCount > 0 && weeks > 0 && (double) milestoneCount / weeks > 1.5) {
+                            riskSb.append("【").append(p.getName()).append("】关键节点密集（")
+                                  .append(milestoneCount).append("个节点/").append(weeks).append("周），需注意时间管理。\n");
+                        }
+                    }
+                    if (!strategySb.isEmpty()) {
+                        existing.setStrategyNotes(strategySb.toString().trim());
+                    }
+                    if (!riskSb.isEmpty()) {
+                        existing.setRiskFactors(riskSb.toString().trim());
+                    }
+                }
+            } catch (Exception e) {
+                log.warn("推导规划策略/风险失败: {}", e.getMessage());
+            }
+
             existing.setLastUpdated(LocalDateTime.now());
             userProfileMapper.updateById(existing);
-            log.info("用户 {} 画像已同步规划: goal={}, phase={}",
-                    userId, plan.getGoal(), existing.getCurrentPhase());
+            log.info("用户 {} 画像已同步规划: goal={}, phase={}, daily_hours={}",
+                    userId, plan.getGoal(), existing.getCurrentPhase(), effectiveHours);
         }
     }
 
@@ -1514,6 +1424,90 @@ public class PlanningService {
      * @param legacyType 旧版 type 值
      * @return 对应的新版 task_category 值，未知值返回 "daily_recurring"
      */
+    private String incrementPlanVersion(String version) {
+        String current = version == null || version.isBlank() ? "v1.0" : version.trim();
+        try {
+            String normalized = current.startsWith("v") ? current.substring(1) : current;
+            String[] parts = normalized.split("\\.");
+            int major = parts.length > 0 ? Integer.parseInt(parts[0]) : 1;
+            int minor = parts.length > 1 ? Integer.parseInt(parts[1]) : 0;
+            return "v" + major + "." + (minor + 1);
+        } catch (Exception e) {
+            return "v1.1";
+        }
+    }
+
+    private Object mapValue(Map<String, Object> map, String... keys) {
+        if (map == null) {
+            return null;
+        }
+        for (String key : keys) {
+            if (map.containsKey(key)) {
+                return map.get(key);
+            }
+        }
+        return null;
+    }
+
+    private String mapString(Map<String, Object> map, String defaultValue, String... keys) {
+        Object value = mapValue(map, keys);
+        if (value == null) {
+            return defaultValue;
+        }
+        String text = String.valueOf(value);
+        return text.isBlank() ? defaultValue : text;
+    }
+
+    private Integer mapInteger(Map<String, Object> map, String... keys) {
+        Object value = mapValue(map, keys);
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Number number) {
+            return number.intValue();
+        }
+        try {
+            return Integer.parseInt(String.valueOf(value).trim());
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private int mapInt(Map<String, Object> map, int defaultValue, String... keys) {
+        Integer value = mapInteger(map, keys);
+        return value != null ? value : defaultValue;
+    }
+
+    private Double mapDouble(Map<String, Object> map, String... keys) {
+        Object value = mapValue(map, keys);
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Number number) {
+            return number.doubleValue();
+        }
+        try {
+            return Double.parseDouble(String.valueOf(value).trim());
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<Map<String, Object>> mapList(Map<String, Object> map, String... keys) {
+        Object value = mapValue(map, keys);
+        if (!(value instanceof List<?> rawList)) {
+            return List.of();
+        }
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (Object item : rawList) {
+            if (item instanceof Map<?, ?> rawMap) {
+                result.add((Map<String, Object>) rawMap);
+            }
+        }
+        return result;
+    }
+
     private String convertLegacyType(String legacyType) {
         if (legacyType == null) return "daily_recurring";
         return switch (legacyType) {
