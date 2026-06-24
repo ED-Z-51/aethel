@@ -45,7 +45,7 @@ hs_err_pid*
 # Backend
 backend/target/
 backend/.mvn/timing.properties
-!backend/.mvn/wrapper/maven-wrapper.jar
+backend/.mvn/wrapper/
 
 # Legacy frontend (removed Next.js app)
 frontend/node_modules/
