@@ -1,148 +1,168 @@
 # 以太伙伴 Aethel
 
-一个基于AI的个人规划助手系统，通过深度学习技术帮助用户制定和优化个人发展规划。
+《以太伙伴 Aethel》是一个以长期目标规划为核心的 AI 成长工作台。它把“对话制定规划、工具执行、数据反馈、记忆沉淀、Agent 协作”串成闭环，目标是做一个有记忆、会成长、可组队的学习伙伴。
 
-## 项目概述
+## 当前状态
 
-**以太伙伴 Aethel** 定位为以长期目标规划为核心，可自由装配个性化助学 Agent 的智能成长工作台。核心愿景是打造一个 **"有记忆、会成长、可组队"** 的 AI 伙伴，与用户共同动态绘制并达成目标的路线图。名字取意"以太"之无处不在、轻盈无形，"伙伴"之温暖可靠、始终同行。
+- 第一阶段基础功能：完成
+- 第二阶段产品形态对齐：核心功能完成
+- 前端迁移：Next.js 已迁移为 Vue 3 + Vite
+- 当前主要方向：第二阶段收口后的体验增强与文档同步
 
 ## 技术栈
 
 ### 后端
-- Java 17 + Spring Boot 3.2+
-- MyBatis Plus
+
+- Java 17
+- Spring Boot 3.2.5
+- MyBatis Plus 3.5.5
 - Spring Security + JWT
-- OkHttp（调用DeepSeek API）
+- OkHttp 调用大模型 API
+- MySQL 8.0（开发）
 
 ### 前端
-- Next.js 14 + TypeScript
-- shadcn/ui
-- Zustand状态管理
+
+- Vue 3
+- Vite 5
+- JavaScript ES Module
+- Vue Router 4
+- Pinia
+- Tailwind CSS 3
 
 ## 项目结构
 
-```
+```text
 aethel-repo/
-├── backend/                 # 后端服务
-│   └── src/main/java/com/aethel/
-│       ├── controller/     # 控制器层
-│       ├── service/       # 业务逻辑层
-│       ├── mapper/         # 数据访问层
-│       ├── entity/         # 实体类
-│       ├── dto/            # 数据传输对象
-│       ├── config/        # 配置类
-│       └── util/           # 工具类
-├── frontend/               # 前端应用
-│   ├── app/               # Next.js App Router
-│   │   ├── auth/          # 认证相关页面
-│   │   └── agent/         # Agent功能页面
-│   ├── components/        # 可复用组件
-│   └── lib/               # 工具库和配置
-└── README.md              # 项目说明
+├── backend/
+│   ├── pom.xml
+│   └── src/main/
+│       ├── java/com/aethel/
+│       │   ├── AethelApplication.java
+│       │   ├── config/
+│       │   ├── controller/        # 13 个控制器
+│       │   ├── dto/
+│       │   ├── entity/
+│       │   ├── mapper/
+│       │   ├── service/           # 15 个服务
+│       │   └── util/
+│       └── resources/
+│           ├── application.yml
+│           └── db/
+│               ├── schema.sql
+│               └── migration.sql
+├── frontend-vue/
+│   ├── package.json
+│   ├── vite.config.js
+│   └── src/
+│       ├── api/index.js
+│       ├── router/index.js
+│       ├── store/index.js
+│       ├── components/
+│       ├── utils/
+│       └── views/                 # 14 个页面
+├── docs/
+│   ├── DEVELOPMENT_LOG.md
+│   ├── VIBE_CODING_RULES.md
+│   ├── 版本2.0优化方案.md
+│   ├── 差距分析报告.md
+│   ├── 端到端集成测试方案_v3_综合版.md
+│   ├── 集成测试执行报告.md
+│   └── archive/                   # 历史分工/旧接口/旧测试材料
+├── CLAUDE.md
+└── AGENTS.md
 ```
+
+> 旧 `frontend/` Next.js 目录已移除，当前运行入口是 `frontend-vue/`。
 
 ## 核心功能
 
-### 1. 认证模块
-- 用户注册 (`POST /api/auth/register`)
-- 用户登录 (`POST /api/auth/login`)
+- 用户认证：注册、登录、JWT、路由守卫
+- 规划 Agent：对话、冷启动、多轮引导、规划草案提取、确认保存
+- 三段式规划：阶段目标、每日重复任务、里程碑
+- 执行工具：Todo、日历、番茄钟
+- 数据反馈：日报、周/月报告、零封监测、跨周期对比
+- 分层记忆：`user_profiles`、System Prompt 注入、自笔记、信息包导出/导入
+- 定制 Agent：创建、对话、关联主目标、能力报告、同步到规划 Agent
+- 仪表盘：时间加权完成率、效率日历、精力分配、阶段甘特图
+- 设置：用户自定义 API Key、API 地址、模型名
 
-### 2. 规划Agent模块
-- AI对话 (`POST /api/agent/chat`)
-- 生成规划 (`POST /api/agent/generate-plan`)
-- 获取当前规划 (`GET /api/plans/current`)
+## 数据库
 
-### 3. 规划调整（P1）
-- 请求调整 (`POST /api/plans/adjust`)
-- 采纳调整 (`POST /api/plans/adjust/accept`)
+当前完整建库脚本位于：
 
-### 4. 记忆模块（P1）
-- 获取最近对话 (`GET /api/memory/recent`)
+- `backend/src/main/resources/db/schema.sql`
 
-## 环境配置
+已有库增量升级脚本位于：
 
-### 后端环境变量
-在 `backend/src/main/resources/application.yml` 中配置：
+- `backend/src/main/resources/db/migration.sql`
 
-```yaml
-deepseek:
-  api:
-    key: ${DEEPSEEK_API_KEY}
-    url: https://api.deepseek.com/v1/chat/completions
+当前核心表包括：
 
-jwt:
-  secret: ${JWT_SECRET:aethel-secret-key}
-  expiration: 604800000
+```text
+users
+user_profiles
+user_api_keys
+plans
+plan_phases
+plan_tasks
+task_change_log
+task_completions
+todos
+timers
+pomodoro_records
+chat_messages
+agents
+agent_reports
+daily_reports
 ```
 
-### 必需的环境变量
-- `DEEPSEEK_API_KEY`: DeepSeek API密钥
-- `JWT_SECRET`: JWT签名密钥（可选，默认值: aethel-secret-key）
+`adjustments` 表已经废弃并移除，手动变更审计统一走 `task_change_log`。
 
 ## 快速开始
 
 ### 启动后端
+
 ```bash
 cd backend
 mvn spring-boot:run
 ```
 
+默认后端端口：`8080`
+
 ### 启动前端
+
 ```bash
-cd frontend
+cd frontend-vue
+npm install
 npm run dev
 ```
 
-### 访问API文档
-启动后端后访问：http://localhost:8080/swagger-ui.html
+默认前端端口：`5173`
 
-## 开发计划
+### 常用检查
 
-### Sprint 1 (Day 1-2): 基础搭建 + 用户模块 (7h)
-- [ ] 后端项目初始化、依赖配置
-- [ ] User、Plan实体类
-- [ ] AuthController、AuthService
-- [ ] 注册/登录接口
-- [ ] JWT工具类
-- [ ] 前端登录页面
-- [ ] Zustand UserStore
+```bash
+cd backend && mvn compile
+cd frontend-vue && npm run build
+```
 
-### Sprint 2 (Day 2-3): 规划Agent核心 (10.5h)
-- [ ] LLMService（OkHttp调用DeepSeek）
-- [ ] AgentController、chat接口
-- [ ] generate-plan接口
-- [ ] PlanningController、current接口
-- [ ] 前端对话页面
-- [ ] 前端规划输入页面
-- [ ] 前端规划展示页面
+## 环境变量
 
-### Sprint 3 (Day 3-4): 记忆与调整 (5h, P1)
-- [ ] memory接口
-- [ ] adjust接口
-- [ ] adjust/accept接口
-- [ ] 前端规划调整页面
+```yaml
+DEEPSEEK_API_KEY: 大模型 API Key
+JWT_SECRET: JWT 签名密钥
+SPRING_DATASOURCE_URL: 数据库连接
+SPRING_DATASOURCE_USERNAME: 数据库用户名
+SPRING_DATASOURCE_PASSWORD: 数据库密码
+```
 
-## 协作说明
+用户也可以在前端设置页配置自己的 API Key、API 地址和模型名。后端会优先使用用户配置，其次回退到环境变量。
 
-1. **JWT认证**: 人员A实现认证，人员B需要使用token
-2. **users表**: 共享表结构，由人员A维护
-3. **API联调**: 每日14:00-16:00进行vibe coding
-4. **共同维护文件**:
-   - `frontend/lib/api.ts` - API调用封装
-   - `frontend/lib/types.ts` - 类型定义
+## 文档入口
 
-## 参与贡献
-
-1. Fork 本仓库
-2. 新建 Feat_xxx 分支
-3. 提交代码
-4. 新建 Pull Request
-
-## 特技
-
-1. 使用 Readme\_XXX.md 来支持不同的语言，例如 Readme\_en.md, Readme\_zh.md
-2. Gitee 官方博客 [blog.gitee.com](https://blog.gitee.com)
-3. 你可以 [https://gitee.com/explore](https://gitee.com/explore) 这个地址来了解 Gitee 上的优秀开源项目
-4. [GVP](https://gitee.com/gvp) 全称是 Gitee 最有价值开源项目，是综合评定出的优秀开源项目
-5. Gitee 官方提供的使用手册 [https://gitee.com/help](https://gitee.com/help)
-6. Gitee 封面人物是一档用来展示 Gitee 会员风采的栏目 [https://gitee.com/gitee-stars/](https://gitee.com/gitee-stars/)
+- `CLAUDE.md` / `AGENTS.md`：AI 助手启动总纲
+- `docs/DEVELOPMENT_LOG.md`：跨 Session 开发日志
+- `docs/版本2.0优化方案.md`：产品形态对齐方案与当前实现
+- `docs/差距分析报告.md`：需求与实现差距
+- `docs/当前API接口总览.md`：当前 Vue 版本联调速查
+- `docs/答辩文档.md`：展示与答辩材料

@@ -1,0 +1,65 @@
+# ============================================================
+# 《以太伙伴 Aethel》后端应用配置
+# ============================================================
+# 开发环境配置，生产部署时需修改数据库连接和 JWT 密钥。
+# ============================================================
+
+server:
+  port: 8080
+
+spring:
+  application:
+    name: aethel-backend
+
+  # ── 数据源配置 ──
+  # ════════════════════════════════════════════════════════════
+  # 开发环境（当前）：MySQL 本地连接
+  # 部署环境（未来）：PostgreSQL（Railway）— 需切换配置
+  # ════════════════════════════════════════════════════════════
+  datasource:
+    url: jdbc:mysql://localhost:3306/aethel?useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&characterEncoding=UTF-8
+    username: root
+    password: 123456
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+    # ── 部署时取消注释下方 PostgreSQL 配置，并注释上方 MySQL 配置 ──
+    # url: jdbc:postgresql://${RAILWAY_TCP_PROXY_HOST:localhost}:${RAILWAY_TCP_PROXY_PORT:5432}/railway
+    # username: ${RAILWAY_DB_USERNAME:postgres}
+    # password: ${RAILWAY_DB_PASSWORD:postgres}
+    # driver-class-name: org.postgresql.Driver
+
+  # ── JSON 序列化配置 ──
+  # property-naming-strategy: 后端统一使用 snake_case 输出
+  jackson:
+    property-naming-strategy: SNAKE_CASE
+    date-format: yyyy-MM-dd'T'HH:mm:ss'Z'
+    time-zone: Asia/Shanghai
+
+# ── MyBatis Plus 配置 ──
+mybatis-plus:
+  configuration:
+    map-underscore-to-camel-case: true   # 数据库下划线 → 实体驼峰映射
+    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl  # 开发时打印 SQL
+  global-config:
+    db-config:
+      id-type: ASSIGN_UUID               # 主键策略：UUID
+
+# ── Springdoc OpenAPI 文档配置 ──
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+# ── JWT 令牌配置 ──
+jwt:
+  secret: aethel-secret-key-for-jwt-token-2026-06-04   # 签名密钥（生产环境务必修改）
+  expiration: 604800000                                  # 过期时间：7天（单位毫秒）
+
+# ── DeepSeek 大模型 API 配置 ──
+# 默认指向 codingplan 代理（sensenova），API Key 必须通过环境变量或设置页配置
+deepseek:
+  api:
+    key: ${DEEPSEEK_API_KEY:}
+    url: https://token.sensenova.cn/v1/chat/completions
+    model: deepseek-v4-flash
