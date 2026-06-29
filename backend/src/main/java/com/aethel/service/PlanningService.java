@@ -96,7 +96,7 @@ public class PlanningService {
      */
     public Map<String, Object> generatePlanDraft(GeneratePlanRequest request, String userId) {
         String systemPrompt = "你是一个专业的学习规划助手。请根据用户的目标和时间安排，生成一份详细的长期规划。"
-                + "规划中的每个阶段包含三类内容：goals（阶段目标）、daily_tasks（每日重复任务）、milestones（重要节点）。"
+                + "规划中的每个阶段包含四类内容：goals（阶段目标）、daily_tasks（每日重复任务）、weekly_tasks（每周特定日期执行的任务）、milestones（重要节点）。"
                 + "只输出 JSON，不要包含其他文字说明。JSON 格式：\n"
                 + "{\n"
                 + "  \"phases\": [\n"
@@ -112,6 +112,9 @@ public class PlanningService {
                 + "      \"daily_tasks\": [\n"
                 + "        {\"title\": \"具体可执行的动作\", \"estimated_minutes\": 30}\n"
                 + "      ],\n"
+                + "      \"weekly_tasks\": [\n"
+                + "        {\"title\": \"具体可执行的动作\", \"estimated_minutes\": 30, \"schedule\": \"monday, wednesday, friday\"}\n"
+                + "      ],\n"
                 + "      \"milestones\": [\n"
                 + "        {\"date\": \"YYYY-MM-DD\", \"title\": \"事件名\", \"description\": \"\"}\n"
                 + "      ]\n"
@@ -120,9 +123,10 @@ public class PlanningService {
                 + "}\n"
                 + "每个阶段可以有不同的 daily_hours（每日可用小时数），如果某个阶段不填则默认与顶层的 daily_hours 一致。\n"
                 + "goals 描述程度（如'掌握2000词'），不是动作。\n"
-                + "daily_tasks 是每天能执行的具体动作。\n"
+                + "daily_tasks 是每天都能执行的具体动作。\n"
+                + "weekly_tasks 是每周特定日期才执行的任务，schedule 字段指定执行的星期几（如 monday / wednesday,friday / weekday 工作日 / weekend 周末）。\n"
                 + "milestones 必须含具体日期。\n"
-                + "三个数组都不能为空。";
+                + "四个数组都不能为空，如果某个维度没有内容就按常识补充合理内容。";
 
         String userMessage = String.format(
                 "目标：%s\n周期：%d周\n每天可用：%s小时\n当前水平：%s",
@@ -191,6 +195,21 @@ public class PlanningService {
                 }
                 phaseMap.put("milestones", msList);
 
+                // v2.3: 解析 weekly_tasks（周任务）
+                List<Map<String, Object>> weeklyList = new ArrayList<>();
+                JsonNode weeklyNode = phaseNode.get("weekly_tasks");
+                if (weeklyNode != null && weeklyNode.isArray()) {
+                    for (JsonNode wn : weeklyNode) {
+                        Map<String, Object> wm = new LinkedHashMap<>();
+                        wm.put("title", wn.get("title").asText());
+                        wm.put("type", "weekly");
+                        wm.put("estimated_minutes", wn.has("estimated_minutes") ? wn.get("estimated_minutes").asInt() : null);
+                        wm.put("schedule", wn.has("schedule") ? wn.get("schedule").asText() : "");
+                        weeklyList.add(wm);
+                    }
+                }
+                phaseMap.put("weekly_tasks", weeklyList);
+
                 // 兼容旧格式：tasks 数组
                 List<Map<String, Object>> taskList = new ArrayList<>();
                 JsonNode tasksNode = phaseNode.get("tasks");
@@ -245,17 +264,19 @@ public class PlanningService {
             planMapper.updateById(p);
         }
 
-        // 构建系统提示词（v2.2: 三层结构 — goals / daily_tasks / milestones）
+        // 构建系统提示词（v2.3: 四层结构 — goals / daily_tasks / weekly_tasks / milestones）
         String systemPrompt = "你是一个专业的学习规划助手。请根据用户的目标和时间安排，生成一份详细的长期规划。"
-                + "规划中的每个阶段包含三类内容，分别输出到三个数组中。\n\n"
-                + "三类内容的定义：\n"
+                + "规划中的每个阶段包含四类内容，分别输出到四个数组中。\n\n"
+                + "四类内容的定义：\n"
                 + "  1. goals（阶段目标）：该阶段结束时要达到的**程度/结果**，如'掌握2000词'、'学完高数上册'\n"
                 + "  2. daily_tasks（每日重复任务）：每天可**具体执行的动作**，如'背单词60分钟'、'看武忠祥基础篇1节+做对应660题20道'\n"
-                + "  3. milestones（重要节点）：有**具体日期**的关键事件，如考研报名(2026-10-10)\n\n"
+                + "  3. weekly_tasks（周任务）：每周特定日期执行的任务，如'做一套真题'只在周六做，不是每天做\n"
+                + "  4. milestones（重要节点）：有**具体日期**的关键事件，如考研报名(2026-10-10)\n\n"
                 + "核心规范：\n"
                 + "- daily_tasks 必须是你认为用户**每天都能执行的具体动作**，不要写阶段描述\n"
-                + "- 错误的例子：'数学二：高等数学系统巩固' → 这是阶段描述，不是每日任务\n"
-                + "- 正确的例子：'看武忠祥基础篇视频1节+做对应660题20道' → 这是每天能做的具体动作\n"
+                + "- weekly_tasks 是**不是每天做**的任务，用 schedule 字段指定周几执行（monday / tuesday / wednesday / thursday / friday / saturday / sunday / weekday / weekend），多个日期用逗号分隔\n"
+                + "- 错误的例子：把'做真题'放到 daily_tasks 里 → 真题不是每天做，应放在 weekly_tasks\n"
+                + "- 正确的例子：'做一套数学真题' → weekly_tasks 且 schedule='saturday'\n"
                 + "- goals 描述要达成的程度，不是动作本身\n"
                 + "- milestones 必须含具体日期\n"
                 + "- 每个阶段可以有不同的 daily_hours（每日可用小时数），如果某个阶段不填则默认与顶层的 daily_hours 一致。\n\n"
@@ -275,6 +296,9 @@ public class PlanningService {
                 + "      ],\n"
                 + "      \"daily_tasks\": [\n"
                 + "        {\"title\": \"具体可执行的动作\", \"estimated_minutes\": 数字}\n"
+                + "      ],\n"
+                + "      \"weekly_tasks\": [\n"
+                + "        {\"title\": \"具体可执行的动作\", \"estimated_minutes\": 数字, \"schedule\": \"saturday\"}\n"
                 + "      ],\n"
                 + "      \"milestones\": [\n"
                 + "        {\"date\": \"YYYY-MM-DD\", \"title\": \"事件名\", \"description\": \"\"}\n"
@@ -416,6 +440,30 @@ public class PlanningService {
                         mm.put("task_id", milestone.getTaskId());
                         mm.put("title", milestone.getTitle());
                         milestoneList.add(mm);
+                    }
+                }
+
+                // v2.3: 解析 weekly_tasks（周任务）
+                JsonNode weeklyTasksNode = phaseNode.get("weekly_tasks");
+                if (weeklyTasksNode != null && weeklyTasksNode.isArray()) {
+                    for (JsonNode wt : weeklyTasksNode) {
+                        PlanTask weekly = new PlanTask();
+                        weekly.setPhaseId(phaseId);
+                        weekly.setPlanId(planId);
+                        weekly.setTitle(wt.get("title").asText());
+                        weekly.setTaskCategory("weekly");
+                        weekly.setPriority("P1");
+                        weekly.setEstimatedMinutes(wt.has("estimated_minutes")
+                                ? wt.get("estimated_minutes").asInt() : null);
+                        if (wt.has("schedule") && !wt.get("schedule").isNull()) {
+                            weekly.setWeeklySchedule(wt.get("schedule").asText());
+                        }
+                        weekly.setCompleted(false);
+                        planTaskMapper.insert(weekly);
+                        Map<String, Object> wm = new LinkedHashMap<>();
+                        wm.put("task_id", weekly.getTaskId());
+                        wm.put("title", weekly.getTitle());
+                        taskList.add(wm);
                     }
                 }
 
@@ -647,9 +695,27 @@ public class PlanningService {
                 planTaskMapper.insert(t);
             }
 
-            // 4) 兼容旧格式：tasks 数组（仅当前三类全部为空时使用）
+            // v2.3: 4) weekly_tasks（周任务）
+            List<Map<String, Object>> weeklyData = mapList(pd, "weekly_tasks", "weeklyTasks");
+            for (Map<String, Object> wd : weeklyData) {
+                PlanTask t = new PlanTask();
+                t.setPhaseId(pid); t.setPlanId(planId);
+                t.setPlanVersion(planVersion);
+                t.setTitle(mapString(wd, "任务", "title"));
+                t.setTaskCategory("weekly");
+                t.setPriority(mapString(wd, "P1", "priority"));
+                t.setEstimatedMinutes(mapInteger(wd, "estimated_minutes", "estimatedMinutes"));
+                String schedule = mapString(wd, null, "schedule");
+                if (schedule != null) {
+                    t.setWeeklySchedule(schedule);
+                }
+                t.setCompleted(false);
+                planTaskMapper.insert(t);
+            }
+
+            // 5) 兼容旧格式：tasks 数组（仅当前四类全部为空时使用）
             List<Map<String, Object>> tasksData = mapList(pd, "tasks");
-            boolean hasNewFormat = !goalsData.isEmpty() || !dailyData.isEmpty() || !msData.isEmpty();
+            boolean hasNewFormat = !goalsData.isEmpty() || !dailyData.isEmpty() || !msData.isEmpty() || !weeklyData.isEmpty();
             if (!hasNewFormat && !tasksData.isEmpty()) {
                 for (Map<String, Object> td : tasksData) {
                     PlanTask t = new PlanTask();
@@ -673,13 +739,14 @@ public class PlanningService {
         // 生成/同步用户画像（首次生成，后续更新goal/phase保持同步）
         syncProfileWithPlan(userId, plan);
 
-        // v2.2: AI 自检分类 + 补齐缺失维度（仅当三段数据全为空时触发）
+        // v2.2: AI 自检分类 + 补齐缺失维度（仅当四段数据全为空时触发）
         Map<String, Object> classifyResult = null;
         boolean needClassify = request.getPhases().stream().allMatch(pd -> {
             List<?> g = mapList(pd, "goals");
             List<?> d = mapList(pd, "daily_tasks", "dailyTasks");
+            List<?> w = mapList(pd, "weekly_tasks", "weeklyTasks");
             List<?> m = mapList(pd, "milestones");
-            return g.isEmpty() && d.isEmpty() && m.isEmpty();
+            return g.isEmpty() && d.isEmpty() && w.isEmpty() && m.isEmpty();
         });
         if (needClassify) {
             try {
@@ -782,9 +849,10 @@ public class PlanningService {
                 phaseStatus = "pending";
             }
 
-            // v2.2: 按 task_category 分组（tasks 已在进度计算中加载）
+            // v2.3: 按 task_category 分组（含 weekly）
             List<Map<String, Object>> goalList = new ArrayList<>();
             List<Map<String, Object>> dailyList = new ArrayList<>();
+            List<Map<String, Object>> weeklyList = new ArrayList<>();
             List<Map<String, Object>> milestoneList = new ArrayList<>();
             List<Map<String, Object>> otherList = new ArrayList<>();
 
@@ -806,6 +874,11 @@ public class PlanningService {
                     milestoneList.add(taskMap);
                 } else if ("daily_recurring".equals(cat)) {
                     dailyList.add(taskMap);
+                } else if ("weekly".equals(cat)) {
+                    taskMap.put("weekly_schedule", task.getWeeklySchedule());
+                    taskMap.put("weekly_target", task.getWeeklyTarget());
+                    taskMap.put("weekly_completed", task.getWeeklyCompleted());
+                    weeklyList.add(taskMap);
                 } else {
                     otherList.add(taskMap);
                 }
@@ -824,6 +897,7 @@ public class PlanningService {
             phaseMap.put("status", phaseStatus);
             phaseMap.put("goals", goalList);
             phaseMap.put("daily_tasks", dailyList);
+            phaseMap.put("weekly_tasks", weeklyList);
             phaseMap.put("milestones", milestoneList);
             phaseMap.put("tasks", otherList);
             phaseList.add(phaseMap);
@@ -1110,16 +1184,18 @@ public class PlanningService {
         }
 
         // 构建分类 prompt
-        String systemPrompt = "你是一个学习规划分类助手。请将以下规划内容归类到三个维度，并检查是否有缺失维度需要补充。\n\n"
+        String systemPrompt = "你是一个学习规划分类助手。请将以下规划内容归类到四个维度，并检查是否有缺失维度需要补充。\n\n"
                 + "维度说明：\n"
                 + "  - phase_goal：阶段目标（该阶段结束时要达到的程度）\n"
                 + "  - daily_recurring：每日重复执行的具体任务\n"
+                + "  - weekly：每周特定日期执行的任务（不是每天做，由 schedule 字段指定周几）\n"
                 + "  - milestone：有具体日期的重要事件（如报名、考试等）\n\n"
                 + "检查规则：\n"
-                + "  1. 三个维度各自都应有内容（不能为空数组）\n"
+                + "  1. 四个维度各自都应有内容（不能为空数组）\n"
                 + "  2. 如果某个维度没有内容，根据常识补充合理内容\n"
                 + "  3. daily_tasks 不要写'每天'前缀，直接写任务名称\n"
-                + "  4. milestones 必须包含具体日期\n\n"
+                + "  4. weekly_tasks 用 schedule 字段指定星期几（如 monday / wednesday,friday / weekday / weekend）\n"
+                + "  5. milestones 必须包含具体日期\n\n"
                 + "只输出 JSON，不要包含其他文字说明。JSON 格式：\n"
                 + "{\n"
                 + "  \"phases\": [\n"
@@ -1130,6 +1206,9 @@ public class PlanningService {
                 + "      ],\n"
                 + "      \"daily_tasks\": [\n"
                 + "        {\"title\": \"任务名\", \"estimated_minutes\": 数字}\n"
+                + "      ],\n"
+                + "      \"weekly_tasks\": [\n"
+                + "        {\"title\": \"任务名\", \"estimated_minutes\": 数字, \"schedule\": \"saturday\"}\n"
                 + "      ],\n"
                 + "      \"milestones\": [\n"
                 + "        {\"date\": \"YYYY-MM-DD\", \"title\": \"事件名\", \"description\": \"\"}\n"
@@ -1162,7 +1241,7 @@ public class PlanningService {
             }
 
             // 记录每个维度的数量用于返回
-            int goalCount = 0, dailyCount = 0, milestoneCount = 0;
+            int goalCount = 0, dailyCount = 0, weeklyCount = 0, milestoneCount = 0;
             boolean hasFilled = false;
 
             // 遍历每个阶段的任务，清空重建 task_category
@@ -1281,6 +1360,46 @@ public class PlanningService {
                         milestoneCount++;
                     }
                 }
+
+                // v2.3: 处理 weekly_tasks → 标记或新增
+                JsonNode weeklyTasksNode = classifiedPhase.get("weekly_tasks");
+                if (weeklyTasksNode != null && weeklyTasksNode.isArray()) {
+                    for (JsonNode wt : weeklyTasksNode) {
+                        String title = wt.get("title").asText();
+
+                        PlanTask existing = existingTasks.stream()
+                                .filter(t -> t.getTitle().equals(title) || t.getTitle().contains(title))
+                                .findFirst().orElse(null);
+
+                        if (existing != null) {
+                            existing.setTaskCategory("weekly");
+                            existing.setPlanVersion(existing.getPlanVersion() != null ? existing.getPlanVersion() : planVersion);
+                            if (wt.has("schedule") && !wt.get("schedule").isNull()) {
+                                existing.setWeeklySchedule(wt.get("schedule").asText());
+                            }
+                            if (wt.has("estimated_minutes")) {
+                                existing.setEstimatedMinutes(wt.get("estimated_minutes").asInt());
+                            }
+                            planTaskMapper.updateById(existing);
+                        } else {
+                            PlanTask newTask = new PlanTask();
+                            newTask.setPhaseId(phaseId);
+                            newTask.setPlanId(planId);
+                            newTask.setPlanVersion(planVersion);
+                            newTask.setTitle(title);
+                            newTask.setTaskCategory("weekly");
+                            newTask.setPriority("P1");
+                            if (wt.has("schedule") && !wt.get("schedule").isNull()) {
+                                newTask.setWeeklySchedule(wt.get("schedule").asText());
+                            }
+                            newTask.setEstimatedMinutes(wt.has("estimated_minutes") ? wt.get("estimated_minutes").asInt() : null);
+                            newTask.setCompleted(false);
+                            planTaskMapper.insert(newTask);
+                            hasFilled = true;
+                        }
+                        weeklyCount++;
+                    }
+                }
             }
 
             // 对于未被分类的现有任务（如 AI 生成的 tasks 中未被匹配到的），统一标 daily_recurring
@@ -1300,6 +1419,7 @@ public class PlanningService {
             result.put("summary", Map.of(
                     "phase_goals", goalCount,
                     "daily_recurring", dailyCount,
+                    "weekly", weeklyCount,
                     "milestones", milestoneCount
             ));
             return result;

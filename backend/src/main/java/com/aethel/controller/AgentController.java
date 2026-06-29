@@ -279,8 +279,12 @@ public class AgentController {
              */
             String extractPrompt = "你是一个 JSON 生成器。根据以下对话历史，输出一个完整的规划草案 JSON。"
                     + "只输出 JSON，不要有任何其他文字。\n\n对话历史：\n" + conversationText
-                    + "\n\nJSON 格式：{\"goal\":\"...\",\"duration_weeks\":数字,\"daily_hours\":数字,\"phases\":[{\"name\":\"...\",\"description\":\"...\",\"week_start\":1,\"week_end\":4,\"daily_hours\":数字,\"goals\":[{\"title\":\"...\",\"target\":\"...\"}],\"daily_tasks\":[{\"title\":\"...\",\"estimated_minutes\":30}],\"milestones\":[{\"date\":\"YYYY-MM-DD\",\"title\":\"...\"}]}]}"
-                    + "（当前日期 " + java.time.LocalDate.now() + "，所有里程碑日期必须使用当前日期之后的日期）";
+                    + "\n\nJSON 格式：{\"goal\":\"...\",\"duration_weeks\":数字,\"daily_hours\":数字,\"phases\":[{\"name\":\"...\",\"description\":\"...\",\"week_start\":1,\"week_end\":4,\"daily_hours\":数字,\"goals\":[{\"title\":\"...\",\"target\":\"...\"}],\"daily_tasks\":[{\"title\":\"...\",\"estimated_minutes\":30}],\"weekly_tasks\":[{\"title\":\"...\",\"estimated_minutes\":30,\"schedule\":\"saturday\"}],\"milestones\":[{\"date\":\"YYYY-MM-DD\",\"title\":\"...\"}]}]}"
+                    + "（当前日期 " + java.time.LocalDate.now() + "，所有里程碑日期必须使用当前日期之后的日期）\n"
+                    + "注意：\n"
+                    + "- daily_tasks 是每天都能执行的具体动作\n"
+                    + "- weekly_tasks 是每周特定日期才执行的任务（如真题只在周六做），schedule 指定星期几（monday/tuesday/.../weekday/weekend）\n"
+                    + "- 四个数组都不能为空，缺少的维度按常识补充合理内容";
 
             /* ④ 第一次调用：纯 JSON 角色，不传 userId（不走用户自定义配置） */
             String llmReply = llmService.chatWithSystem(extractPrompt, "生成 JSON");
@@ -313,8 +317,9 @@ public class AgentController {
                         + "请根据以上用户信息（画像+规划+执行数据）以及下面的对话历史，提取或生成一份完整的学习规划草案。\n\n"
                         + "规则：\n"
                         + "1. 如果对话中已明确规划内容，直接提取；如果还不明确，根据用户目标合理规划\n"
-                        + "2. 每个阶段必须包含三类内容：goals（阶段目标）、daily_tasks（每日任务）、milestones（里程碑事件）\n"
-                        + "3. 三个数组都不能为空\n\n"
+                        + "2. 每个阶段必须包含四类内容：goals（阶段目标）、daily_tasks（每日任务）、weekly_tasks（周任务）、milestones（里程碑事件）\n"
+                        + "3. weekly_tasks 用 schedule 字段指定周几执行（如 monday / wednesday,friday / weekday / weekend）\n"
+                        + "4. 四个数组都不能为空\n\n"
                         + "【输出要求——严格遵循】\n"
                         + "只输出纯 JSON，不要加任何其他文字、不要加 markdown 代码块、不要加 [SAVE_PLAN] 或 [/SAVE_PLAN] 标签。\n"
                         + "JSON 格式同前。\n\n"
@@ -365,7 +370,7 @@ public class AgentController {
                 return ApiResponse.error("phases 不能为空");
             }
 
-            // 检查每个阶段是否有三段结构
+            // 检查每个阶段是否有四段结构
             boolean allComplete = true;
             List<Map<String, Object>> phaseChecks = new ArrayList<>();
             for (Map<String, Object> phase : phases) {
@@ -373,9 +378,11 @@ public class AgentController {
                 check.put("name", phase.get("name"));
                 List<?> goals = (List<?>) phase.getOrDefault("goals", List.of());
                 List<?> daily = (List<?>) phase.getOrDefault("daily_tasks", List.of());
+                List<?> weekly = (List<?>) phase.getOrDefault("weekly_tasks", List.of());
                 List<?> ms = (List<?>) phase.getOrDefault("milestones", List.of());
                 check.put("has_goals", !goals.isEmpty());
                 check.put("has_daily_tasks", !daily.isEmpty());
+                check.put("has_weekly_tasks", !weekly.isEmpty());
                 check.put("has_milestones", !ms.isEmpty());
                 if (goals.isEmpty() || daily.isEmpty() || ms.isEmpty()) {
                     allComplete = false;
@@ -398,11 +405,13 @@ public class AgentController {
                     + "维度说明：\n"
                     + "  - phase_goal：阶段目标（该阶段结束时要达到的程度）\n"
                     + "  - daily_recurring：每日重复执行的具体任务\n"
+                    + "  - weekly：每周特定日期执行的任务（不是每天做）\n"
                     + "  - milestone：有具体日期的重要事件\n\n"
                     + "规则：\n"
                     + "1. 保留每个阶段原有的 description、week_start、week_end 字段不变\n"
-                    + "2. 只补充缺失的 goals、daily_tasks、milestones 内容\n"
-                    + "3. 如果某个维度已有内容，不要重复添加\n\n"
+                    + "2. 只补充缺失的 goals、daily_tasks、weekly_tasks、milestones 内容\n"
+                    + "3. 如果某个维度已有内容，不要重复添加\n"
+                    + "4. weekly_tasks 用 schedule 字段指定星期几（如 saturday / monday,wednesday,friday / weekday / weekend）\n\n"
                     + "输出格式（严格 JSON，不要包含 markdown 代码块标记）：\n"
                     + "{\n"
                     + "  \"phases\": [\n"
@@ -413,6 +422,7 @@ public class AgentController {
                     + "      \"week_end\": 4,\n"
                     + "      \"goals\": [{\"title\": \"科目\", \"target\": \"达成的程度\"}],\n"
                     + "      \"daily_tasks\": [{\"title\": \"任务\", \"estimated_minutes\": 数字}],\n"
+                    + "      \"weekly_tasks\": [{\"title\": \"任务\", \"estimated_minutes\": 数字, \"schedule\": \"saturday\"}],\n"
                     + "      \"milestones\": [{\"date\": \"YYYY-MM-DD\", \"title\": \"事件\"}]\n"
                     + "    }\n"
                     + "  ]\n"
@@ -442,6 +452,8 @@ public class AgentController {
                         merged.put("goals", objectMapper.treeToValue(filled.get("goals"), List.class));
                     if (Boolean.FALSE.equals(check.get("has_daily_tasks")) && filled.has("daily_tasks"))
                         merged.put("daily_tasks", objectMapper.treeToValue(filled.get("daily_tasks"), List.class));
+                    if (Boolean.FALSE.equals(check.get("has_weekly_tasks")) && filled.has("weekly_tasks"))
+                        merged.put("weekly_tasks", objectMapper.treeToValue(filled.get("weekly_tasks"), List.class));
                     if (Boolean.FALSE.equals(check.get("has_milestones")) && filled.has("milestones"))
                         merged.put("milestones", objectMapper.treeToValue(filled.get("milestones"), List.class));
                     mergedPhases.add(merged);
