@@ -246,4 +246,5 @@ export const memoryApi = {
   getInfoPackage() { return get("/memory/info-package") },
   correctTag(params) { return post("/memory/profile/tags/correct", params) },
   importInfoPackage(infoPackageJson) { return post("/memory/info-package/import", { info_package: infoPackageJson }) },
+  updateProfile(data) { return put("/memory/profile", data) },
 }

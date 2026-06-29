@@ -37,12 +37,79 @@
           <p class="text-sm text-muted-foreground">多和私人助理聊聊吧，AI 会逐渐建立对你的认知</p>
         </div>
         <div v-else class="space-y-6">
+          <!-- Edit mode toggle -->
+          <div class="flex justify-end">
+            <button @click="toggleEdit" class="flex items-center gap-1 px-3 py-1.5 rounded-md text-xs border border-border hover:bg-muted transition-colors">
+              <svg v-if="!editMode" class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+              {{ editMode ? "完成编辑" : "编辑信息包" }}
+            </button>
+          </div>
+          <!-- Profile summary -->
           <div class="p-5 rounded-lg border border-border bg-card">
             <div class="flex items-center gap-2 mb-3">
               <svg class="h-4 w-4 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M16 7a4 4 0 0 0-8 0v4a4 4 0 0 0 8 0V7z"/><path d="M12 17v3"/></svg>
               <h3 class="text-sm font-medium">AI 对你的认知</h3>
             </div>
-            <p class="text-sm text-muted-foreground whitespace-pre-line leading-relaxed">{{ profile.summary || "Agent 还在了解你" }}</p>
+            <textarea v-if="editMode" v-model="editData.summary" rows="6"
+              class="w-full text-sm px-3 py-2 rounded-md border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary resize-y leading-relaxed font-sans"
+              placeholder="Agent 还在了解你"></textarea>
+            <p v-else class="text-sm text-muted-foreground whitespace-pre-line leading-relaxed">{{ profile.summary || "Agent 还在了解你" }}</p>
+          </div>
+          <!-- Editable info fields -->
+          <div class="p-5 rounded-lg border border-border bg-card space-y-4">
+            <div class="flex items-center gap-2 mb-1">
+              <svg class="h-4 w-4 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+              <h3 class="text-sm font-medium">基本信息</h3>
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div>
+                <label class="text-xs text-muted-foreground block mb-1">🎯 终极目标</label>
+                <input v-if="editMode" v-model="editData.goal" class="w-full text-sm px-3 py-1.5 rounded-md border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary" />
+                <p v-else class="text-sm">{{ profile.goal || "未设定" }}</p>
+              </div>
+              <div>
+                <label class="text-xs text-muted-foreground block mb-1">🏫 目标院校</label>
+                <input v-if="editMode" v-model="editData.targetSchool" class="w-full text-sm px-3 py-1.5 rounded-md border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary" />
+                <p v-else class="text-sm">{{ profile.targetSchool || "未设定" }}</p>
+              </div>
+              <div>
+                <label class="text-xs text-muted-foreground block mb-1">📚 目标专业</label>
+                <input v-if="editMode" v-model="editData.targetMajor" class="w-full text-sm px-3 py-1.5 rounded-md border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary" />
+                <p v-else class="text-sm">{{ profile.targetMajor || "未设定" }}</p>
+              </div>
+              <div>
+                <label class="text-xs text-muted-foreground block mb-1">📖 个人背景</label>
+                <input v-if="editMode" v-model="editData.background" class="w-full text-sm px-3 py-1.5 rounded-md border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary" />
+                <p v-else class="text-sm">{{ profile.background || "未设定" }}</p>
+              </div>
+              <div>
+                <label class="text-xs text-muted-foreground block mb-1">📌 当前阶段</label>
+                <input v-if="editMode" v-model="editData.currentPhase" class="w-full text-sm px-3 py-1.5 rounded-md border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary" />
+                <p v-else class="text-sm">{{ profile.currentPhase || "未设定" }}</p>
+              </div>
+              <div>
+                <label class="text-xs text-muted-foreground block mb-1">⏱ 每日可用小时</label>
+                <input v-if="editMode" v-model.number="editData.dailyCapacity" type="number" min="0" max="24" step="0.5" class="w-full text-sm px-3 py-1.5 rounded-md border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary" />
+                <p v-else class="text-sm">{{ profile.dailyCapacity ? profile.dailyCapacity + "h" : "未设定" }}</p>
+              </div>
+            </div>
+            <div>
+              <label class="text-xs text-muted-foreground block mb-1">📋 核心策略</label>
+              <textarea v-if="editMode" v-model="editData.strategyNotes" rows="3" class="w-full text-sm px-3 py-1.5 rounded-md border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary resize-y"></textarea>
+              <p v-else class="text-sm whitespace-pre-line">{{ profile.strategyNotes || "暂无" }}</p>
+            </div>
+            <div>
+              <label class="text-xs text-muted-foreground block mb-1">⚠️ 当前风险点</label>
+              <textarea v-if="editMode" v-model="editData.riskFactors" rows="2" class="w-full text-sm px-3 py-1.5 rounded-md border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary resize-y"></textarea>
+              <p v-else class="text-sm whitespace-pre-line">{{ profile.riskFactors || "暂无" }}</p>
+            </div>
+            <div v-if="editMode" class="flex justify-end gap-2 pt-2 border-t border-border">
+              <button @click="cancelEdit" class="px-3 py-1.5 text-sm text-muted-foreground hover:text-foreground">取消</button>
+              <button @click="saveProfile" :disabled="saving" class="flex items-center gap-1 px-4 py-1.5 rounded-md bg-primary text-primary-foreground text-sm hover:bg-primary/90 disabled:opacity-50">
+                <svg v-if="saving" class="h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" stroke-dasharray="32"/></svg>
+                {{ saving ? "保存中..." : "保存修改" }}
+              </button>
+            </div>
           </div>
           <!-- tags -->
           <div v-if="strengthTags.length||weaknessTags.length" class="p-5 rounded-lg border border-border bg-card space-y-4">
@@ -238,6 +305,66 @@ const corrOpts = [
 ]
 const strengthTags = computed(() => parseTagsFromProfile(profile.value?.strength_tags))
 const weaknessTags = computed(() => parseTagsFromProfile(profile.value?.weakness_tags))
+
+// Inline edit state
+const editMode = ref(false)
+const editData = ref({})
+const saving = ref(false)
+
+function toggleEdit() {
+  if (!editMode.value) {
+    const p = profile.value || {}
+    editData.value = {
+      summary: p.summary || "",
+      goal: p.goal || "",
+      targetSchool: p.targetSchool || p.target_school || "",
+      targetMajor: p.targetMajor || p.target_major || "",
+      background: p.background || "",
+      currentPhase: p.currentPhase || p.current_phase || "",
+      dailyCapacity: p.dailyCapacity || p.daily_capacity || null,
+      strategyNotes: p.strategyNotes || p.strategy_notes || "",
+      riskFactors: p.riskFactors || p.risk_factors || "",
+    }
+    editMode.value = true
+  } else {
+    editMode.value = false
+  }
+}
+
+function cancelEdit() {
+  editMode.value = false
+}
+
+async function saveProfile() {
+  saving.value = true
+  try {
+    const data = {}
+    const ed = editData.value
+    const p = profile.value || {}
+    if (ed.goal !== (p.goal || "")) data.goal = ed.goal
+    if (ed.targetSchool !== (p.targetSchool || p.target_school || "")) data.target_school = ed.targetSchool
+    if (ed.targetMajor !== (p.targetMajor || p.target_major || "")) data.target_major = ed.targetMajor
+    if (ed.background !== (p.background || "")) data.background = ed.background
+    if (ed.currentPhase !== (p.currentPhase || p.current_phase || "")) data.current_phase = ed.currentPhase
+    if (ed.strategyNotes !== (p.strategyNotes || p.strategy_notes || "")) data.strategy_notes = ed.strategyNotes
+    if (ed.riskFactors !== (p.riskFactors || p.risk_factors || "")) data.risk_factors = ed.riskFactors
+    if (ed.summary !== (p.summary || "")) data.summary = ed.summary
+    if (ed.dailyCapacity !== (p.dailyCapacity || p.daily_capacity || null)) data.daily_capacity = ed.dailyCapacity || 0
+    if (Object.keys(data).length === 0) { editMode.value = false; return }
+    const res = await memoryApi.updateProfile(data)
+    if (res.code === 200) {
+      profile.value = res.data
+      editMode.value = false
+    } else {
+      alert("保存失败：" + (res.message || "请稍后再试"))
+    }
+  } catch {
+    alert("保存失败，请稍后再试")
+  } finally {
+    saving.value = false
+  }
+}
+
 function parseTagsFromProfile(json) { if(!json) return []; try { const p=JSON.parse(json); return Array.isArray(p)?p:[{tag:json,confidence:"low"}] } catch { return [{tag:json,confidence:"low"}] } }
 function confClass(c) { const m={high:"bg-green-500/10 text-green-600",medium:"bg-yellow-500/10 text-yellow-600",low:"bg-orange-500/10 text-orange-600",corrected:"bg-blue-500/10 text-blue-600"}; return m[c?.toLowerCase()]||m.low }
 function confLabel(c) { const m={high:"高",medium:"中",low:"低",corrected:"已校正"}; return m[c?.toLowerCase()]||m.low }
