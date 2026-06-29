@@ -33,9 +33,10 @@
                         <div class="mt-1 space-y-0.5">
                           <p v-if="(ph.goals||[]).length > 0" class="text-[10px] text-blue-600">📌 目标：{{ ph.goals.map(g => g.title + (g.target ? "→" + g.target : "")).join("、") }}</p>
                           <p v-if="(ph.daily_tasks||[]).length > 0" class="text-[10px] text-green-600">📋 每日：{{ ph.daily_tasks.map(d => d.title).join("、") }}</p>
+                          <p v-if="(ph.weekly_tasks||[]).length > 0" class="text-[10px] text-purple-600">📆 周任务：{{ ph.weekly_tasks.map(w => w.title + (w.schedule ? " [" + w.schedule + "]" : "")).join("、") }}</p>
                           <p v-if="(ph.milestones||[]).length > 0" class="text-[10px] text-red-600">📅 节点：{{ ph.milestones.map(m => (m.date||"") + " " + m.title).join("、") }}</p>
                         </div>
-                        <p v-if="!(ph.goals||[]).length && !(ph.daily_tasks||[]).length && !(ph.milestones||[]).length" class="text-[10px] text-muted-foreground mt-0.5">{{ (ph.tasks||[]).length }}项任务</p>
+                        <p v-if="!(ph.goals||[]).length && !(ph.daily_tasks||[]).length && !(ph.weekly_tasks||[]).length && !(ph.milestones||[]).length" class="text-[10px] text-muted-foreground mt-0.5">{{ (ph.tasks||[]).length }}项任务</p>
                       </div>
                     </div>
                     <div class="flex gap-2 pt-1">

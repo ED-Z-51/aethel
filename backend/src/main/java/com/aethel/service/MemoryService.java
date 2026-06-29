@@ -475,6 +475,21 @@ public class MemoryService {
                                         sb.append("\n");
                                     }
                                 }
+                                // 周任务
+                                List<PlanTask> weeklyTasks = allTasks.stream()
+                                        .filter(t -> "weekly".equals(t.getTaskCategory()))
+                                        .toList();
+                                if (!weeklyTasks.isEmpty()) {
+                                    sb.append("    周任务（按周几执行）：\n");
+                                    for (PlanTask wt : weeklyTasks) {
+                                        sb.append("    · ").append(nullToEmpty(wt.getTitle()));
+                                        if (wt.getEstimatedMinutes() != null)
+                                            sb.append(" (").append(wt.getEstimatedMinutes()).append("min)");
+                                        if (wt.getWeeklySchedule() != null)
+                                            sb.append(" [").append(wt.getWeeklySchedule()).append("]");
+                                        sb.append("\n");
+                                    }
+                                }
                                 // 里程碑
                                 List<PlanTask> milestones = allTasks.stream()
                                         .filter(t -> "milestone".equals(t.getTaskCategory()))

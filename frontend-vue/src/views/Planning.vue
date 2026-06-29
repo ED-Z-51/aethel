@@ -121,6 +121,19 @@
               <span class="text-xs text-muted-foreground">{{ ms.milestoneDate ? ms.milestoneDate.substring(0,10) : "" }}</span>
             </div>
           </div>
+          <!-- weekly tasks -->
+          <div v-if="stage.weeklyTasks.length" class="mb-4">
+            <h3 class="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2 flex items-center gap-1">
+              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> 周任务</h3>
+            <div v-for="(wt,wi) in stage.weeklyTasks" :key="wi" class="flex items-center justify-between px-2 py-1.5 rounded-md bg-purple-500/5 border border-purple-500/10 mb-1">
+              <div class="flex items-center gap-2">
+                <button @click="toggleTaskCompletion('weekly', wt)" class="flex-shrink-0 p-0.5 rounded transition-colors" :class="wt.completed ? 'text-green-600' : 'text-muted-foreground hover:text-green-600'">
+                  <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path v-if="wt.completed" d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline v-if="wt.completed" points="22 4 12 14.01 9 11.01"/><circle v-else cx="12" cy="12" r="10"/></svg>
+                </button>
+                <span class="text-sm" :class="wt.completed ? 'text-muted-foreground line-through' : ''">{{ wt.title }}</span><span v-if="newItemIds.has(wt.taskId)" class="ml-1 inline-flex px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-blue-500/10 text-blue-600 animate-pulse">NEW</span></div>
+              <span class="text-xs text-muted-foreground">🔄 {{ wt.weeklySchedule || "每周" }}</span>
+            </div>
+          </div>
           <!-- edit tasks -->
           <div v-if="editMode && stage.tasks.length" class="mb-2">
             <h3 class="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2">每日任务（编辑）</h3>
@@ -163,7 +176,7 @@ const stages = ref([]); const loading = ref(true); const editMode = ref(false)
 const versionHistory = ref([]); const showNewStage = ref(false); const newStageName = ref(""); const newStageStart = ref(""); const newStageEnd = ref("")
 const showNewTaskFor = ref(null); const newTaskTitle = ref(""); const newTaskCategory = ref("daily_recurring")
 const newItemIds = ref(new Set())
-const catOptions = [{value:"phase_goal",label:"?? 阶段目标"},{value:"daily_recurring",label:"?? 每日任务"},{value:"milestone",label:"?? 重要节点"}]
+const catOptions = [{value:"phase_goal",label:"🎯 阶段目标"},{value:"daily_recurring",label:"📋 每日任务"},{value:"weekly",label:"📆 周任务"},{value:"milestone",label:"📅 重要节点"}]
 
 function formatDate(d) { if(!d) return ""; const dt = new Date(d); return dt.getFullYear()+"."+String(dt.getMonth()+1).padStart(2,"0")+"."+String(dt.getDate()).padStart(2,"0") }
 
@@ -177,6 +190,7 @@ async function loadPlan() {
         progress: p.progress || 0, status: p.status || "pending", dailyHours: p.daily_hours || p.dailyHours || undefined,
         goals: (p.goals || []).map(g => ({ taskId: g.taskId || g.task_id || "", title: g.title || "", completed: g.completed || false })),
         milestones: (p.milestones || []).map(m => ({ taskId: m.taskId || m.task_id || "", title: m.title || "", milestoneDate: m.milestoneDate || m.milestone_date || "", completed: m.completed || false })),
+        weeklyTasks: (p.weeklyTasks || p.weekly_tasks || []).map(w => ({ taskId: w.taskId || w.task_id || "", title: w.title || "", completed: w.completed || false, estimatedMinutes: w.estimatedMinutes, weeklySchedule: w.weeklySchedule || w.weekly_schedule || "" })),
         tasks: (p.tasks || []).map(t => ({ taskId: t.taskId || "", title: t.title || "", completed: t.completed || false, estimatedMinutes: t.estimatedMinutes, taskCategory: t.taskCategory || t.task_category || "" })),
       }))
       versionHistory.value = d.versionHistory || [{ version: d.version || "v1.0", updated_at: d.updatedAt || "", description: "当前版本" }]
@@ -215,9 +229,9 @@ async function toggleTaskCompletion(type, item) {
   item.completed = newCompleted
   try {
     await planningApi.updateTask({ taskId: item.taskId, completed: newCompleted })
-    const stage = stages.value.find(s => s.goals.some(g => g.taskId === item.taskId) || s.milestones.some(m => m.taskId === item.taskId))
+    const stage = stages.value.find(s => s.goals.some(g => g.taskId === item.taskId) || s.milestones.some(m => m.taskId === item.taskId) || s.weeklyTasks.some(w => w.taskId === item.taskId))
     if (stage) {
-      const allItems = [...stage.goals, ...stage.milestones]
+      const allItems = [...stage.goals, ...stage.milestones, ...stage.weeklyTasks]
       const done = allItems.filter(x => x.completed).length
       stage.progress = allItems.length > 0 ? done / allItems.length : 0
       await planningApi.updatePhase({ phaseId: stage.phaseId, progress: stage.progress })
