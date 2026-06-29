@@ -1,0 +1,38 @@
+{
+  "name": "aethel",
+  "version": "1.0.0",
+  "description": "以太伙伴 Aethel - AI 学习伙伴桌面应用",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win portable",
+    "dist": "electron-builder --win nsis"
+  },
+  "build": {
+    "appId": "com.aethel.app",
+    "productName": "以太伙伴 Aethel",
+    "extraResources": [
+      {
+        "from": "../backend/target/aethel-backend-0.1.0.jar",
+        "to": "backend.jar"
+      }
+    ],
+    "win": {
+      "target": [
+        "portable",
+        "nsis"
+      ],
+      "icon": "icons/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "shortcutName": "Aethel"
+    }
+  },
+  "devDependencies": {
+    "electron": "^30.0.0",
+    "electron-builder": "^24.0.0"
+  }
+}
