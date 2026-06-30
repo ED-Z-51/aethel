@@ -16,7 +16,7 @@
               <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
               导入信息包
             </button>
-            <input ref="fileInput" type="file" accept=".json" @change="handleImport" class="hidden" />
+            <input ref="fileInput" type="file" accept=".json,.txt" @change="handleImport" class="hidden" />
           </div>
         </div>
         <p class="text-sm text-muted-foreground">Agent 对你的认知和数据报告</p>
@@ -44,17 +44,6 @@
               {{ editMode ? "完成编辑" : "编辑信息包" }}
             </button>
           </div>
-          <!-- Profile summary -->
-          <div class="p-5 rounded-lg border border-border bg-card">
-            <div class="flex items-center gap-2 mb-3">
-              <svg class="h-4 w-4 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M16 7a4 4 0 0 0-8 0v4a4 4 0 0 0 8 0V7z"/><path d="M12 17v3"/></svg>
-              <h3 class="text-sm font-medium">AI 对你的认知</h3>
-            </div>
-            <textarea v-if="editMode" v-model="editData.summary" rows="6"
-              class="w-full text-sm px-3 py-2 rounded-md border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary resize-y leading-relaxed font-sans"
-              placeholder="Agent 还在了解你"></textarea>
-            <p v-else class="text-sm text-muted-foreground whitespace-pre-line leading-relaxed">{{ profile.summary || "Agent 还在了解你" }}</p>
-          </div>
           <!-- Editable info fields -->
           <div class="p-5 rounded-lg border border-border bg-card space-y-4">
             <div class="flex items-center gap-2 mb-1">
@@ -68,22 +57,12 @@
                 <p v-else class="text-sm">{{ profile.goal || "未设定" }}</p>
               </div>
               <div>
-                <label class="text-xs text-muted-foreground block mb-1">🏫 目标院校</label>
-                <input v-if="editMode" v-model="editData.targetSchool" class="w-full text-sm px-3 py-1.5 rounded-md border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary" />
-                <p v-else class="text-sm">{{ profile.targetSchool || "未设定" }}</p>
-              </div>
-              <div>
-                <label class="text-xs text-muted-foreground block mb-1">📚 目标专业</label>
-                <input v-if="editMode" v-model="editData.targetMajor" class="w-full text-sm px-3 py-1.5 rounded-md border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary" />
-                <p v-else class="text-sm">{{ profile.targetMajor || "未设定" }}</p>
-              </div>
-              <div>
                 <label class="text-xs text-muted-foreground block mb-1">📖 个人背景</label>
                 <input v-if="editMode" v-model="editData.background" class="w-full text-sm px-3 py-1.5 rounded-md border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary" />
                 <p v-else class="text-sm">{{ profile.background || "未设定" }}</p>
               </div>
               <div>
-                <label class="text-xs text-muted-foreground block mb-1">📌 当前阶段</label>
+                <label class="text-xs text-muted-foreground block mb-1">📌 当前阶段 / 当前重点</label>
                 <input v-if="editMode" v-model="editData.currentPhase" class="w-full text-sm px-3 py-1.5 rounded-md border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary" />
                 <p v-else class="text-sm">{{ profile.currentPhase || "未设定" }}</p>
               </div>
@@ -110,6 +89,17 @@
                 {{ saving ? "保存中..." : "保存修改" }}
               </button>
             </div>
+          </div>
+          <!-- Profile summary -->
+          <div class="p-5 rounded-lg border border-border bg-card">
+            <div class="flex items-center gap-2 mb-3">
+              <svg class="h-4 w-4 text-primary" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M16 7a4 4 0 0 0-8 0v4a4 4 0 0 0 8 0V7z"/><path d="M12 17v3"/></svg>
+              <h3 class="text-sm font-medium">AI 对你的认知</h3>
+            </div>
+            <textarea v-if="editMode" v-model="editData.summary" rows="6"
+              class="w-full text-sm px-3 py-2 rounded-md border border-border bg-background focus:outline-none focus:ring-1 focus:ring-primary resize-y leading-relaxed font-sans"
+              placeholder="Agent 还在了解你"></textarea>
+            <p v-else class="text-sm text-muted-foreground whitespace-pre-line leading-relaxed">{{ profile.summary || "Agent 还在了解你" }}</p>
           </div>
           <!-- tags -->
           <div v-if="strengthTags.length||weaknessTags.length" class="p-5 rounded-lg border border-border bg-card space-y-4">
@@ -317,8 +307,6 @@ function toggleEdit() {
     editData.value = {
       summary: p.summary || "",
       goal: p.goal || "",
-      targetSchool: p.targetSchool || p.target_school || "",
-      targetMajor: p.targetMajor || p.target_major || "",
       background: p.background || "",
       currentPhase: p.currentPhase || p.current_phase || "",
       dailyCapacity: p.dailyCapacity || p.daily_capacity || null,
@@ -342,8 +330,6 @@ async function saveProfile() {
     const ed = editData.value
     const p = profile.value || {}
     if (ed.goal !== (p.goal || "")) data.goal = ed.goal
-    if (ed.targetSchool !== (p.targetSchool || p.target_school || "")) data.target_school = ed.targetSchool
-    if (ed.targetMajor !== (p.targetMajor || p.target_major || "")) data.target_major = ed.targetMajor
     if (ed.background !== (p.background || "")) data.background = ed.background
     if (ed.currentPhase !== (p.currentPhase || p.current_phase || "")) data.current_phase = ed.currentPhase
     if (ed.strategyNotes !== (p.strategyNotes || p.strategy_notes || "")) data.strategy_notes = ed.strategyNotes
@@ -420,7 +406,7 @@ async function loadAgentReports() {
 
 async function handleExport() { exporting.value=true; try { const res=await memoryApi.getInfoPackage(); if(res.code===200&&res.data) { const b=new Blob([typeof res.data==="string"?res.data:JSON.stringify(res.data,null,2)],{type:"application/json"}); const u=URL.createObjectURL(b); const a=document.createElement("a"); a.href=u;a.download="aethel-info-package-"+new Date().toISOString().split("T")[0]+".json"; a.click(); URL.revokeObjectURL(u) } else alert("暂无画像可导出") } catch { alert("导出失败") } finally { exporting.value=false } }
 
-async function handleImport(e) { const f=e.target.files?.[0]; if(!f) return; importMsg.value="导入中..."; try { const t=await f.text(); const res=await memoryApi.importInfoPackage(t); if(res.code===200) { importMsg.value="✅ 导入成功！"; loadProfile() } else importMsg.value="❌ "+(res.message||"导入失败") } catch { importMsg.value="❌ 文件格式错误" } setTimeout(()=>importMsg.value="",3000); if(fileInput.value) fileInput.value.value="" }
+async function handleImport(e) { const f=e.target.files?.[0]; if(!f) return; importMsg.value="导入中..."; try { const t=await f.text(); const isTxt = f.name.endsWith(".txt") || !t.trim().startsWith("{"); const res = isTxt ? await memoryApi.updateProfile({ summary: t }) : await memoryApi.importInfoPackage(t); if(res.code===200) { importMsg.value="✅ 导入成功！"; loadProfile() } else importMsg.value="❌ "+(res.message||"导入失败") } catch { importMsg.value="❌ 文件格式错误" } setTimeout(()=>importMsg.value="",3000); if(fileInput.value) fileInput.value.value="" }
 
 async function deleteAgentReport(r) { if(!confirm("确定删除？")) return; deletingId.value=r.report_id; try { await agentsApi.deleteReport(r.report_id); await loadAgentReports() } catch { alert("删除失败") } finally { deletingId.value=null } }
 
