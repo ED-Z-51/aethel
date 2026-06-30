@@ -26,38 +26,46 @@ function waitForBackend(url, timeoutMs = 60000) {
 
 app.whenReady().then(async () => {
   try {
-    // 1. 找到后端 jar
-    let jarPath;
-    if (app.isPackaged) {
-      // 打包后：jar 在 resources 目录
-      jarPath = path.join(process.resourcesPath, "backend.jar");
+    // 检查是否有 Vite 开发服务器在运行（热更新模式）
+    const viteRunning = await new Promise((resolve) => {
+      http.get("http://localhost:3000", (res) => resolve(true))
+        .on("error", () => resolve(false));
+    });
+
+    let frontendUrl;
+    if (viteRunning) {
+      // 开发模式：用 Vite 热更新服务器，改前端代码自动生效
+      frontendUrl = "http://localhost:3000";
+      console.log("检测到 Vite 开发服务器，启用热更新模式");
+      console.log("请确保后端也在运行: cd backend && mvn spring-boot:run");
     } else {
-      // 开发模式：指向 Maven 构建产物
-      jarPath = path.join(__dirname, "..", "backend", "target", "aethel-backend-0.1.0.jar");
-      // 如果 jar 不存在，尝试从项目根找
-      if (!fs.existsSync(jarPath)) {
+      // 生产模式：启动内嵌 jar
+      let jarPath;
+      if (app.isPackaged) {
+        jarPath = path.join(process.resourcesPath, "backend.jar");
+      } else {
         jarPath = path.join(__dirname, "..", "backend", "target", "aethel-backend-0.1.0.jar");
       }
+
+      if (!fs.existsSync(jarPath)) {
+        throw new Error("找不到 aethel-backend-0.1.0.jar，请先执行 cd backend && mvn package");
+      }
+
+      backendProcess = spawn("java", ["-jar", jarPath], {
+        stdio: "ignore",
+        windowsHide: true,
+      });
+
+      backendProcess.on("error", (err) => {
+        console.error("后端启动失败:", err.message);
+      });
+
+      await waitForBackend("http://localhost:8080/api/auth/login");
+      console.log("后端已就绪");
+      frontendUrl = "http://localhost:8080";
     }
 
-    if (!fs.existsSync(jarPath)) {
-      throw new Error("找不到后端程序 aethel-backend-0.1.0.jar，请先执行 mvn package");
-    }
-
-    // 2. 启动后端（隐藏控制台窗口）
-    backendProcess = spawn("java", ["-jar", jarPath], {
-      stdio: "ignore",
-      windowsHide: true,
-    });
-
-    backendProcess.on("error", (err) => {
-      console.error("后端启动失败:", err.message);
-    });
-
-    // 3. 等待后端就绪
-    await waitForBackend("http://localhost:8080/api/auth/login");
-
-    // 4. 创建主窗口
+    // 创建主窗口
     mainWindow = new BrowserWindow({
       width: 1400,
       height: 900,
@@ -72,7 +80,7 @@ app.whenReady().then(async () => {
       },
     });
 
-    mainWindow.loadURL("http://localhost:8080");
+    mainWindow.loadURL(frontendUrl);
     mainWindow.setTitle("以太伙伴 Aethel");
 
     // 5. 窗口关闭时杀掉后端
