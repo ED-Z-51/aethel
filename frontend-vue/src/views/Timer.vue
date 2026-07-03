@@ -172,6 +172,7 @@ import { ref, computed, onMounted, onUnmounted, watch } from "vue"
 import AppLayout from "@/components/AppLayout.vue"
 import { useAuthStore } from "@/store/index.js"
 import { timerApi, todoApi } from "@/api/index.js"
+import { playTimerBell } from "@/utils/helpers.js"
 
 const auth = useAuthStore()
 const isLoggedIn = computed(() => auth.isLoggedIn)
@@ -246,7 +247,10 @@ watch(() => timer.value?.status, () => {
   if (!timer.value || timer.value.status !== "running") return
   countdownInterval = setInterval(() => {
     remaining.value = Math.max(0, remaining.value - 1)
-    if (remaining.value <= 0) { fetchCurrent().then(() => fetchToday()) }
+    if (remaining.value <= 0) {
+      playTimerBell()
+      fetchCurrent().then(() => fetchToday())
+    }
   }, 1000)
 })
 
