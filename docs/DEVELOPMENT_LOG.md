@@ -1460,3 +1460,41 @@ def36a8 refactor(db): 移除adjustments表和所有相关代码（规划已转�
 
 ### Deferred Item
 - Add a complete optional `weekly_tasks` path from PrivateAgent planning output to `plan_tasks`, then verify the same weekly task appears consistently in Todo, Calendar, Timer selection, dashboard/report aggregation, and AI prompt snapshots.
+
+---
+
+## 2026-07-04 Session 37 — 次日生效方案 + Agent 报告时间修复 + 多项修复
+
+### 做了什么
+- **次日生效方案（核心修复）**：规划调整时旧任务不再物理删除，改为标记 `effective_end_date=today`。`TaskAggregationService` 按日期过滤任务，实现"当天按旧规划算，明天用新规划"的语义。被删除的阶段同样标记截止日期而非物理删除。涉及：`PlanTask` 实体新增字段、`schema.sql`/`migration.sql` 追加大列、`PlanningService.savePlanFromConversation()` 旧任务标记截止、`TaskAggregationService.getDailySnapshot()` 按日期过滤、`MemoryService.buildFullPrompt()` 同步过滤。
+
+- **Agent 报告时间修复**：`MemoryService.buildFullPrompt()` 渲染 Agent 报告时追加 `生成时间` 和 `统计周期`，避免 AI 误判报告为"6月中下旬"（实际是7月2日生成）。
+
+- **已完成改动（此前 Session 已提交）**：
+  - 番茄钟结束铃声（`playTimerBell`，三声叮）
+  - 测试文件编译错误修复（3 个测试文件构造器参数同步）
+  - `taskCompletionMapper.delete()` 移除（保留历史完成记录）
+
+### 决策记录
+- **次日生效 vs title 回退匹配**：选择次日生效方案。用户心智模型明确"今天用旧规划、明天用新规划"，title 模糊匹配可能导致日报不准确。
+- **被删除阶段不物理删除**：改为 `status=completed` + `effective_end_date=today`，保留历史完成记录供日历/仪表盘聚合。
+
+### 当前进度
+- 第一阶段：✅ 100%
+- 第二阶段：✅ 95%+
+- 第三阶段：⏳ ~10%
+- 新增 `plan_tasks.effective_end_date` 字段，已迁移本地 MySQL
+
+### 本次 git log
+```
+feat(plan): 次日生效方案 — 旧任务标记 effective_end_date=today 而非物理删除
+fix(memory): Agent 报告追加生成时间/统计周期，修复时间误判
+docs: 同步 schema/migration/DEVELOPMENT_LOG
+```
+
+### 下次开始前要了解的事
+1. 次日生效方案已上线：旧任务不再删除，标记 `effective_end_date=today`，`TaskAggregationService` 按日期过滤。
+2. Agent 报告现在在 Prompt 中显示生成时间，AI 不会再误判报告时段。
+3. 本地 MySQL 已执行 `ALTER TABLE plan_tasks ADD COLUMN effective_end_date`。
+4. 数据库迁移脚本 `migration.sql` 已追加该列的 ALTER TABLE。
+5. 当前未提交改动：6 个后端文件 + 1 个文档文件。

@@ -455,7 +455,9 @@ public class MemoryService {
                                     .append("\n");
                             // 进行中的阶段展示任务明细
                             if ("进行中".equals(status)) {
-                                List<PlanTask> allTasks = safeList(planTaskMapper.findByPhaseId(ph.getPhaseId()));
+                                List<PlanTask> allTasks = safeList(planTaskMapper.findByPhaseId(ph.getPhaseId())).stream()
+                                        .filter(t -> t.getEffectiveEndDate() == null || !t.getEffectiveEndDate().isBefore(today))
+                                        .toList();
                                 // 每日任务
                                 List<PlanTask> dailies = allTasks.stream()
                                         .filter(t -> "daily_recurring".equals(t.getTaskCategory()))
@@ -551,6 +553,10 @@ public class MemoryService {
 
                         sb.append("- Agent：").append(nullToEmpty(agent.getName())).append("（").append(nullToEmpty(agent.getRole())).append("）\n");
                         sb.append("  报告类型：").append(nullToEmpty(latest.getReportType())).append("\n");
+                        sb.append("  生成时间：").append(latest.getCreatedAt() != null ? latest.getCreatedAt().toLocalDate() : "未知").append("\n");
+                        if (latest.getPeriodStart() != null && latest.getPeriodEnd() != null) {
+                            sb.append("  统计周期：").append(latest.getPeriodStart()).append(" ~ ").append(latest.getPeriodEnd()).append("\n");
+                        }
 
                         if ("new".equals(latest.getStatus())) {
                             sb.append("  📌 状态：新报告（尚未讨论）\n");

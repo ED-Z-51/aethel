@@ -128,6 +128,10 @@ public class TaskAggregationService {
             List<PlanPhase> phases = safeList(planPhaseMapper.findActivePhasesByDate(plan.getPlanId(), date));
             for (PlanPhase phase : phases) {
                 List<PlanTask> tasks = safeList(planTaskMapper.findByPhaseId(phase.getPhaseId()));
+                // 次日生效：只查当天仍有效的任务（effective_end_date=NULL 或 >= 查询日期）
+                tasks = tasks.stream()
+                        .filter(t -> t.getEffectiveEndDate() == null || !t.getEffectiveEndDate().isBefore(date))
+                        .toList();
                 for (PlanTask task : tasks) {
                     String category = normalizeCategory(task);
                     if (!"daily_recurring".equals(category) && !"weekly".equals(category)) {

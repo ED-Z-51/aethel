@@ -143,6 +143,7 @@ CREATE TABLE `plan_tasks` (
   `weekly_schedule` varchar(50) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `weekly_target` int DEFAULT NULL,
   `weekly_completed` int DEFAULT '0',
+  `effective_end_date` date DEFAULT NULL COMMENT '有效截止日期（NULL=长期有效，规划调整时旧任务标记为当天，实现次日生效）',
   PRIMARY KEY (`task_id`),
   KEY `plan_id` (`plan_id`),
   KEY `idx_plan_tasks_phase_category` (`phase_id`,`task_category`),

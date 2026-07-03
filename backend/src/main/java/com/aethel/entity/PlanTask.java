@@ -79,4 +79,8 @@ public class PlanTask {
 
     /** 已完成的次数 */
     private Integer weeklyCompleted;
+
+    /** 有效截止日期（NULL=长期有效，有值=该日期后不再展示）。
+     *  规划调整时旧任务标记为当天，实现"次日生效"语义。 */
+    private LocalDate effectiveEndDate;
 }

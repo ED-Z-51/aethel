@@ -573,19 +573,17 @@ public class PlanningService {
                 String name = mapString(pd, "", "name");
                 if (!name.isEmpty()) newPhaseNames.add(name);
             }
-            // 删除不在新请求中的旧阶段（用户可能主动删除了某阶段）
+            // 不在新请求中的旧阶段 → 标记截止日期为今天（保留历史完成记录）
             for (PlanPhase op : oldPhases) {
                 if (!newPhaseNames.contains(op.getName())) {
                     List<PlanTask> oldTasks = planTaskMapper.findByPhaseId(op.getPhaseId());
+                    LocalDate effectiveEnd = LocalDate.now();
                     for (PlanTask ot : oldTasks) {
-                        try {
-                            taskCompletionMapper.delete(
-                                new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<com.aethel.entity.TaskCompletion>()
-                                    .eq(com.aethel.entity.TaskCompletion::getPlanTaskId, ot.getTaskId()));
-                        } catch (Exception ignored) {}
-                        planTaskMapper.deleteById(ot.getTaskId());
+                        ot.setEffectiveEndDate(effectiveEnd);
+                        planTaskMapper.updateById(ot);
                     }
-                    planPhaseMapper.deleteById(op.getPhaseId());
+                    op.setStatus("completed");
+                    planPhaseMapper.updateById(op);
                 }
             }
 
@@ -633,10 +631,13 @@ public class PlanningService {
                 planPhaseMapper.insert(phase);
             } else {
                 planPhaseMapper.updateById(phase);
-                // 清空该阶段的旧任务（保留 task_completions 历史，供仪表盘/报表按日期聚合）
+                // 旧任务标记截止日期为今天（次日生效：当天仍按旧规划算，明天用新任务）
+                // 保留 task_id + task_completions，供仪表盘/报表按日期聚合历史完成记录
                 List<PlanTask> oldTasks = planTaskMapper.findByPhaseId(phase.getPhaseId());
+                LocalDate effectiveEnd = LocalDate.now();
                 for (PlanTask ot : oldTasks) {
-                    planTaskMapper.deleteById(ot.getTaskId());
+                    ot.setEffectiveEndDate(effectiveEnd);
+                    planTaskMapper.updateById(ot);
                 }
             }
             String pid = phase.getPhaseId();

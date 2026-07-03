@@ -37,6 +37,11 @@ ALTER TABLE task_change_log ADD COLUMN plan_version VARCHAR(10) DEFAULT NULL COM
 ALTER TABLE task_completions ADD COLUMN plan_id VARCHAR(36) DEFAULT NULL COMMENT '任务所属规划ID快照' AFTER plan_task_id;
 ALTER TABLE task_completions ADD COLUMN plan_version VARCHAR(10) DEFAULT NULL COMMENT '任务所属规划版本快照' AFTER plan_id;
 
+-- 2026-07-03: plan_tasks 新增 effective_end_date 列（"次日生效"方案）
+-- 规划调整时旧任务标记当天为截止日，新任务不设值（NULL=长期有效）
+-- TaskAggregationService 按日期过滤：effective_end_date IS NULL OR effective_end_date >= 查询日期
+ALTER TABLE plan_tasks ADD COLUMN effective_end_date DATE DEFAULT NULL COMMENT '有效截止日期，NULL=长期有效，有值=该日期后不再用于日报/日历统计';
+
 -- ============================================================
 -- daily_reports 表：日报历史
 -- ============================================================
