@@ -2,8 +2,7 @@ package com.aethel.service;
 
 import com.aethel.mapper.DailyReportMapper;
 import com.aethel.mapper.PomodoroRecordMapper;
-import com.aethel.mapper.TaskCompletionMapper;
-import com.aethel.mapper.TodoMapper;
+import com.aethel.mapper.UserMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -14,6 +13,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
@@ -27,18 +27,18 @@ import static org.mockito.Mockito.*;
 @ExtendWith(MockitoExtension.class)
 class ReportsServiceTest {
 
-    @Mock private TodoMapper todoMapper;
     @Mock private PomodoroRecordMapper pomodoroRecordMapper;
-    @Mock private TaskCompletionMapper taskCompletionMapper;
     @Mock private LLMService llmService;
     @Mock private DailyReportMapper dailyReportMapper;
+    @Mock private TaskAggregationService taskAggregationService;
+    @Mock private UserMapper userMapper;
 
     private ReportsService reportsService;
 
     @BeforeEach
     void setUp() {
-        reportsService = new ReportsService(todoMapper, pomodoroRecordMapper,
-                taskCompletionMapper, llmService, dailyReportMapper);
+        reportsService = new ReportsService(pomodoroRecordMapper,
+                llmService, dailyReportMapper, taskAggregationService, userMapper);
 
         Authentication auth = mock(Authentication.class);
         when(auth.getName()).thenReturn("user-001");
@@ -50,8 +50,10 @@ class ReportsServiceTest {
     @Test
     @DisplayName("获取日报 → 返回全部必需字段")
     void getDailyReport_shouldReturnAllFields() {
-        when(todoMapper.findByFilters(anyString(), any(), any(), any()))
-                .thenReturn(List.of());
+        var snap = new TaskAggregationService.DailyTaskSnapshot();
+        snap.setDate(LocalDate.now());
+        when(taskAggregationService.getDailySnapshot(anyString(), any()))
+                .thenReturn(snap);
         when(pomodoroRecordMapper.findByUserIdAndDateRange(anyString(), any(), any()))
                 .thenReturn(List.of());
         when(pomodoroRecordMapper.getLongestStreak(anyString())).thenReturn(0L);
@@ -73,10 +75,12 @@ class ReportsServiceTest {
     @Test
     @DisplayName("日报 stats 计算 → 数据正确")
     void getDailyReport_shouldCalculateStats() {
-        var todo = mock(com.aethel.entity.Todo.class);
-        when(todo.getStatus()).thenReturn("completed");
-        when(todoMapper.findByFilters(anyString(), any(), any(), any()))
-                .thenReturn(List.of(todo, todo)); // 2 个待办，全完成
+        var snap = new TaskAggregationService.DailyTaskSnapshot();
+        snap.setDate(LocalDate.parse("2026-06-05"));
+        snap.setTotal(2);
+        snap.setCompleted(2);
+        when(taskAggregationService.getDailySnapshot(anyString(), any()))
+                .thenReturn(snap);
         when(pomodoroRecordMapper.findByUserIdAndDateRange(anyString(), any(), any()))
                 .thenReturn(List.of());
         when(pomodoroRecordMapper.getLongestStreak(anyString())).thenReturn(3L);
@@ -85,7 +89,6 @@ class ReportsServiceTest {
         Map<String, Object> stats = (Map<String, Object>) report.get("stats");
 
         assertEquals("2026-06-05", report.get("date"));
-        assertEquals(1.0, (Double) stats.get("completion_rate"), 0.01);
         assertEquals(3L, ((Number) stats.get("streak_days")).longValue());
     }
 

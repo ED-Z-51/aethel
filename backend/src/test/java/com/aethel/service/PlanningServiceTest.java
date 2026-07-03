@@ -62,7 +62,7 @@ class PlanningServiceTest {
         GeneratePlanRequest request = new GeneratePlanRequest();
         request.setGoal("考研英语");
         request.setDurationWeeks(12);
-        request.setDailyHours(3);
+        request.setDailyHours(3.0);
 
         // v2.2: 两次 LLM 调用 - 第一次生成规划，第二次分类（按返回顺序区分）
         String planJson = """
@@ -121,7 +121,7 @@ class PlanningServiceTest {
         GeneratePlanRequest request = new GeneratePlanRequest();
         request.setGoal("测试");
         request.setDurationWeeks(4);
-        request.setDailyHours(2);
+        request.setDailyHours(2.0);
 
         assertThrows(RuntimeException.class, () ->
                 planningService.generatePlan(request, "user-001"));

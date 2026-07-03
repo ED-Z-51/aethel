@@ -633,14 +633,9 @@ public class PlanningService {
                 planPhaseMapper.insert(phase);
             } else {
                 planPhaseMapper.updateById(phase);
-                // 清空该阶段的旧任务，准备重新写入
+                // 清空该阶段的旧任务（保留 task_completions 历史，供仪表盘/报表按日期聚合）
                 List<PlanTask> oldTasks = planTaskMapper.findByPhaseId(phase.getPhaseId());
                 for (PlanTask ot : oldTasks) {
-                    try {
-                        taskCompletionMapper.delete(
-                            new com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<com.aethel.entity.TaskCompletion>()
-                                .eq(com.aethel.entity.TaskCompletion::getPlanTaskId, ot.getTaskId()));
-                    } catch (Exception ignored) {}
                     planTaskMapper.deleteById(ot.getTaskId());
                 }
             }
