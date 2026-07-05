@@ -221,7 +221,15 @@ async function handleStart() {
   actionRef.value = false
   if (res.code === 200 && res.data) { timer.value = res.data; remaining.value = res.data.remaining_seconds; showForm.value = false }
 }
-async function handlePause() { if (!timer.value) return; actionRef.value = true; const res = await timerApi.pause(timer.value.timer_id); actionRef.value = false; if (res.code === 200 && res.data) { timer.value = res.data; remaining.value = res.data.remaining_seconds } }
+async function handlePause() {
+  if (!timer.value) return
+  // 清除本地倒计时，防止 pause 期间仍递减 remaining
+  if (countdownInterval) { clearInterval(countdownInterval); countdownInterval = null }
+  actionRef.value = true
+  const res = await timerApi.pause(timer.value.timer_id)
+  actionRef.value = false
+  if (res.code === 200 && res.data) { timer.value = res.data; remaining.value = res.data.remaining_seconds }
+}
 async function handleResume() { if (!timer.value) return; actionRef.value = true; const res = await timerApi.resume(timer.value.timer_id); actionRef.value = false; if (res.code === 200 && res.data) { timer.value = res.data; remaining.value = res.data.remaining_seconds } }
 async function handleComplete() { if (!timer.value) return; actionRef.value = true; await timerApi.complete(timer.value.timer_id); actionRef.value = false; timer.value = null; remaining.value = 0; taskName.value = ""; fetchToday() }
 async function handleCancel() { if (!timer.value) return; actionRef.value = true; await timerApi.complete(timer.value.timer_id); actionRef.value = false; timer.value = null; remaining.value = 0; taskName.value = ""; duration.value = 25; fetchToday() }
