@@ -719,6 +719,68 @@ public class AgentController {
         }
     }
 
+    @Operation(summary = "提取日报最终版", description = "根据当前对话（初始日报+用户反馈+AI修正），生成最终版日报并返回。")
+    @PostMapping("/daily-review/extract")
+    public ApiResponse<?> extractDailyReview(@RequestBody Map<String, Object> request) {
+        try {
+            String userId = SecurityContextHolder.getContext().getAuthentication().getName();
+            String conversationId = (String) request.getOrDefault("conversation_id", "");
+            if (conversationId == null || conversationId.isBlank()) {
+                conversationId = (String) request.getOrDefault("conversationId", "");
+            }
+            if (conversationId.isBlank()) {
+                return ApiResponse.error("conversation_id 不能为空");
+            }
+
+            // 1. 读取对话历史
+            List<ChatMessage> messages = memoryService.getConversationMessages(conversationId, userId);
+            if (messages.isEmpty()) {
+                return ApiResponse.error("对话历史为空，请先生成初始日报");
+            }
+
+            // 2. 构建提取 prompt
+            StringBuilder conversationText = new StringBuilder();
+            for (ChatMessage msg : messages) {
+                String role = "assistant".equals(msg.getRole()) ? "AI" : "用户";
+                conversationText.append(role).append("：").append(msg.getContent()).append("\n\n");
+            }
+
+            String extractPrompt = "你是一个日报整理助手。以下是用户和 AI 关于今日日报的完整对话，包含初始日报、用户反馈、AI 修正回复。\n\n"
+                    + "请根据全部对话内容，输出**最终版日报**。要求：\n"
+                    + "1. 包含三部分：今日执行、发现的问题、下一步建议\n"
+                    + "2. 必须体现用户反馈后被采纳的修正内容\n"
+                    + "3. 用合理的 markdown 格式输出\n"
+                    + "4. 不要包含「根据对话」这类引用式表述，直接输出日报正文\n\n"
+                    + "对话记录：\n" + conversationText;
+
+            // 3. 调 LLM 合成最终版
+            String llmReply = llmService.chatWithSystem(userId, extractPrompt,
+                    "请根据对话记录生成最终版日报");
+
+            // 4. 清理可能的 SAVE_PLAN 残留
+            int spStart = llmReply.indexOf("[SAVE_PLAN]");
+            if (spStart != -1) {
+                llmReply = llmReply.substring(0, spStart).trim();
+            }
+
+            String reportTitle = "📅 " + LocalDate.now() + " 日报（最终版）\n\n";
+            String finalReply = reportTitle + llmReply;
+
+            // 5. 保存到 chat_messages（作为 assistant 消息）
+            memoryService.saveMessage(userId, conversationId, "assistant", finalReply);
+
+            // 6. 返回给前端
+            return ApiResponse.success(Map.of(
+                    "reply", finalReply,
+                    "conversation_id", conversationId
+            ));
+
+        } catch (Exception e) {
+            log.error("extract-daily-review 失败: {}", e.getMessage(), e);
+            return ApiResponse.error("提取日报失败: " + e.getMessage());
+        }
+    }
+
     /*
      * 防重复点击锁（ConcurrentHashMap 保证线程安全）
      * 日报生成需要调 LLM，耗时可能 10s+，防止用户连续点击多次

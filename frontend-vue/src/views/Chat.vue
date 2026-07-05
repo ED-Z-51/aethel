@@ -113,17 +113,24 @@
                 <svg v-else class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
                 确认AI规划
               </button>
-              <button v-if="!dailyReviewActive" @click="handleDailyReport" :disabled="reportLoading || sending"
+              <!-- 日报三态按钮：总结日报 / 确认日报 / 提取日报 -->
+              <button v-if="dailyReviewPhase === 'idle'" @click="handleDailyReport" :disabled="reportLoading || sending"
                 class="flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs border border-border hover:bg-muted transition-colors disabled:opacity-30">
                 <svg v-if="reportLoading" class="h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" stroke-dasharray="32"/></svg>
                 <svg v-else class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9a2 2 0 0 1 2-2h2"/></svg>
                 总结日报
               </button>
-              <button v-if="dailyReviewActive && dailyReportData" @click="handleFinalizeDailyReport" :disabled="finalizing"
+              <button v-if="dailyReviewPhase === 'report' && dailyReportData" @click="handleFinalizeDailyReport" :disabled="finalizing"
                 class="flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs bg-green-600 text-white hover:bg-green-700 disabled:opacity-50">
                 <svg v-if="finalizing" class="h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" stroke-dasharray="32"/></svg>
                 <svg v-else class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
                 确认日报
+              </button>
+              <button v-if="dailyReviewPhase === 'extract'" @click="handleExtractDailyReport" :disabled="extractLoading || sending"
+                class="flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs border border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100 dark:border-amber-700 dark:bg-amber-950/30 dark:text-amber-400 disabled:opacity-50">
+                <svg v-if="extractLoading" class="h-3.5 w-3.5 animate-spin" viewBox="0 0 24 24" fill="none"><circle cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" stroke-dasharray="32"/></svg>
+                <svg v-else class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                提取日报
               </button>
             </div>
             <div class="flex gap-2">
@@ -159,6 +166,8 @@ const pendingDraft = ref(null); const pendingSupplement = ref(null)
 const lastUpdated = ref(null); const extractLoading = ref(false)
 const reportLoading = ref(false); const finalizing = ref(false)
 const dailyReviewActive = ref(false); const dailyReportData = ref(null)
+// 日报三态: 'idle' | 'report'(确认日报) | 'extract'(提取日报)
+const dailyReviewPhase = ref('idle')
 const messagesEndRef = ref(null); let nextId = 1
 
 // pendingDraft 持久化
@@ -226,6 +235,10 @@ async function handleSend(text) {
   if (pendingDraft.value && (msg === "确认" || msg === "确认规划")) {
     try { await confirmPlan(); input.value = "" } catch {}
     return
+  }
+  // 日报三态：用户发了消息 → 确认日报 → 提取日报
+  if (dailyReviewPhase.value === 'report') {
+    dailyReviewPhase.value = 'extract'
   }
   messages.value.push({ id: nextId++, role: "user", content: msg }); sending.value = true
   try {
@@ -310,7 +323,7 @@ async function handleExtractPlan() {
 }
 
 async function handleDailyReport() {
-  if (reportLoading.value) return; reportLoading.value = true; dailyReviewActive.value = true
+  if (reportLoading.value) return; reportLoading.value = true; dailyReviewActive.value = true; dailyReviewPhase.value = 'report'
   try {
     const res = await agentApi.dailyReview()
     if (res.code === 200 && res.data) {
@@ -324,26 +337,50 @@ async function handleDailyReport() {
         messages.value.push({ id: nextId++, role: "assistant", content: fb.join("\n") })
       }
     } else {
-      messages.value.push({ id: nextId++, role: "assistant", content: "暂无今日报告数据。" }); dailyReviewActive.value = false
+      messages.value.push({ id: nextId++, role: "assistant", content: "暂无今日报告数据。" }); dailyReviewActive.value = false; dailyReviewPhase.value = 'idle'
     }
-  } catch { messages.value.push({ id: nextId++, role: "assistant", content: "获取日报失败，请稍后再试。" }); dailyReviewActive.value = false }
+  } catch { messages.value.push({ id: nextId++, role: "assistant", content: "获取日报失败，请稍后再试。" }); dailyReviewActive.value = false; dailyReviewPhase.value = 'idle' }
   finally { reportLoading.value = false; scrollToBottom() }
+}
+
+async function handleExtractDailyReport() {
+  if (!conv.currentId || extractLoading.value) return
+  extractLoading.value = true
+  try {
+    const res = await agentApi.extractDailyReview({ conversation_id: conv.currentId })
+    if (res.code === 200 && res.data?.reply) {
+      // 以消息形式推入对话
+      messages.value.push({ id: nextId++, role: "assistant", content: res.data.reply })
+      // 更新 dailyReportData 供确认按钮使用
+      dailyReportData.value = { reply: res.data.reply, json_data: {} }
+      // 切换到确认日报
+      dailyReviewPhase.value = 'report'
+      loadConversationList()
+    } else {
+      messages.value.push({ id: nextId++, role: "assistant", content: "提取日报失败：" + (res.message || "请稍后再试") })
+    }
+  } catch {
+    messages.value.push({ id: nextId++, role: "assistant", content: "提取日报失败，请稍后再试。" })
+  }
+  finally { extractLoading.value = false; scrollToBottom() }
 }
 
 async function handleFinalizeDailyReport() {
   if (!dailyReportData.value || finalizing.value) return
   finalizing.value = true
   try {
+    // 如果有提取后的最终版 reply，用它保存；否则用初始版
+    const replyText = dailyReportData.value.reply || ""
     const res = await agentApi.finalizeDailyReview({
-      reply: dailyReportData.value.reply,
-      json_data: dailyReportData.value.json_data,
+      reply: replyText,
+      json_data: dailyReportData.value.json_data || {},
       adjustment_summary: "日报确认",
       conversation_id: conv.currentId,
     })
     if (res.code === 200 && res.data?.saved) {
       const infoText = res.data.info_package_updated ? "个人档案已更新。" : "个人档案更新未完成，请稍后再试或继续对话触发更新。"
       messages.value.push({ id: nextId++, role: "assistant", content: "✅ 日报已保存！" + infoText })
-      dailyReportData.value = null; dailyReviewActive.value = false
+      dailyReportData.value = null; dailyReviewActive.value = false; dailyReviewPhase.value = 'idle'
     } else { messages.value.push({ id: nextId++, role: "assistant", content: "保存日报失败，请稍后再试。" }) }
   } catch { messages.value.push({ id: nextId++, role: "assistant", content: "保存日报失败，请稍后再试。" }) }
   finally { finalizing.value = false; scrollToBottom() }

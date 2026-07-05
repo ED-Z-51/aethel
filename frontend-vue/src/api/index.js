@@ -134,6 +134,7 @@ export const agentApi = {
   dailyReview() { return post("/agent/daily-review", {}, 200000) },
   processDailyReview(data) { return post("/agent/daily-review/process", data, 200000) },
   finalizeDailyReview(data) { return post("/agent/daily-review/finalize", data) },
+  extractDailyReview(data) { return post("/agent/daily-review/extract", data, 200000) },
 }
 
 // ========== 规划管理 API ==========
