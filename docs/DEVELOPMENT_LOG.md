@@ -1498,3 +1498,58 @@ docs: 同步 schema/migration/DEVELOPMENT_LOG
 3. 本地 MySQL 已执行 `ALTER TABLE plan_tasks ADD COLUMN effective_end_date`。
 4. 数据库迁移脚本 `migration.sql` 已追加该列的 ALTER TABLE。
 5. 当前未提交改动：6 个后端文件 + 1 个文档文件。
+
+---
+
+## 2026-07-06 Session 38 — 四项修复：阶段过滤/番茄钟暂停/日报三态/连续多天任务
+
+### 做了什么
+
+**Issue 1 — 规划调整后旧阶段不展示（getCurrentPlan 过滤）**
+- `PlanningService.getCurrentPlan()` 只返回 `plan_version == 当前版本` 的阶段
+- 旧版本阶段保留在数据库中供历史查询，不再混入规划主页
+
+**Issue 2 — 番茄钟暂停后仍在计时（前端竞态条件）**
+- `Timer.vue handlePause()` 先清除本地 `countdownInterval` 再调后端 API
+- 消除暂停期间本地倒计时与后端轮询的竞态条件
+
+**Issue 3 — 日报三态按钮 + 提取日报端点（核心改动）**
+- 新增 `POST /api/agent/daily-review/extract` 端点：
+  - 读取对话历史 → LLM 合成最终版日报 → 保存到 `chat_messages` → 返回
+- `Chat.vue` 日报按钮三态循环：
+  - `idle` → 总结日报
+  - `report` → 确认日报
+  - `extract` → 提取日报
+- 转换规则：总结日报→(用户发消息)→提取日报→(提取)→确认日报→(又发消息)→提取日报
+- 提取后的日报以 assistant 消息返回，私有 Agent 可在后续对话中读取
+
+**Issue 4 — 日历创建连续多天任务**
+- 数据库 `todos` 表新增 `start_date` 列
+- 后端 `TodoController/TodoService` 支持 `start_date` 参数
+- `TodoMapper.findByFilters` 支持日期范围查询（`start_date <= date <= due_date`）
+- 前端 `Calendar.vue` 创建弹窗新增"起始日期"字段，默认与截止日期相同
+
+**深色模式优化**
+- `globals.css` 深色主题色值从深蓝色（hsl 222.2）改为纯黑灰色（hsl 0 0%）
+
+### 决策记录
+- **日报提取方案**：采用三态按钮 + 消息返回。提取的日报存入 chat_messages，后续对话私有 Agent 可通过 System Prompt 读取，相比后端静默合成更有透明度和可修正性。
+- **连续任务方案**：todos 表新增 start_date，查询时用 `start_date <= date <= due_date` 条件纳入日历/Todo列表。
+
+### 当前进度
+- 第一阶段（基础功能）：✅ 100%
+- 第二阶段（产品形态对齐）：✅ 95%+
+- 第三阶段（体验增强）：⏳ ~10%
+
+### 本次 git log
+```
+9d14937 feat(calendar): todos支持连续多天任务（start_date+due_date）
+f661748 feat(daily-report): 日报三态按钮 + 提取日报端点
+b5b9277 fix(plan): getCurrentPlan过滤旧版本阶段，仅显示当前规划版本
+```
+
+### 下次开始前要了解的事
+1. `todos.start_date` 列已在本地 MySQL 中创建，迁移脚本已追加
+2. 日报三态循环：总结日报 → 确认日报 → (用户发消息) → 提取日报 → (提取) → 确认日报
+3. 提取日报的回复保存在 chat_messages 中，私有 Agent 可读取
+4. 日历创建任务时多了一个「起始日期」字段，默认与截止日期相同，修改后可创建跨天任务
