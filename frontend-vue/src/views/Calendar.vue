@@ -150,6 +150,8 @@
           </select>
           <label class="text-xs text-muted-foreground block mb-1">预计时长（分钟，选填）</label>
           <input v-model="newTodoMinutes" type="number" min="0" step="5" placeholder="0" class="w-full px-4 py-2.5 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring mb-3" />
+          <label class="text-xs text-muted-foreground block mb-1">起始日期</label>
+          <input v-model="newTodoStartDate" type="date" class="w-full px-4 py-2.5 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring mb-3" />
           <label class="text-xs text-muted-foreground block mb-1">截止日期</label>
           <input v-model="newTodoDate" type="date" class="w-full px-4 py-2.5 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring mb-4" />
           <div class="flex gap-2">
@@ -205,7 +207,7 @@ const todayStr = getLocalDateStr()
 const selectedDay = ref(null); const dayTodos = ref([])
 const togglingIds = ref(new Set())
 const creatingDate = ref(null); const newTodoTitle = ref(""); const newTodoPriority = ref("P1")
-const newTodoStage = ref(""); const newTodoDate = ref(""); const newTodoMinutes = ref("")
+const newTodoStage = ref(""); const newTodoDate = ref(""); const newTodoStartDate = ref(""); const newTodoMinutes = ref("")
 const editingTodo = ref(null); const editTodoTitle = ref(""); const editTodoMinutes = ref("")
 const deletingDailyTask = ref(null)
 const weekDays = ["日","一","二","三","四","五","六"]
@@ -298,6 +300,7 @@ function openCreateTodo(dateStr) {
   newTodoPriority.value = "P1"
   newTodoStage.value = ""
   newTodoDate.value = dateStr
+  newTodoStartDate.value = dateStr
   newTodoMinutes.value = ""
 }
 
@@ -306,16 +309,18 @@ async function handleCreateTodo() {
   try {
     const minutes = parseInt(newTodoMinutes.value) || 0
     const dueDate = newTodoDate.value || creatingDate.value
+    const startDate = newTodoStartDate.value || dueDate
     await todoApi.create({
       title: newTodoTitle.value.trim(),
       priority: newTodoPriority.value,
       stage: newTodoStage.value || undefined,
       source: "manual",
       due_date: dueDate,
+      start_date: startDate !== dueDate ? startDate : undefined,
       estimated_minutes: minutes > 0 ? String(minutes) : undefined,
     })
     creatingDate.value = null; newTodoTitle.value = ""; newTodoPriority.value = "P1"
-    newTodoStage.value = ""; newTodoDate.value = ""; newTodoMinutes.value = ""
+    newTodoStage.value = ""; newTodoDate.value = ""; newTodoStartDate.value = ""; newTodoMinutes.value = ""
     selectedDay.value = dueDate
     const res = await calendarApi.getPhases()
     if (res.data) { data.value = res.data; refreshDayTodos(res.data) }

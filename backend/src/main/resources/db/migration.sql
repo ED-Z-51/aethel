@@ -42,6 +42,10 @@ ALTER TABLE task_completions ADD COLUMN plan_version VARCHAR(10) DEFAULT NULL CO
 -- TaskAggregationService 按日期过滤：effective_end_date IS NULL OR effective_end_date >= 查询日期
 ALTER TABLE plan_tasks ADD COLUMN effective_end_date DATE DEFAULT NULL COMMENT '有效截止日期，NULL=长期有效，有值=该日期后不再用于日报/日历统计';
 
+-- 2026-07-06: todos 新增 start_date 列（支持连续多天任务）
+-- start_date + due_date 构成日期范围，默认为 NULL（=仅当天）
+ALTER TABLE todos ADD COLUMN start_date DATE DEFAULT NULL COMMENT '起始日期，与due_date配合支持连续多天任务' AFTER due_date;
+
 -- ============================================================
 -- daily_reports 表：日报历史
 -- ============================================================

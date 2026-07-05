@@ -32,7 +32,7 @@ public class TodoService {
     @Transactional
     public ApiResponse<?> createTodo(String title, String priority, String stage,
                                       String source, String planTaskId, LocalDate dueDate,
-                                      Integer estimatedMinutes) {
+                                      Integer estimatedMinutes, LocalDate startDate) {
         String userId = getCurrentUserId();
 
         Todo todo = new Todo();
@@ -44,13 +44,17 @@ public class TodoService {
         todo.setPlanTaskId(planTaskId);
         todo.setStatus("pending");
         todo.setDueDate(dueDate);
+        todo.setStartDate(startDate);
         todo.setEstimatedMinutes(estimatedMinutes != null ? estimatedMinutes : 0);
         todo.setCreatedAt(LocalDateTime.now());
         todoMapper.insert(todo);
 
+        String dateInfo = (startDate != null && !startDate.equals(dueDate))
+                ? " (起始:" + startDate + ", 截止:" + dueDate + ")"
+                : (dueDate != null ? " (日期:" + dueDate + ")" : "");
         String src = "manual".equals(source) ? "todo" : "calendar";
         taskChangeLogService.record("todo", todo.getTodoId(), "create", null,
-                "新增待办: " + title + (dueDate != null ? " (日期:" + dueDate + ")" : ""), src);
+                "新增待办: " + title + dateInfo, src);
         return ApiResponse.success("创建成功", toMap(todo));
     }
 

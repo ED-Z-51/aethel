@@ -34,7 +34,10 @@ public interface TodoMapper extends BaseMapper<Todo> {
             "SELECT * FROM todos WHERE user_id = #{userId}" +
             "<if test='status != null and status != \"all\"'> AND status = #{status}</if>" +
             "<if test='source != null and source != \"all\"'> AND source = #{source}</if>" +
-            "<if test='date != null'> AND due_date = #{date}</if>" +
+            "<if test='date != null'> AND (" +
+            "  due_date = #{date}" +
+            "  OR (start_date IS NOT NULL AND start_date &lt;= #{date} AND due_date &gt;= #{date})" +
+            ")</if>" +
             " ORDER BY " +
             "  CASE priority WHEN 'P0' THEN 0 WHEN 'P1' THEN 1 ELSE 2 END, " +
             "  created_at DESC" +

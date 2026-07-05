@@ -291,6 +291,7 @@ CREATE TABLE `todos` (
   `plan_task_id` varchar(36) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
   `status` varchar(20) COLLATE utf8mb4_unicode_ci DEFAULT 'pending',
   `due_date` date DEFAULT NULL,
+  `start_date` date DEFAULT NULL COMMENT '起始日期，与due_date配合支持连续多天任务',
   `estimated_minutes` int DEFAULT '0' COMMENT '预计时长（分钟），0表示未设置',
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `completed_at` timestamp NULL DEFAULT NULL,

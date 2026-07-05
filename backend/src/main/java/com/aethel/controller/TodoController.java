@@ -26,7 +26,7 @@ public class TodoController {
 
     private final TodoService todoService;
 
-    @Operation(summary = "创建待办", description = "创建一个新的待办事项。支持设置优先级、阶段、来源等。")
+    @Operation(summary = "创建待办", description = "创建一个新的待办事项。支持设置优先级、阶段、来源、起始日期和截止日期。")
     @PostMapping
     public ApiResponse<?> createTodo(@RequestBody Map<String, String> request) {
         String title = request.get("title");
@@ -38,14 +38,21 @@ public class TodoController {
             String em = request.get("estimated_minutes");
             if (em != null && !em.isBlank()) estimatedMinutes = Integer.parseInt(em);
         } catch (NumberFormatException ignored) {}
+        LocalDate dueDate = request.get("due_date") != null ? LocalDate.parse(request.get("due_date")) : null;
+        LocalDate startDate = null;
+        String sd = request.get("start_date");
+        if (sd != null && !sd.isBlank()) {
+            startDate = LocalDate.parse(sd);
+        }
         return todoService.createTodo(
             title,
             request.get("priority"),
             request.get("stage"),
             request.get("source"),
             request.get("plan_task_id"),
-            request.get("due_date") != null ? LocalDate.parse(request.get("due_date")) : null,
-            estimatedMinutes
+            dueDate,
+            estimatedMinutes,
+            startDate
         );
     }
 

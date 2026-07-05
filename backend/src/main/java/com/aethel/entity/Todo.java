@@ -49,6 +49,9 @@ public class Todo {
     /** 截止日期 */
     private LocalDate dueDate;
 
+    /** 起始日期（与 dueDate 配合支持连续多天任务，NULL 则与 dueDate 相同） */
+    private LocalDate startDate;
+
     /** 预计时长（分钟），0 表示未设置 */
     private Integer estimatedMinutes;
 
