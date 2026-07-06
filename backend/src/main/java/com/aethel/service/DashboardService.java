@@ -134,8 +134,14 @@ public class DashboardService {
         if (plans.isEmpty()) {
             return List.of();
         }
+        Plan plan = plans.get(0);
+        String currentVersion = plan.getVersion();
         List<Map<String, Object>> result = new ArrayList<>();
-        for (PlanPhase phase : planPhaseMapper.findByPlanId(plans.get(0).getPlanId())) {
+        for (PlanPhase phase : planPhaseMapper.findByPlanId(plan.getPlanId())) {
+            // 只返回当前规划版本的阶段
+            if (currentVersion != null && !currentVersion.equals(phase.getPlanVersion())) {
+                continue;
+            }
             Map<String, Object> item = new LinkedHashMap<>();
             item.put("name", phase.getName() != null ? phase.getName() : "");
             item.put("progress", phase.getProgress() != null ? phase.getProgress().doubleValue() : 0.0);

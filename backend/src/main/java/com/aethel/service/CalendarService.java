@@ -42,7 +42,17 @@ public class CalendarService {
             return Map.of("phases", List.of(), "milestones", List.of(), "daily_tasks", List.of());
         }
         Plan activePlan = plans.get(0);
-        List<PlanPhase> phases = planPhaseMapper.findByPlanId(activePlan.getPlanId());
+        String currentVersion = activePlan.getVersion();
+        List<PlanPhase> allPhases = planPhaseMapper.findByPlanId(activePlan.getPlanId());
+        // 只取当前规划版本的阶段
+        List<PlanPhase> phases;
+        if (currentVersion != null) {
+            phases = allPhases.stream()
+                    .filter(p -> currentVersion.equals(p.getPlanVersion()))
+                    .collect(java.util.stream.Collectors.toList());
+        } else {
+            phases = allPhases;
+        }
         List<PlanTask> allTasks = planTaskMapper.findByPlanId(activePlan.getPlanId()); // 一次性查出所有任务
         Map<String, List<PlanTask>> tasksByPhase = allTasks.stream()                   // 按 phaseId 分组
                 .collect(java.util.stream.Collectors.groupingBy(PlanTask::getPhaseId));
@@ -369,7 +379,12 @@ public class CalendarService {
         }
 
         // 阶段过渡节点（从已有阶段计算）
+        String currentVersion = plan.getVersion();
         for (PlanPhase phase : planPhaseMapper.findByPlanId(plan.getPlanId())) {
+            // 只取当前规划版本的阶段
+            if (currentVersion != null && !currentVersion.equals(phase.getPlanVersion())) {
+                continue;
+            }
             if (phase.getEndDate() != null && phase.getStartDate() != null) {
                 // 阶段结束前3天标记为过渡提醒
                 LocalDate transitionDate = phase.getEndDate().minusDays(3);

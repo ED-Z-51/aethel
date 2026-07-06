@@ -117,19 +117,21 @@ public class TimerService {
             return ApiResponse.error(409, "番茄钟不在运行中状态");
         }
 
-        int elapsed = (int) Duration.between(timer.getStartTime(), LocalDateTime.now()).getSeconds();
+        // 累计已用时间：之前存储的 + 本轮从 startTime 到现在的秒数
+        int additionalElapsed = (int) Duration.between(timer.getStartTime(), LocalDateTime.now()).getSeconds();
+        int totalElapsed = timer.getElapsedSeconds() + additionalElapsed;
 
         timer.setStatus("paused");
-        timer.setElapsedSeconds(elapsed);
+        timer.setElapsedSeconds(totalElapsed);
         timerMapper.updateById(timer);
 
-        int remaining = timer.getDurationMinutes() * 60 - elapsed;
+        int remaining = timer.getDurationMinutes() * 60 - totalElapsed;
 
         return ApiResponse.success(Map.of(
             "timer_id", timerId,
             "task_name", timer.getTaskName(),
             "status", "paused",
-            "elapsed_seconds", elapsed,
+            "elapsed_seconds", totalElapsed,
             "remaining_seconds", Math.max(0, remaining)
         ));
     }
@@ -157,6 +159,8 @@ public class TimerService {
         int remaining = timer.getDurationMinutes() * 60 - timer.getElapsedSeconds();
 
         timer.setStatus("running");
+        // 重置 startTime 为当前时间，后续计时基于本轮恢复点
+        timer.setStartTime(LocalDateTime.now());
         // 重新计算结束时间：当前时间 + 剩余秒数
         timer.setEndTime(LocalDateTime.now().plusSeconds(Math.max(0, remaining)));
         timerMapper.updateById(timer);
@@ -197,7 +201,9 @@ public class TimerService {
         if ("paused".equals(timer.getStatus())) {
             elapsed = timer.getElapsedSeconds();
         } else {
-            elapsed = (int) Duration.between(timer.getStartTime(), LocalDateTime.now()).getSeconds();
+            // running：已用时间 = 之前存储的 + 本轮从 startTime 到现在的秒数
+            int additionalElapsed = (int) Duration.between(timer.getStartTime(), LocalDateTime.now()).getSeconds();
+            elapsed = timer.getElapsedSeconds() + additionalElapsed;
         }
         elapsed = Math.min(elapsed, timer.getDurationMinutes() * 60);
 
@@ -253,7 +259,9 @@ public class TimerService {
             elapsed = timer.getElapsedSeconds();
             remaining = timer.getDurationMinutes() * 60 - elapsed;
         } else {
-            elapsed = (int) Duration.between(timer.getStartTime(), LocalDateTime.now()).getSeconds();
+            // running：已用时间 = 之前存储的 + 本轮从 startTime 到现在的秒数
+            int additionalElapsed = (int) Duration.between(timer.getStartTime(), LocalDateTime.now()).getSeconds();
+            elapsed = timer.getElapsedSeconds() + additionalElapsed;
             remaining = timer.getDurationMinutes() * 60 - elapsed;
 
             // 如果时间到了，自动完成
