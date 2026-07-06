@@ -1543,6 +1543,8 @@ docs: 同步 schema/migration/DEVELOPMENT_LOG
 
 ### 本次 git log
 ```
+63cece8 fix(plan): Dashboard/规划/日历阶段展示逻辑改为：当前版本+旧版本中已自然结束
+342bc1f fix(timer): 暂停/恢复累计已用时间正确计算，重置startTime
 9d14937 feat(calendar): todos支持连续多天任务（start_date+due_date）
 f661748 feat(daily-report): 日报三态按钮 + 提取日报端点
 b5b9277 fix(plan): getCurrentPlan过滤旧版本阶段，仅显示当前规划版本
@@ -1552,36 +1554,26 @@ b5b9277 fix(plan): getCurrentPlan过滤旧版本阶段，仅显示当前规划�
 1. `todos.start_date` 列已在本地 MySQL 中创建，迁移脚本已追加
 2. 日报三态循环：总结日报 → 确认日报 → (用户发消息) → 提取日报 → (提取) → 确认日报
 3. 提取日报的回复保存在 chat_messages 中，私有 Agent 可读取
-4. 日历创建任务时多了一个「起始日期」字段，默认与截止日期相同，修改后可创建跨天任务
+4. 日历创建任务时多了一个「起始日期」字段
+5. 番茄钟暂停/恢复已修复：暂停累计已用时间，恢复重置 startTime
+6. 阶段展示规则：当前版本阶段 + 旧版本中 `end_date` 已过的阶段（如旧的「恢复期」会保留）
 
 ---
 
-## 2026-07-06 Session 39 — 番茄钟暂停/恢复累计时间修复 + Dashboard/Calendar 阶段过滤
+## 2026-07-06 Session 40 — 阶段展示规则修正 + Dashboard 当前阶段修复
 
 ### 做了什么
 
-**番茄钟暂停/恢复累计时间修复（核心 Bug）**
-- 根因：`pauseTimer` 只算从 `startTime` 到现在的秒数，没加上之前存储的 `elapsedSeconds`；`resumeTimer` 没重置 `startTime`，导致恢复后已用时间从原始启动时间算起，剩余时间变短
-- `pauseTimer`：`totalElapsed = 已有已用秒数 + 本轮新增秒数`
-- `resumeTimer`：重置 `startTime = now`，后续计时基于恢复点
-- `getCurrentTimer`（running 状态）：`elapsed = 已有已用 + 本轮新增`
-- `completeTimer`（running 状态）：同上
+**阶段展示规则调整（Dashboard/Planning/Calendar）**
+- 之前：只显示当前 `plan_version` 的阶段，完全隐藏旧版本阶段 ×
+- 现在：显示当前版本阶段 + 旧版本中 `end_date < today`（自然结束）的阶段 ✓
+- 这样已完成的「恢复期」（end_date=2026-07-04, progress=25%）会保留展示
+- 其他被替换但还没到 end_date 的旧阶段不显示
 
-**Dashboard/Calendar 阶段过滤**
-- `DashboardService.getAllPhases()` 增加 `plan_version` 过滤
-- `CalendarService.getCalendarPhases()` 增加 `plan_version` 过滤
-- `CalendarService.generatePresetKeyDates()` 增加 `plan_version` 过滤
-
-### 当前进度
-- 第一阶段（基础功能）：✅ 100%
-- 第二阶段（产品形态对齐）：✅ 95%+
-- 第三阶段（体验增强）：⏳ ~10%
-
-### 本次 git log
-```
-342bc1f fix(timer): 暂停/恢复累计已用时间正确计算，重置startTime
-```
+**Dashboard 当前阶段进度修复**
+- `getPhaseProgress()` 改为只从当前版本阶段中查找进行中的阶段
+- 进度改为实时计算（基于 phase_goal + milestone 的实际完成数），不再依赖静态字段
 
 ### 下次开始前要了解的事
-1. 番茄钟暂停/恢复时间计算已修复：暂停时累计已用时间，恢复时重置 startTime
-2. 主页仪表盘和日历页的阶段数据已按 plan_version 过滤，不再显示旧版本阶段
+1. 老的后端进程需要重启才能看到阶段展示修正效果
+2. 先 `taskkill /pid 端口进程` 杀掉旧的，再 `mvn spring-boot:run`
