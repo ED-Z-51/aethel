@@ -110,6 +110,9 @@ public class UserProfile {
      */
     private String summary;
 
+    /** 日重置时间（默认 00:00），在此时间之前的工作计入前一天 */
+    private java.time.LocalTime dailyResetTime;
+
     // ── 元信息字段 ──
 
     /** 版本号（v1.0 → v1.1 ... 每次更新递增） */

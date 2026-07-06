@@ -348,6 +348,7 @@ CREATE TABLE `user_profiles` (
   `last_updated` timestamp NULL DEFAULT NULL,
   `created_at` timestamp NULL DEFAULT CURRENT_TIMESTAMP,
   `summary` text COLLATE utf8mb4_unicode_ci COMMENT '信息包摘要(AI叙事文本)',
+  `daily_reset_time` time DEFAULT '00:00:00' COMMENT '日重置时间，在此时间之前的工作计入前一天',
   PRIMARY KEY (`profile_id`),
   UNIQUE KEY `user_id` (`user_id`),
   CONSTRAINT `user_profiles_ibfk_1` FOREIGN KEY (`user_id`) REFERENCES `users` (`user_id`)

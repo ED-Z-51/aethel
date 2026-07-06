@@ -1,0 +1,70 @@
+package com.aethel.service;
+
+import com.aethel.entity.UserProfile;
+import com.aethel.mapper.UserProfileMapper;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+
+import java.time.LocalDate;
+import java.time.LocalTime;
+
+/**
+ * 用户日期服务 — 根据用户设置的 daily_reset_time 计算"今天"的日期。
+ *
+ * <p>默认重置时间为 00:00（午夜），如果用户设置为 04:00，则在 04:00 之前
+ * 的时区仍视为"前一天"。影响日报、Todo、番茄钟、仪表盘等所有"今天"概念。</p>
+ *
+ * <p>所有用 {@code LocalDate.now()} 判断"今天"的代码都应改用本服务。</p>
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class UserDateService {
+
+    private final UserProfileMapper userProfileMapper;
+
+    /**
+     * 获取用户视角的"今天"。
+     * 如果当前时间 < 用户设置的 daily_reset_time，则返回昨天（用户的"今天"还没开始）。
+     */
+    public LocalDate getToday(String userId) {
+        LocalTime resetTime = getResetTime(userId);
+        return computeToday(resetTime);
+    }
+
+    /**
+     * 获取用户视角的"昨天"（getToday - 1）。
+     */
+    public LocalDate getYesterday(String userId) {
+        return getToday(userId).minusDays(1);
+    }
+
+    /**
+     * 从 user_profiles 获取用户的日重置时间，查不到时返回默认 00:00。
+     */
+    private LocalTime getResetTime(String userId) {
+        try {
+            UserProfile profile = userProfileMapper.findByUserId(userId);
+            if (profile != null && profile.getDailyResetTime() != null) {
+                return profile.getDailyResetTime();
+            }
+        } catch (Exception e) {
+            log.warn("获取用户日重置时间失败，使用默认 00:00 (userId={})", userId, e);
+        }
+        return LocalTime.of(0, 0);
+    }
+
+    /**
+     * 纯静态计算：当前时间 < 重置时间 → 返回昨天，否则返回今天。
+     * 可独立测试。
+     */
+    public static LocalDate computeToday(LocalTime resetTime) {
+        if (resetTime == null) {
+            return LocalDate.now();
+        }
+        LocalTime now = LocalTime.now();
+        LocalDate nowDate = LocalDate.now();
+        return now.isBefore(resetTime) ? nowDate.minusDays(1) : nowDate;
+    }
+}

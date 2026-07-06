@@ -46,6 +46,9 @@ ALTER TABLE plan_tasks ADD COLUMN effective_end_date DATE DEFAULT NULL COMMENT '
 -- start_date + due_date 构成日期范围，默认为 NULL（=仅当天）
 ALTER TABLE todos ADD COLUMN start_date DATE DEFAULT NULL COMMENT '起始日期，与due_date配合支持连续多天任务' AFTER due_date;
 
+-- 2026-07-07: user_profiles 新增 daily_reset_time 列（自定义日重置时间）
+ALTER TABLE user_profiles ADD COLUMN daily_reset_time TIME DEFAULT '00:00:00' COMMENT '日重置时间，在此时间之前的工作计入前一天' AFTER summary;
+
 -- ============================================================
 -- daily_reports 表：日报历史
 -- ============================================================
