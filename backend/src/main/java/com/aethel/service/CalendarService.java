@@ -43,12 +43,14 @@ public class CalendarService {
         }
         Plan activePlan = plans.get(0);
         String currentVersion = activePlan.getVersion();
+        LocalDate today = LocalDate.now();
         List<PlanPhase> allPhases = planPhaseMapper.findByPlanId(activePlan.getPlanId());
-        // 只取当前规划版本的阶段
+        // 取当前版本阶段 + 旧版本中已自然结束的阶段
         List<PlanPhase> phases;
         if (currentVersion != null) {
             phases = allPhases.stream()
-                    .filter(p -> currentVersion.equals(p.getPlanVersion()))
+                    .filter(p -> currentVersion.equals(p.getPlanVersion())
+                            || (p.getEndDate() != null && p.getEndDate().isBefore(today)))
                     .collect(java.util.stream.Collectors.toList());
         } else {
             phases = allPhases;
@@ -380,9 +382,11 @@ public class CalendarService {
 
         // 阶段过渡节点（从已有阶段计算）
         String currentVersion = plan.getVersion();
+        LocalDate today = LocalDate.now();
         for (PlanPhase phase : planPhaseMapper.findByPlanId(plan.getPlanId())) {
-            // 只取当前规划版本的阶段
-            if (currentVersion != null && !currentVersion.equals(phase.getPlanVersion())) {
+            // 只取当前版本 + 旧版本中已自然结束的阶段
+            if (currentVersion != null && !currentVersion.equals(phase.getPlanVersion())
+                    && (phase.getEndDate() == null || !phase.getEndDate().isBefore(today))) {
                 continue;
             }
             if (phase.getEndDate() != null && phase.getStartDate() != null) {

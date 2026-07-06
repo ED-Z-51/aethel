@@ -112,18 +112,42 @@ public class DashboardService {
         if (plans.isEmpty()) {
             return Map.of("name", "", "progress", 0, "start", "", "end", "");
         }
-        List<PlanPhase> phases = planPhaseMapper.findByPlanId(plans.get(0).getPlanId());
-        PlanPhase current = phases.stream()
-                .filter(p -> p.getProgress() == null || p.getProgress().compareTo(BigDecimal.ONE) < 0)
-                .findFirst()
-                .orElse(phases.isEmpty() ? null : phases.get(phases.size() - 1));
+        Plan plan = plans.get(0);
+        String currentVersion = plan.getVersion();
+        // 只取当前规划版本的阶段，找当前进行中的阶段
+        LocalDate today = LocalDate.now();
+        PlanPhase current = null;
+        for (PlanPhase p : planPhaseMapper.findByPlanId(plan.getPlanId())) {
+            if (currentVersion != null && !currentVersion.equals(p.getPlanVersion())) {
+                continue;
+            }
+            // 找进行中的阶段（未完成且日期在范围内）
+            if (p.getEndDate() != null && !p.getEndDate().isBefore(today)) {
+                if (current == null || (p.getStartDate() != null && p.getStartDate().isBefore(
+                        current.getStartDate() != null ? current.getStartDate() : today))) {
+                    current = p;
+                }
+            }
+        }
         if (current == null) {
             return Map.of("name", "", "progress", 0, "start", "", "end", "");
         }
 
+        // 实时计算进度：基于 phase_goal + milestone 的完成率
+        List<PlanTask> tasks = planTaskMapper.findByPhaseId(current.getPhaseId());
+        long goalTotal = 0, goalDone = 0;
+        long msTotal = 0, msDone = 0;
+        for (PlanTask t : tasks) {
+            String cat = t.getTaskCategory();
+            if ("phase_goal".equals(cat)) { goalTotal++; if (Boolean.TRUE.equals(t.getCompleted())) goalDone++; }
+            else if ("milestone".equals(cat)) { msTotal++; if (Boolean.TRUE.equals(t.getCompleted())) msDone++; }
+        }
+        long total = goalTotal + msTotal;
+        double realProgress = total > 0 ? (double)(goalDone + msDone) / total : 0.0;
+
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("name", current.getName() != null ? current.getName() : "");
-        result.put("progress", current.getProgress() != null ? current.getProgress().doubleValue() : 0.0);
+        result.put("progress", realProgress);
         result.put("start", current.getStartDate() != null ? current.getStartDate().toString() : "");
         result.put("end", current.getEndDate() != null ? current.getEndDate().toString() : "");
         return result;
@@ -136,20 +160,29 @@ public class DashboardService {
         }
         Plan plan = plans.get(0);
         String currentVersion = plan.getVersion();
+        LocalDate today = LocalDate.now();
         List<Map<String, Object>> result = new ArrayList<>();
         for (PlanPhase phase : planPhaseMapper.findByPlanId(plan.getPlanId())) {
-            // 只返回当前规划版本的阶段
-            if (currentVersion != null && !currentVersion.equals(phase.getPlanVersion())) {
+            // 当前版本阶段：始终显示
+            if (currentVersion != null && currentVersion.equals(phase.getPlanVersion())) {
+                result.add(toPhaseMap(phase));
                 continue;
             }
-            Map<String, Object> item = new LinkedHashMap<>();
-            item.put("name", phase.getName() != null ? phase.getName() : "");
-            item.put("progress", phase.getProgress() != null ? phase.getProgress().doubleValue() : 0.0);
-            item.put("start", phase.getStartDate() != null ? phase.getStartDate().toString() : "");
-            item.put("end", phase.getEndDate() != null ? phase.getEndDate().toString() : "");
-            result.add(item);
+            // 旧版本阶段：仅当 end_date 已过（自然完成）时显示
+            if (phase.getEndDate() != null && phase.getEndDate().isBefore(today)) {
+                result.add(toPhaseMap(phase));
+            }
         }
         return result;
+    }
+
+    private Map<String, Object> toPhaseMap(PlanPhase phase) {
+        Map<String, Object> item = new LinkedHashMap<>();
+        item.put("name", phase.getName() != null ? phase.getName() : "");
+        item.put("progress", phase.getProgress() != null ? phase.getProgress().doubleValue() : 0.0);
+        item.put("start", phase.getStartDate() != null ? phase.getStartDate().toString() : "");
+        item.put("end", phase.getEndDate() != null ? phase.getEndDate().toString() : "");
+        return item;
     }
 
     private List<Map<String, Object>> getTagsDistribution(String userId, LocalDate today) {

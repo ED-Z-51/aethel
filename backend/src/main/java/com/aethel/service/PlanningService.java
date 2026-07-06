@@ -805,23 +805,22 @@ public class PlanningService {
 
         Plan plan = plans.get(0);
         String currentVersion = plan.getVersion();
+        LocalDate today = LocalDate.now();
         List<PlanPhase> allPhases = planPhaseMapper.findByPlanId(plan.getPlanId());
 
-        // v2.3: 只返回当前规划版本的阶段，旧版本阶段只保留状态为 completed 的
-        // 次日生效方案：旧阶段标记了 effective_end_date，不再参与当前视图
+        // 只展示当前版本阶段 + 旧版本中已自然结束的阶段（end_date 已过）
         List<PlanPhase> phases = new ArrayList<>();
         for (PlanPhase ph : allPhases) {
             if (currentVersion != null && currentVersion.equals(ph.getPlanVersion())) {
                 phases.add(ph);
+            } else if (ph.getEndDate() != null && ph.getEndDate().isBefore(today)) {
+                phases.add(ph);
             }
-            // 旧版本的 completed 阶段保留在数据库中供历史查询，不在规划页展示
         }
         if (phases.isEmpty()) {
-            // 兜底：如果当前版本一个阶段都没匹配到（如 version 字段为空），回退到全部
+            // 兜底：如果一条都没匹配到，回退到全部
             phases = allPhases;
         }
-
-        LocalDate today = LocalDate.now();
         List<Map<String, Object>> phaseList = new ArrayList<>();
 
         for (PlanPhase phase : phases) {
