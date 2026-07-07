@@ -1629,3 +1629,24 @@ b5b9277 fix(plan): getCurrentPlan过滤旧版本阶段，仅显示当前规划�
 2. 新启动后端后所有日期判断会基于用户设置的日重置时间
 3. 设置页可随时修改，立即生效
 4. 默认 00:00 行为不变，只有用户主动设置后才变化
+5. **现在双击 run.bat 即可一键构建前后端并启动**，无需手动开终端
+6. run.bat 流程：npm run build → mvn spring-boot:run → Electron 桌面应用
+
+---
+
+## 2026-07-07 Session 42 — 一键启动 + 后端静态资源服务
+
+### 做了什么
+
+**双击 run.bat 一键启动**
+- `run.bat` 重写为三步流程：构建前端 → 启动后端 → 打开桌面应用
+- `desktop/main.js`：先检测后端是否已在 8080 运行，避免重复启动冲突
+- `WebMvcConfig.java`（新建）：后端自动查找 `frontend-vue/dist/` 目录并提供静态资源服务
+- 关闭 Electron 后按任意键即可关闭后端终端
+
+### 本次 git log
+```
+cb90750 feat(deploy): 一键双击 run.bat 即构建前后端并启动
+68e2892 feat(user-date): 全局替换 LocalDate.now() 为 UserDateService.getToday()
+291a7d2 feat(user-date): UserDateService + 数据库日重置时间字段
+```
