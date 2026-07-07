@@ -1577,3 +1577,55 @@ b5b9277 fix(plan): getCurrentPlan过滤旧版本阶段，仅显示当前规划�
 ### 下次开始前要了解的事
 1. 老的后端进程需要重启才能看到阶段展示修正效果
 2. 先 `taskkill /pid 端口进程` 杀掉旧的，再 `mvn spring-boot:run`
+
+---
+
+## 2026-07-07 Session 41 — 用户自定义日重置时间（UserDateService）
+
+### 做了什么
+
+**新增 UserDateService（核心基础设施）**
+- `getToday(userId)` — 根据用户设置的 `daily_reset_time` 返回"今天"日期
+- 逻辑：当前时间 < 重置时间 → 返回昨天（用户的新一天还没开始），否则返回今天
+
+**数据库**
+- `user_profiles` 新增 `daily_reset_time TIME DEFAULT '00:00:00'` 列
+
+**全局替换（10 个文件 / 30 处）**
+所有判断"今天"的地方从 `LocalDate.now()` 改为 `userDateService.getToday(userId)`：
+- `AgentController`（4处：日期上下文/日报生成/提取/确认）
+- `CalendarController`（2处：完成/忽略默认日期）
+- `CalendarService`（5处：当前阶段/日历范围）
+- `DashboardService`（3处：指标聚合）
+- `MemoryService`（7处：AI Prompt/任务快照/自笔记）
+- `PlanningService`（3处：阶段状态/过滤/画像同步）
+- `ReportsService`（3处：日报/周期/零封监测）
+- `StatsService`（2处：月/周统计）
+- `TodoService`（4处：完成/删除/每日汇总）
+
+**不替换的 5 处（wall clock 场景）**
+- `PlanningService` 规划创建起始日期（L352/L550）
+- `PlanningService` 任务替换截止日期（L580/L637）
+- `CalendarService` 考研年份计算（L323/L324）
+- `AgentManageController` 对话ID生成（L136）
+
+**前端 Settings.vue**
+- 新增「日重置时间」设置区，time picker 选择时:分
+- 保存后立即生效
+
+### 决策记录
+- **生效方式**：立即生效（纯数学计算，改了重置时间结果自然变），与 Todoist 做法一致
+- **默认值**：`00:00`（午夜），兼容所有现有用户
+- **存储位置**：`user_profiles` 表，用 MySQL TIME 类型（4字节，无时区问题）
+
+### 本次 git log
+```
+68e2892 feat(user-date): 全局替换 LocalDate.now() 为 UserDateService.getToday()
+291a7d2 feat(user-date): UserDateService + 数据库日重置时间字段
+```
+
+### 下次开始前要了解的事
+1. 本地 MySQL 已执行 `ALTER TABLE user_profiles ADD COLUMN daily_reset_time`
+2. 新启动后端后所有日期判断会基于用户设置的日重置时间
+3. 设置页可随时修改，立即生效
+4. 默认 00:00 行为不变，只有用户主动设置后才变化
