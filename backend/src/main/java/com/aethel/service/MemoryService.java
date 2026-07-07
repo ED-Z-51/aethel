@@ -1436,7 +1436,7 @@ public class MemoryService {
         // 2a. 番茄钟今日详情
         try {
             List<PomodoroRecord> todayPomodoros = safeList(
-                    pomodoroRecordMapper.findTodayByUserId(userId));
+                    pomodoroRecordMapper.findTodayByUserId(userId, today));
             if (!todayPomodoros.isEmpty()) {
                 long totalSec = todayPomodoros.stream()
                         .filter(r -> "completed".equals(r.getStatus()))
@@ -1690,7 +1690,7 @@ public class MemoryService {
         result.put("message", "AI 洞察暂时不可用，以下为今日原始数据概览");
 
         try {
-            List<PomodoroRecord> pomodoros = safeList(pomodoroRecordMapper.findTodayByUserId(userId));
+            List<PomodoroRecord> pomodoros = safeList(pomodoroRecordMapper.findTodayByUserId(userId, today));
             long totalSec = pomodoros.stream()
                     .filter(r -> "completed".equals(r.getStatus()))
                     .mapToLong(r -> r.getDurationSeconds() != null ? r.getDurationSeconds() : 0)

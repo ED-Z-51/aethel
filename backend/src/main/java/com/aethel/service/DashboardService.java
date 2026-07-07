@@ -81,7 +81,7 @@ public class DashboardService {
         Map<String, Object> data = new LinkedHashMap<>();
         data.put("today_tasks", todayTasks);
         data.put("completion_rate", Math.round(completionRate * 100.0) / 100.0);
-        data.put("focus_minutes", pomodoroRecordMapper.sumTodayDuration(userId) / 60);
+        data.put("focus_minutes", pomodoroRecordMapper.sumTodayDuration(userId, today) / 60);
         data.put("streak_days", pomodoroRecordMapper.getLongestStreak(userId));
         data.put("weekly_trend", getWeeklyTrend(userId, today));
         data.put("phase_progress", getPhaseProgress(userId));

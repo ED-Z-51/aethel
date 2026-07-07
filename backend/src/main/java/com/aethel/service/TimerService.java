@@ -12,6 +12,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.List;
@@ -38,6 +39,7 @@ public class TimerService {
 
     private final TimerMapper timerMapper;
     private final PomodoroRecordMapper pomodoroRecordMapper;
+    private final UserDateService userDateService;
 
     /**
      * 开始一个新番茄钟。
@@ -292,10 +294,11 @@ public class TimerService {
      */
     public ApiResponse<?> getTodayRecords() {
         String userId = getCurrentUserId();
+        LocalDate today = userDateService.getToday(userId);
 
-        List<PomodoroRecord> records = pomodoroRecordMapper.findTodayByUserId(userId);
-        long completedCount = pomodoroRecordMapper.countTodayCompleted(userId);
-        long totalSeconds = pomodoroRecordMapper.sumTodayDuration(userId);
+        List<PomodoroRecord> records = pomodoroRecordMapper.findTodayByUserId(userId, today);
+        long completedCount = pomodoroRecordMapper.countTodayCompleted(userId, today);
+        long totalSeconds = pomodoroRecordMapper.sumTodayDuration(userId, today);
 
         // 计算连续番茄钟数（连续完成无中断的个数）
         int streakCount = 0;
