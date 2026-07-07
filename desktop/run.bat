@@ -3,20 +3,15 @@ chcp 65001 >nul
 title Aethel Launcher
 
 echo ========================================
-echo   Aethel - Launcher (dev mode)
+echo   Aethel - Launcher
 echo ========================================
 echo.
-echo Starting frontend and backend dev servers...
-echo Close their windows to stop them.
+echo Opening frontend and backend in Windows Terminal tabs...
 echo.
 
 cd /d "%~dp0.."
 
-echo [1/2] Starting frontend (Vite :3000)...
-start "Aethel-Frontend" cmd /c cd /d "%cd%\frontend-vue" ^& npm run dev
-
-echo [2/2] Starting backend (SpringBoot :8080)...
-start "Aethel-Backend" cmd /c cd /d "%cd%\backend" ^& mvn spring-boot:run
+start "" wt -d "%cd%\frontend-vue" cmd /k npm run dev ^; new-tab -d "%cd%\backend" cmd /k mvn spring-boot:run
 
 echo Waiting 15s for servers to start...
 timeout /t 15 /nobreak >nul
