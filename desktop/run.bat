@@ -1,38 +1,29 @@
 @echo off
+chcp 65001 >nul
 title Aethel Launcher
 
 echo ========================================
-echo   Aethel - Launcher
+echo   Aethel - Launcher (dev mode)
 echo ========================================
 echo.
+echo Starting frontend and backend dev servers...
+echo Close their windows to stop them.
+echo.
 
-pushd "%~dp0.."
+cd /d "%~dp0.."
 
-echo [1/3] Building frontend...
-cd frontend-vue
-call npm run build
-if errorlevel 1 (
-    echo Build failed - check npm output above
-    pause
-    exit /b
-)
-echo Frontend build OK
+echo [1/2] Starting frontend (Vite :3000)...
+start "Aethel-Frontend" cmd /c cd /d "%cd%\frontend-vue" ^& npm run dev
 
-echo Copying frontend to backend static...
-xcopy /E /Y dist\* ..\backend\src\main\resources\static\ >nul
-cd ..
+echo [2/2] Starting backend (SpringBoot :8080)...
+start "Aethel-Backend" cmd /c cd /d "%cd%\backend" ^& mvn spring-boot:run
 
-echo [2/3] Starting backend...
-cd backend
-start "Aethel-Backend" cmd /c mvn spring-boot:run
-cd ..
-echo Waiting for backend...
+echo Waiting 15s for servers to start...
 timeout /t 15 /nobreak >nul
 
-echo [3/3] Starting desktop app...
+echo Starting desktop app...
 cd desktop
 start /wait /b npx.cmd electron .
 
-echo Desktop app closed
+echo Done.
 pause
-popd
