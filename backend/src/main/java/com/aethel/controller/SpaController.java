@@ -13,7 +13,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 public class SpaController {
 
     @GetMapping(value = {
-        "/login", "/register", "/chat", "/planning", "/profile",
+        "/", "/login", "/register", "/chat", "/planning", "/profile",
         "/calendar", "/timer", "/todos", "/agents", "/agent-chat",
         "/reports", "/settings", "/tools"
     })
