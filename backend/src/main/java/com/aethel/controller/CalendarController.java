@@ -8,6 +8,7 @@ import com.aethel.mapper.PlanTaskMapper;
 import com.aethel.mapper.TaskCompletionMapper;
 import com.aethel.service.CalendarService;
 import com.aethel.service.TaskChangeLogService;
+import com.aethel.service.UserDateService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +31,7 @@ public class CalendarController {
     private final PlanTaskMapper planTaskMapper;
     private final PlanPhaseMapper planPhaseMapper;
     private final TaskChangeLogService taskChangeLogService;
+    private final UserDateService userDateService;
 
     @Operation(summary = "获取日历阶段数据", description = "获取规划阶段的时间范围，用于日历页的阶段覆盖层展示。")
     @GetMapping("/phases")
@@ -49,7 +51,7 @@ public class CalendarController {
             return ApiResponse.error("plan_task_id 不能为空");
         }
         LocalDate date = (dateStr != null && !dateStr.isBlank())
-                ? LocalDate.parse(dateStr) : LocalDate.now();
+                ? LocalDate.parse(dateStr) : userDateService.getToday(userId);
         boolean completed = completedStr == null || Boolean.parseBoolean(completedStr);
 
         // 先清理同天所有已有记录，避免忽略+完成切换时唯一约束冲突
@@ -84,7 +86,7 @@ public class CalendarController {
             return ApiResponse.error("plan_task_id 不能为空");
         }
         LocalDate startDate = (dateStr != null && !dateStr.isBlank())
-                ? LocalDate.parse(dateStr) : LocalDate.now();
+                ? LocalDate.parse(dateStr) : userDateService.getToday(userId);
 
         // 查找任务所属阶段，获取阶段结束日期
         PlanTask task = planTaskMapper.selectById(planTaskId);

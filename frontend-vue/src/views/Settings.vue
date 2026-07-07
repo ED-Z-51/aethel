@@ -25,6 +25,28 @@
         </div>
       </div>
 
+      <!-- Daily Reset Time Section -->
+      <div class="mb-6 p-5 rounded-lg border border-border bg-card">
+        <div class="flex items-center gap-2 mb-4">
+          <svg class="h-5 w-5 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+          <h2 class="font-medium">日重置时间</h2>
+        </div>
+        <div class="space-y-3">
+          <div>
+            <label class="block text-sm font-medium mb-1.5">每日任务和日报的日期切换时间</label>
+            <input v-model="dailyResetTime" type="time"
+              class="block w-40 rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm outline-none focus:border-primary focus:ring-1 focus:ring-primary" />
+            <p class="text-xs text-muted-foreground mt-1.5">在此时间之前的学习和工作计入前一天。例如设为 04:00，则凌晨 04:00 前的记录归到前一天，适合夜间学习用户。</p>
+          </div>
+          <div v-if="resetTimeMessage" class="text-sm px-3 py-2 rounded-md"
+            :class="resetTimeMessage.type === 'success' ? 'bg-green-500/10 text-green-600' : 'bg-red-500/10 text-red-600'">{{ resetTimeMessage.text }}</div>
+          <button @click="handleSaveResetTime" :disabled="savingResetTime"
+            class="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:bg-primary/90 disabled:opacity-50 transition-colors">
+            {{ savingResetTime ? "保存中..." : "保存" }}
+          </button>
+        </div>
+      </div>
+
       <!-- API Settings -->
       <div class="mb-6 p-5 rounded-lg border border-border bg-card">
         <div class="flex items-center gap-2 mb-4">
@@ -103,12 +125,13 @@
 import { ref, onMounted } from "vue"
 import AppLayout from "@/components/AppLayout.vue"
 import { useThemeStore } from "@/store/index.js"
-import { settingsApi } from "@/api/index.js"
+import { settingsApi, memoryApi } from "@/api/index.js"
 
 const themeStore = useThemeStore()
 const theme = themeStore.theme
 const hasCustomKey = ref(false); const apiKey = ref(""); const apiUrl = ref(""); const model = ref("")
 const loading = ref(true); const saving = ref(false); const message = ref(null)
+const dailyResetTime = ref("00:00"); const savingResetTime = ref(false); const resetTimeMessage = ref(null)
 
 const settingsSections = [
   { iconHtml: '<svg class="h-5 w-5 text-muted-foreground" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg><h2 class="font-medium">账户设置</h2>',
@@ -121,15 +144,36 @@ const settingsSections = [
     items: [{ label: "使用指南", desc: "产品使用教程" }, { label: "常见问题", desc: "FAQ 解答" }] },
 ]
 
-onMounted(loadApiKey)
-async function loadApiKey() {
+onMounted(loadSettings)
+async function loadSettings() {
   try {
-    const res = await settingsApi.getApiKey()
-    if (res.code === 200 && res.data) {
-      hasCustomKey.value = res.data.hasCustomKey; apiUrl.value = res.data.api_url || ""; model.value = res.data.model || ""
+    // 加载 API Key 设置
+    const keyRes = await settingsApi.getApiKey()
+    if (keyRes.code === 200 && keyRes.data) {
+      hasCustomKey.value = keyRes.data.hasCustomKey; apiUrl.value = keyRes.data.api_url || ""; model.value = keyRes.data.model || ""
+    }
+    // 加载用户画像中的日重置时间
+    const profileRes = await memoryApi.getProfile()
+    if (profileRes.code === 200 && profileRes.data?.daily_reset_time) {
+      dailyResetTime.value = profileRes.data.daily_reset_time
     }
   } catch { /* ignore */ }
   finally { loading.value = false }
+}
+
+async function handleSaveResetTime() {
+  if (!dailyResetTime.value) return; savingResetTime.value = true; resetTimeMessage.value = null
+  try {
+    const res = await memoryApi.updateProfile({ daily_reset_time: dailyResetTime.value })
+    if (res.code === 200) {
+      resetTimeMessage.value = { type: "success", text: "日重置时间已更新，立即生效" }
+    } else {
+      resetTimeMessage.value = { type: "error", text: res.message || "保存失败" }
+    }
+  } catch {
+    resetTimeMessage.value = { type: "error", text: "网络错误，请稍后再试" }
+  }
+  finally { savingResetTime.value = false }
 }
 async function handleSave() {
   if (!apiKey.value.trim()) return; saving.value = true; message.value = null

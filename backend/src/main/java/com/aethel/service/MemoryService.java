@@ -129,6 +129,7 @@ public class MemoryService {
     private final LLMService llmService;
     private final InfoPackageUpdateService infoPackageUpdateService;
     private final TaskAggregationService taskAggregationService;
+    private final UserDateService userDateService;
 
     /*
      * 自笔记机制（Fix 8 引入，Session 21 扩展为全字段更新）
@@ -388,7 +389,7 @@ public class MemoryService {
         log.debug("buildFullPrompt: start for user={}", userId);
 
         try {
-            String currentDate = java.time.LocalDate.now().toString();
+            String currentDate = userDateService.getToday(userId).toString();
             sb.append("你是用户的私人规划 Agent，帮助用户制定和执行长期学习规划。\n");
             sb.append("当前日期：").append(currentDate).append("\n\n");
             sb.append("以下是关于用户的完整信息，请基于此提供个性化协助：\n\n");
@@ -443,7 +444,7 @@ public class MemoryService {
                     sb.append("- 版本：").append(nullToEmpty(plan.getVersion())).append("\n");
                     if (!phases.isEmpty()) {
                         sb.append("- 阶段列表：\n");
-                        LocalDate today = LocalDate.now();
+                        LocalDate today = userDateService.getToday(userId);
                         for (PlanPhase ph : phases) {
                             String status = "待开始";
                             if (ph.getEndDate() != null && today.isAfter(ph.getEndDate())) status = "已完成";
@@ -581,7 +582,7 @@ public class MemoryService {
             sb.append("如果有，在对话开始时主动向用户提及，例如：“我注意到 Nico（英语教练）更新了能力评估报告，报告提到你最近在长难句分析方面有些薄弱……”。\n");
             sb.append("【用户操作记录】中如果有手动变更，主动询问用户变更原因。\n\n");
 
-            LocalDate today = LocalDate.now();
+            LocalDate today = userDateService.getToday(userId);
             appendDailyTaskSnapshot(sb, userId, today);
 
             // ── Part 6.5: 本周执行数据（Fix 7: 周完成率/连续未完成/周环比/各科时长） ──
@@ -1428,7 +1429,7 @@ public class MemoryService {
         String basePrompt = assembleSystemPrompt(userId);
 
         // 2. 今日执行数据聚合
-        LocalDate today = LocalDate.now();
+        LocalDate today = userDateService.getToday(userId);
         StringBuilder dataSb = new StringBuilder();
         appendDailyTaskSnapshot(dataSb, userId, today);
 
@@ -1610,7 +1611,7 @@ public class MemoryService {
             // ⑨a: 将日报 AI 洞察追加到 summary 末尾（当天已有时替换当天条目）
             String summary = profile.getSummary();
             if (summary == null) summary = "";
-            String todayStr = LocalDate.now().toString();
+            String todayStr = userDateService.getToday(userId).toString();
             String todayTag = "【" + todayStr + " 日报】";
             String todayEntry = todayTag + "\n" + aiInsight;
 
@@ -1683,7 +1684,7 @@ public class MemoryService {
      */
     public Map<String, Object> buildFallbackDailyReport(String userId) {
         Map<String, Object> result = new LinkedHashMap<>();
-        LocalDate today = LocalDate.now();
+        LocalDate today = userDateService.getToday(userId);
         result.put("date", today.toString());
         result.put("fallback", true);
         result.put("message", "AI 洞察暂时不可用，以下为今日原始数据概览");
@@ -1709,7 +1710,7 @@ public class MemoryService {
 
     public boolean hasDailyReportToday(String userId) {
         try {
-            return dailyReportMapper.findByUserIdAndDate(userId, LocalDate.now()) != null;
+            return dailyReportMapper.findByUserIdAndDate(userId, userDateService.getToday(userId)) != null;
         } catch (Exception e) {
             return false;
         }

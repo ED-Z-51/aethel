@@ -31,6 +31,7 @@ public class CalendarService {
     private final TodoMapper todoMapper;
     private final UserProfileMapper userProfileMapper;
     private final TaskCompletionMapper taskCompletionMapper;
+    private final UserDateService userDateService;
     private final TaskAggregationService taskAggregationService;
 
     public Map<String, Object> getCalendarPhases() {
@@ -43,7 +44,7 @@ public class CalendarService {
         }
         Plan activePlan = plans.get(0);
         String currentVersion = activePlan.getVersion();
-        LocalDate today = LocalDate.now();
+        LocalDate today = userDateService.getToday(userId);
         List<PlanPhase> allPhases = planPhaseMapper.findByPlanId(activePlan.getPlanId());
         // 取当前版本阶段 + 旧版本中已自然结束的阶段
         List<PlanPhase> phases;
@@ -126,7 +127,7 @@ public class CalendarService {
         }
 
         // ── 日期范围 ──
-        LocalDate calNow = LocalDate.now();
+        LocalDate calNow = userDateService.getToday(userId);
         LocalDate firstOfMonth = calNow.withDayOfMonth(1);
         LocalDate lastOfMonth = calNow.withDayOfMonth(calNow.lengthOfMonth());
         LocalDate startDate = phases.stream()
@@ -149,7 +150,7 @@ public class CalendarService {
                 .collect(java.util.stream.Collectors.groupingBy(Todo::getDueDate));
 
         // ── daily_recurring + weekly：从 allTasks 中过滤（全内存操作，0 额外 SQL） ──
-        LocalDate todayCal = LocalDate.now();
+        LocalDate todayCal = userDateService.getToday(userId);
         List<PlanTask> dailyRecurringTasks = new ArrayList<>();
         List<PlanTask> weeklyTasks = new ArrayList<>();
         Set<String> activePhaseIds = new HashSet<>();
@@ -382,7 +383,7 @@ public class CalendarService {
 
         // 阶段过渡节点（从已有阶段计算）
         String currentVersion = plan.getVersion();
-        LocalDate today = LocalDate.now();
+        LocalDate today = userDateService.getToday(userId);
         for (PlanPhase phase : planPhaseMapper.findByPlanId(plan.getPlanId())) {
             // 只取当前版本 + 旧版本中已自然结束的阶段
             if (currentVersion != null && !currentVersion.equals(phase.getPlanVersion())
@@ -392,7 +393,7 @@ public class CalendarService {
             if (phase.getEndDate() != null && phase.getStartDate() != null) {
                 // 阶段结束前3天标记为过渡提醒
                 LocalDate transitionDate = phase.getEndDate().minusDays(3);
-                if (!transitionDate.isBefore(LocalDate.now())) {
+                if (!transitionDate.isBefore(userDateService.getToday(userId))) {
                     keyDates.add(createKeyDate(
                             transitionDate,
                             "🔄 " + phase.getName() + " 即将结束",

@@ -27,6 +27,7 @@ import java.util.stream.Collectors;
 public class StatsService {
 
     private final PomodoroRecordMapper pomodoroRecordMapper;
+    private final UserDateService userDateService;
 
     /**
      * 获取统计数据摘要。
@@ -42,13 +43,13 @@ public class StatsService {
 
         switch (period) {
             case "month":
-                startDate = LocalDate.now().withDayOfMonth(1).atStartOfDay();
+                startDate = userDateService.getToday(userId).withDayOfMonth(1).atStartOfDay();
                 break;
             case "all":
                 startDate = LocalDate.of(2020, 1, 1).atStartOfDay();
                 break;
             default: // week
-                startDate = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).atStartOfDay();
+                startDate = userDateService.getToday(userId).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY)).atStartOfDay();
                 break;
         }
 

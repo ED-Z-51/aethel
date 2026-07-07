@@ -36,6 +36,7 @@ import com.aethel.service.LLMService;
 import com.aethel.service.MemoryService;
 import com.aethel.service.PlanningService;
 import com.aethel.service.InfoPackageUpdateService;
+import com.aethel.service.UserDateService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -71,6 +72,7 @@ public class AgentController {
     private final PlanningService planningService;
     private final InfoPackageUpdateService infoPackageUpdateService;
     private final ObjectMapper objectMapper;
+    private final UserDateService userDateService;
 
     /*
      * ========================================================================
@@ -280,7 +282,7 @@ public class AgentController {
             String extractPrompt = "你是一个 JSON 生成器。根据以下对话历史，输出一个完整的规划草案 JSON。"
                     + "只输出 JSON，不要有任何其他文字。\n\n对话历史：\n" + conversationText
                     + "\n\nJSON 格式：{\"goal\":\"...\",\"duration_weeks\":数字,\"daily_hours\":数字,\"phases\":[{\"name\":\"...\",\"description\":\"...\",\"week_start\":1,\"week_end\":4,\"daily_hours\":数字,\"goals\":[{\"title\":\"...\",\"target\":\"...\"}],\"daily_tasks\":[{\"title\":\"...\",\"estimated_minutes\":30}],\"weekly_tasks\":[{\"title\":\"...\",\"estimated_minutes\":30,\"schedule\":\"saturday\"}],\"milestones\":[{\"date\":\"YYYY-MM-DD\",\"title\":\"...\"}]}]}"
-                    + "（当前日期 " + java.time.LocalDate.now() + "，所有里程碑日期必须使用当前日期之后的日期）\n"
+                    + "（当前日期 " + userDateService.getToday(userId) + "，所有里程碑日期必须使用当前日期之后的日期）\n"
                     + "注意：\n"
                     + "- daily_tasks 是每天都能执行的具体动作\n"
                     + "- weekly_tasks 是每周特定日期才执行的任务（如真题只在周六做），schedule 指定星期几（monday/tuesday/.../weekday/weekend）\n"
@@ -532,7 +534,7 @@ public class AgentController {
                     } catch (Exception e) {
                         log.warn("解析日报JSON失败: {}", e.getMessage());
                         jsonData = new LinkedHashMap<>();
-                        jsonData.put("date", LocalDate.now().toString());
+                        jsonData.put("date", userDateService.getToday(userId).toString());
                     }
                 }
 
@@ -668,7 +670,7 @@ public class AgentController {
     public ApiResponse<?> finalizeDailyReview(@RequestBody(required = false) Map<String, Object> request) {
         try {
             String userId = SecurityContextHolder.getContext().getAuthentication().getName();
-            LocalDate today = LocalDate.now();
+            LocalDate today = userDateService.getToday(userId);
 
             // 从请求中获取日报数据
             String reply = (String) request.getOrDefault("reply", "");
@@ -763,7 +765,7 @@ public class AgentController {
                 llmReply = llmReply.substring(0, spStart).trim();
             }
 
-            String reportTitle = "📅 " + LocalDate.now() + " 日报（最终版）\n\n";
+            String reportTitle = "📅 " + userDateService.getToday(userId) + " 日报（最终版）\n\n";
             String finalReply = reportTitle + llmReply;
 
             // 5. 保存到 chat_messages（作为 assistant 消息）

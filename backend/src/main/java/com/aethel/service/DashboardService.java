@@ -63,10 +63,11 @@ public class DashboardService {
     private final PomodoroRecordMapper pomodoroRecordMapper;
     private final TaskCompletionMapper taskCompletionMapper;
     private final TaskAggregationService taskAggregationService;
+    private final UserDateService userDateService;
 
     public Map<String, Object> getMetrics() {
         String userId = getCurrentUserId();
-        LocalDate today = LocalDate.now();
+        LocalDate today = userDateService.getToday(userId);
 
         Map<String, Object> todayTasks = getTodayTasks(userId, today);
         long total = ((Number) todayTasks.get("total")).longValue();
@@ -115,7 +116,7 @@ public class DashboardService {
         Plan plan = plans.get(0);
         String currentVersion = plan.getVersion();
         // 只取当前规划版本的阶段，找当前进行中的阶段
-        LocalDate today = LocalDate.now();
+        LocalDate today = userDateService.getToday(userId);
         PlanPhase current = null;
         for (PlanPhase p : planPhaseMapper.findByPlanId(plan.getPlanId())) {
             if (currentVersion != null && !currentVersion.equals(p.getPlanVersion())) {
@@ -160,7 +161,7 @@ public class DashboardService {
         }
         Plan plan = plans.get(0);
         String currentVersion = plan.getVersion();
-        LocalDate today = LocalDate.now();
+        LocalDate today = userDateService.getToday(userId);
         List<Map<String, Object>> result = new ArrayList<>();
         for (PlanPhase phase : planPhaseMapper.findByPlanId(plan.getPlanId())) {
             // 当前版本阶段：始终显示

@@ -69,6 +69,12 @@ public class MemoryController {
             if (body.containsKey("strategy_notes")) existing.setStrategyNotes((String) body.get("strategy_notes"));
             if (body.containsKey("risk_factors")) existing.setRiskFactors((String) body.get("risk_factors"));
             if (body.containsKey("summary")) existing.setSummary((String) body.get("summary"));
+            if (body.containsKey("daily_reset_time") && body.get("daily_reset_time") != null) {
+                String timeStr = (String) body.get("daily_reset_time");
+                if (!timeStr.isBlank()) {
+                    existing.setDailyResetTime(java.time.LocalTime.parse(timeStr));
+                }
+            }
             memoryService.saveUserProfile(userId, existing);
             return ApiResponse.success("画像已更新", existing);
         } catch (Exception e) {

@@ -52,13 +52,14 @@ public class ReportsService {
     private final LLMService llmService;
     private final DailyReportMapper dailyReportMapper;
     private final TaskAggregationService taskAggregationService;
+    private final UserDateService userDateService;
     private final UserMapper userMapper;
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     public Map<String, Object> getDailyReport(String dateStr) {
         String userId = getCurrentUserId();
         LocalDate date = dateStr != null && !dateStr.isEmpty()
-                ? LocalDate.parse(dateStr) : LocalDate.now();
+                ? LocalDate.parse(dateStr) : userDateService.getToday(userId);
 
         long focusMinutes = getFocusMinutes(userId, date);
         long streakDays = pomodoroRecordMapper.getLongestStreak(userId);
@@ -160,7 +161,7 @@ public class ReportsService {
 
     public Map<String, Object> getPeriodReport(String period) {
         String userId = getCurrentUserId();
-        LocalDate today = LocalDate.now();
+        LocalDate today = userDateService.getToday(userId);
 
         LocalDate currentStart;
         LocalDate currentEnd;
@@ -248,7 +249,7 @@ public class ReportsService {
 
     public List<Map<String, Object>> detectZeroDays() {
         String userId = getCurrentUserId();
-        LocalDate today = LocalDate.now();
+        LocalDate today = userDateService.getToday(userId);
         LocalDate scanStart = today.minusDays(6);
         User user = userMapper.selectById(userId);
         if (user != null && user.getCreatedAt() != null) {

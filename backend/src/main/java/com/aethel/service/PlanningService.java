@@ -88,6 +88,7 @@ public class PlanningService {
     private final TodoMapper todoMapper;
     private final MemoryService memoryService;
     private final UserProfileMapper userProfileMapper;
+    private final UserDateService userDateService;
     private final com.aethel.mapper.TaskCompletionMapper taskCompletionMapper;
 
     /**
@@ -805,7 +806,7 @@ public class PlanningService {
 
         Plan plan = plans.get(0);
         String currentVersion = plan.getVersion();
-        LocalDate today = LocalDate.now();
+        LocalDate today = userDateService.getToday(userId);
         List<PlanPhase> allPhases = planPhaseMapper.findByPlanId(plan.getPlanId());
 
         // 只展示当前版本阶段 + 旧版本中已自然结束的阶段（end_date 已过）
@@ -1465,7 +1466,7 @@ public class PlanningService {
                 List<PlanPhase> phases = planPhaseMapper.findByPlanId(plan.getPlanId());
                 if (!phases.isEmpty()) {
                     // 找当前活跃阶段
-                    LocalDate today = LocalDate.now();
+                    LocalDate today = userDateService.getToday(userId);
                     for (PlanPhase p : phases) {
                         if (p.getStartDate() != null && p.getEndDate() != null
                                 && !today.isBefore(p.getStartDate()) && !today.isAfter(p.getEndDate())) {
@@ -1494,7 +1495,7 @@ public class PlanningService {
                         && existing.getDailyCapacity().compareTo(effectiveHours) != 0) {
                     String note = "\n\n【系统记录】每日学习时长已更新: "
                             + existing.getDailyCapacity() + "h → " + effectiveHours
-                            + "h（" + LocalDate.now() + "）";
+                            + "h（" + userDateService.getToday(userId) + "）";
                     String oldSummary = existing.getSummary();
                     existing.setSummary(oldSummary != null ? oldSummary + note : note);
                 }

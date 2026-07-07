@@ -28,6 +28,7 @@ public class TodoService {
     private final TaskCompletionMapper taskCompletionMapper;
     private final TaskChangeLogService taskChangeLogService;
     private final TaskAggregationService taskAggregationService;
+    private final UserDateService userDateService;
 
     @Transactional
     public ApiResponse<?> createTodo(String title, String priority, String stage,
@@ -90,7 +91,7 @@ public class TodoService {
         if (todoId != null && todoId.startsWith("daily_")) {
             String planTaskId = todoId.substring("daily_".length());
             String userId = getCurrentUserId();
-            LocalDate today = LocalDate.now();
+            LocalDate today = userDateService.getToday(userId);
             int count = taskCompletionMapper.countCompletedByUserAndTaskAndDate(userId, planTaskId, today);
             if (count > 0) {
                 taskCompletionMapper.deleteByUserAndTaskAndDate(userId, planTaskId, today);
@@ -172,7 +173,7 @@ public class TodoService {
         if (todoId != null && todoId.startsWith("daily_")) {
             String planTaskId = todoId.substring("daily_".length());
             String userId = getCurrentUserId();
-            LocalDate today = LocalDate.now();
+            LocalDate today = userDateService.getToday(userId);
             String taskTitle = planTaskId;
             PlanTask task = planTaskMapper.selectById(planTaskId);
             if (task != null && task.getTitle() != null) {
@@ -212,8 +213,9 @@ public class TodoService {
 
     public ApiResponse<?> getDailySummary(String startDateStr, String endDateStr) {
         String userId = getCurrentUserId();
-        LocalDate startDate = startDateStr != null ? LocalDate.parse(startDateStr) : LocalDate.now().minusDays(7);
-        LocalDate endDate = endDateStr != null ? LocalDate.parse(endDateStr) : LocalDate.now();
+        LocalDate today = userDateService.getToday(userId);
+        LocalDate startDate = startDateStr != null ? LocalDate.parse(startDateStr) : today.minusDays(7);
+        LocalDate endDate = endDateStr != null ? LocalDate.parse(endDateStr) : today;
 
         List<Map<String, Object>> daily = taskAggregationService.getDailySnapshots(userId, startDate, endDate).stream()
                 .map(snapshot -> {
