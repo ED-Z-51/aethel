@@ -34,34 +34,42 @@ app.whenReady().then(async () => {
 
     let frontendUrl;
     if (viteRunning) {
-      // 开发模式：用 Vite 热更新服务器，改前端代码自动生效
       frontendUrl = "http://localhost:3000";
       console.log("检测到 Vite 开发服务器，启用热更新模式");
-      console.log("请确保后端也在运行: cd backend && mvn spring-boot:run");
     } else {
-      // 生产模式：启动内嵌 jar
-      let jarPath;
-      if (app.isPackaged) {
-        jarPath = path.join(process.resourcesPath, "backend.jar");
+      // 先检查后端是否已在运行（run.bat 可能已启动）
+      const backendRunning = await new Promise((resolve) => {
+        http.get("http://localhost:8080/api/auth/login", (res) => resolve(true))
+          .on("error", () => resolve(false));
+      });
+
+      if (!backendRunning) {
+        // 后端未运行，启动内嵌 jar
+        let jarPath;
+        if (app.isPackaged) {
+          jarPath = path.join(process.resourcesPath, "backend.jar");
+        } else {
+          jarPath = path.join(__dirname, "..", "backend", "target", "aethel-backend-0.1.0.jar");
+        }
+
+        if (!fs.existsSync(jarPath)) {
+          throw new Error("找不到 aethel-backend-0.1.0.jar，请先执行 cd backend && mvn package");
+        }
+
+        backendProcess = spawn("java", ["-jar", jarPath], {
+          stdio: "ignore",
+          windowsHide: true,
+        });
+
+        backendProcess.on("error", (err) => {
+          console.error("后端启动失败:", err.message);
+        });
+
+        await waitForBackend("http://localhost:8080/api/auth/login");
+        console.log("后端已就绪（从 jar 启动）");
       } else {
-        jarPath = path.join(__dirname, "..", "backend", "target", "aethel-backend-0.1.0.jar");
+        console.log("后端已就绪（检测到已有进程）");
       }
-
-      if (!fs.existsSync(jarPath)) {
-        throw new Error("找不到 aethel-backend-0.1.0.jar，请先执行 cd backend && mvn package");
-      }
-
-      backendProcess = spawn("java", ["-jar", jarPath], {
-        stdio: "ignore",
-        windowsHide: true,
-      });
-
-      backendProcess.on("error", (err) => {
-        console.error("后端启动失败:", err.message);
-      });
-
-      await waitForBackend("http://localhost:8080/api/auth/login");
-      console.log("后端已就绪");
       frontendUrl = "http://localhost:8080";
     }
 
