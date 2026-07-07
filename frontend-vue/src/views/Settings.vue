@@ -154,8 +154,12 @@ async function loadSettings() {
     }
     // 加载用户画像中的日重置时间
     const profileRes = await memoryApi.getProfile()
-    if (profileRes.code === 200 && profileRes.data?.daily_reset_time) {
-      dailyResetTime.value = profileRes.data.daily_reset_time
+    if (profileRes.code === 200 && profileRes.data) {
+      const rt = profileRes.data.daily_reset_time
+      if (rt) {
+        // 后端返回 "04:00:00"，time input 需要 "04:00"（去掉 :00 秒部分）
+        dailyResetTime.value = rt.length > 5 ? rt.substring(0, 5) : rt
+      }
     }
   } catch { /* ignore */ }
   finally { loading.value = false }
