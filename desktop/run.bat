@@ -17,6 +17,9 @@ if errorlevel 1 (
     exit /b
 )
 echo Frontend build OK
+
+echo Copying frontend to backend static...
+xcopy /E /Y dist\* ..\backend\src\main\resources\static\ >nul
 cd ..
 
 echo [2/3] Starting backend...

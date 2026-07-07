@@ -25,7 +25,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
             // Spring Boot 默认静态路径 classpath:/static/ 保留，
             // 额外添加 file:./frontend-vue/dist/ 使其在开发期被后端直接提供
             registry.addResourceHandler("/**")
-                    .addResourceLocations("classpath:/static/", distPath.toUri().toString())
+                    .addResourceLocations(distPath.toUri().toString(), "classpath:/static/")
                     .resourceChain(false);
             System.out.println("[WebMvc] 前端静态资源目录: " + distPath.toAbsolutePath());
         }
