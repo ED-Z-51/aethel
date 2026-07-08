@@ -14,10 +14,13 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -67,8 +70,30 @@ public class TodoService {
         List<Map<String, Object>> items;
         Map<String, Object> summary;
         if (filterDate != null) {
-            List<TaskAggregationService.TaskItem> filtered =
-                    taskAggregationService.getDailySnapshot(userId, filterDate).getItems().stream()
+            // 基础查询：从逻辑今天的快照获取任务
+            List<TaskAggregationService.TaskItem> combined = new ArrayList<>(
+                    taskAggregationService.getDailySnapshot(userId, filterDate).getItems());
+
+            // 如果在重置时段内（逻辑今天 ≠ 实际今天），也要包含实际今天的任务
+            // 因为用户创建任务时 due_date 存的是实际今天的日期
+            LocalDate wallClockToday = LocalDate.now();
+            if (!filterDate.equals(wallClockToday)) {
+                List<TaskAggregationService.TaskItem> wallClockItems =
+                        taskAggregationService.getDailySnapshot(userId, wallClockToday).getItems();
+                // 去重合并
+                Set<String> existingKeys = new java.util.HashSet<>();
+                for (TaskAggregationService.TaskItem item : combined) {
+                    existingKeys.add(item.getId());
+                }
+                for (TaskAggregationService.TaskItem item : wallClockItems) {
+                    if (!existingKeys.contains(item.getId())) {
+                        combined.add(item);
+                        existingKeys.add(item.getId());
+                    }
+                }
+            }
+
+            List<TaskAggregationService.TaskItem> filtered = combined.stream()
                             .filter(item -> matchesStatus(item, status))
                             .filter(item -> matchesSource(item, source))
                             .toList();
