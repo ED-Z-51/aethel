@@ -50,6 +50,8 @@ public class UserDateService {
     public LocalDateTime[] getTodayRange(String userId) {
         LocalTime resetTime = getResetTime(userId);
         LocalDate today = computeToday(resetTime);
+        log.info("getTodayRange user={}: resetTime={}, computeToday={}, range=[{}, {})",
+                userId, resetTime, today, today.atTime(resetTime), today.plusDays(1).atTime(resetTime));
         return new LocalDateTime[]{
                 today.atTime(resetTime),
                 today.plusDays(1).atTime(resetTime)
