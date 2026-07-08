@@ -179,7 +179,7 @@ const total = computed(() => todos.value.length)
 
 async function fetchTodos() {
   loading.value = true
-  const res = await todoApi.list({ source: filter.value === "all" ? "all" : filter.value, date: getLocalDateStr() })
+  const res = await todoApi.list({ source: filter.value === "all" ? "all" : filter.value })
   if (res.code === 200 && res.data) { todos.value = res.data.todos; summary.value = res.data.summary }
   loading.value = false
 }
