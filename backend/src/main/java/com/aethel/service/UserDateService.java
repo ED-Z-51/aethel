@@ -59,6 +59,27 @@ public class UserDateService {
     /**
      * 获取用户设置的日重置时间。
      */
+    /**
+     * 将前端传入的实际日期转换为用户视角的查询日期。
+     * 如果当前时间 < 重置时间 且 传入日期 == 实际今天，
+     * 则返回逻辑今天（实际今天 - 1），否则原样返回。
+     * 解决凌晨时分前端传实际今天、但业务上应查逻辑今天的问题。
+     */
+    public LocalDate toQueryDate(String userId, LocalDate wallClockDate) {
+        if (wallClockDate == null) return null;
+        LocalTime resetTime = getResetTime(userId);
+        LocalTime now = LocalTime.now();
+        LocalDate wallClockToday = LocalDate.now();
+        if (now.isBefore(resetTime) && wallClockDate.equals(wallClockToday)) {
+            LocalDate logicalToday = computeToday(resetTime);
+            return logicalToday;
+        }
+        return wallClockDate;
+    }
+
+    /**
+     * 获取用户设置的日重置时间。
+     */
     public LocalTime getResetTime(String userId) {
         try {
             UserProfile profile = userProfileMapper.findByUserId(userId);

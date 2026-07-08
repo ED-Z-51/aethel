@@ -172,7 +172,7 @@ import { ref, computed, onMounted, onUnmounted, watch } from "vue"
 import AppLayout from "@/components/AppLayout.vue"
 import { useAuthStore } from "@/store/index.js"
 import { timerApi, todoApi } from "@/api/index.js"
-import { playTimerBell } from "@/utils/helpers.js"
+import { getLocalDateStr, playTimerBell } from "@/utils/helpers.js"
 
 const auth = useAuthStore()
 const isLoggedIn = computed(() => auth.isLoggedIn)
@@ -242,7 +242,7 @@ function handleVisibilityChange() {
 watch(showForm, async (v) => {
   if (v && isLoggedIn.value) {
     try {
-      const res = await todoApi.list({ source: "all", date: new Date().toISOString().substring(0,10) })
+      const res = await todoApi.list({ source: "all", date: getLocalDateStr() })
       if (res.code === 200 && res.data) {
         planTasks.value = (res.data.todos || []).map(t => ({ taskId: t.plan_task_id || t.todo_id || "", title: t.title || "", phaseName: t.stage || "" }))
       }

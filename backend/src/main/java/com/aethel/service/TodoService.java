@@ -61,13 +61,8 @@ public class TodoService {
 
     public ApiResponse<?> listTodos(String status, String source, String date) {
         String userId = getCurrentUserId();
-        // 前端传了日期则用前端日期，否则用用户视角的"今天"
-        LocalDate filterDate;
-        if (date != null && !date.isEmpty()) {
-            filterDate = LocalDate.parse(date);
-        } else {
-            filterDate = userDateService.getToday(userId);
-        }
+        LocalDate filterDate = date != null && !date.isEmpty()
+                ? userDateService.toQueryDate(userId, LocalDate.parse(date)) : null;
 
         List<Map<String, Object>> items;
         Map<String, Object> summary;
