@@ -16,6 +16,7 @@ import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -35,6 +36,7 @@ class DashboardServiceTest {
     @Mock private PomodoroRecordMapper pomodoroRecordMapper;
     @Mock private TaskCompletionMapper taskCompletionMapper;
     @Mock private TaskAggregationService taskAggregationService;
+    @Mock private UserDateService userDateService;
 
     private DashboardService dashboardService;
 
@@ -42,7 +44,16 @@ class DashboardServiceTest {
     void setUp() {
         dashboardService = new DashboardService(planMapper, planPhaseMapper,
                 planTaskMapper, pomodoroRecordMapper,
-                taskCompletionMapper, taskAggregationService);
+                taskCompletionMapper, taskAggregationService,
+                userDateService);
+
+        // 模拟 UserDateService 返回今天
+        when(userDateService.getToday(anyString())).thenReturn(LocalDate.now());
+        when(userDateService.getTodayRange(anyString()))
+                .thenReturn(new LocalDateTime[]{
+                        LocalDate.now().atTime(java.time.LocalTime.MIN),
+                        LocalDate.now().plusDays(1).atTime(java.time.LocalTime.MIN)
+                });
 
         // 模拟 Spring Security 上下文
         Authentication auth = mock(Authentication.class);
@@ -60,7 +71,7 @@ class DashboardServiceTest {
         snap.setDate(LocalDate.now());
         when(taskAggregationService.getDailySnapshot(anyString(), any()))
                 .thenReturn(snap);
-        when(pomodoroRecordMapper.sumTodayDuration(anyString())).thenReturn(0L);
+        when(pomodoroRecordMapper.sumTodayDuration(anyString(), any(), any())).thenReturn(0L);
         when(pomodoroRecordMapper.getLongestStreak(anyString())).thenReturn(0L);
         when(planMapper.findByUserIdAndStatus(anyString(), any()))
                 .thenReturn(List.of());
@@ -88,7 +99,7 @@ class DashboardServiceTest {
         snap.setCompleted(1);
         when(taskAggregationService.getDailySnapshot(anyString(), any()))
                 .thenReturn(snap);
-        when(pomodoroRecordMapper.sumTodayDuration(anyString())).thenReturn(1800L);
+        when(pomodoroRecordMapper.sumTodayDuration(anyString(), any(), any())).thenReturn(1800L);
         when(pomodoroRecordMapper.getLongestStreak(anyString())).thenReturn(5L);
         when(planMapper.findByUserIdAndStatus(anyString(), any()))
                 .thenReturn(List.of());
@@ -108,7 +119,7 @@ class DashboardServiceTest {
         snap.setDate(LocalDate.now());
         when(taskAggregationService.getDailySnapshot(anyString(), any()))
                 .thenReturn(snap);
-        when(pomodoroRecordMapper.sumTodayDuration(anyString())).thenReturn(1800L);
+        when(pomodoroRecordMapper.sumTodayDuration(anyString(), any(), any())).thenReturn(1800L);
         when(pomodoroRecordMapper.getLongestStreak(anyString())).thenReturn(3L);
         when(planMapper.findByUserIdAndStatus(anyString(), any()))
                 .thenReturn(List.of());

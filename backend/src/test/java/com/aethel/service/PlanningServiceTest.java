@@ -42,6 +42,7 @@ class PlanningServiceTest {
     @Mock private UserProfileMapper userProfileMapper;
     @Mock private TaskCompletionMapper taskCompletionMapper;
     @Mock private TaskChangeLogService taskChangeLogService;
+    @Mock private UserDateService userDateService;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
     private PlanningService planningService;
@@ -50,7 +51,7 @@ class PlanningServiceTest {
     void setUp() {
         planningService = new PlanningService(llmService, planMapper, planPhaseMapper,
                 planTaskMapper, taskChangeLogService, objectMapper, todoMapper,
-                memoryService, userProfileMapper, taskCompletionMapper);
+                memoryService, userProfileMapper, userDateService, taskCompletionMapper);
     }
 
     // ==================== 生成规划 ====================

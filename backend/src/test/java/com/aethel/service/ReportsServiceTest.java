@@ -32,13 +32,15 @@ class ReportsServiceTest {
     @Mock private DailyReportMapper dailyReportMapper;
     @Mock private TaskAggregationService taskAggregationService;
     @Mock private UserMapper userMapper;
+    @Mock private UserDateService userDateService;
 
     private ReportsService reportsService;
 
     @BeforeEach
     void setUp() {
         reportsService = new ReportsService(pomodoroRecordMapper,
-                llmService, dailyReportMapper, taskAggregationService, userMapper);
+                llmService, dailyReportMapper, taskAggregationService,
+                userDateService, userMapper);
 
         Authentication auth = mock(Authentication.class);
         when(auth.getName()).thenReturn("user-001");
