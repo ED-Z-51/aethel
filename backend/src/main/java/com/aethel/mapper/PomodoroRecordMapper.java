@@ -41,18 +41,21 @@ public interface PomodoroRecordMapper extends BaseMapper<PomodoroRecord> {
      * @param userId 用户 ID
      * @return 记录列表
      */
-    @Select("SELECT * FROM pomodoro_records WHERE user_id = #{userId} AND completed_at >= #{date} ORDER BY completed_at DESC")
-    List<PomodoroRecord> findTodayByUserId(@Param("userId") String userId, @Param("date") LocalDate date);
+    @Select("SELECT * FROM pomodoro_records WHERE user_id = #{userId} AND completed_at >= #{startDate} AND completed_at < #{endDate} ORDER BY completed_at DESC")
+    List<PomodoroRecord> findTodayByUserId(@Param("userId") String userId,
+                                           @Param("startDate") LocalDateTime startDate,
+                                           @Param("endDate") LocalDateTime endDate);
 
     /**
      * 统计用户今日完成番茄钟次数。
      *
      * @param userId 用户 ID
-     * @param date   有效日期（用户视角的今天）
      * @return 完成次数
      */
-    @Select("SELECT COUNT(*) FROM pomodoro_records WHERE user_id = #{userId} AND status = 'completed' AND completed_at >= #{date}")
-    long countTodayCompleted(@Param("userId") String userId, @Param("date") LocalDate date);
+    @Select("SELECT COUNT(*) FROM pomodoro_records WHERE user_id = #{userId} AND status = 'completed' AND completed_at >= #{startDate} AND completed_at < #{endDate}")
+    long countTodayCompleted(@Param("userId") String userId,
+                             @Param("startDate") LocalDateTime startDate,
+                             @Param("endDate") LocalDateTime endDate);
 
     /**
      * 按任务 ID 和日期查询最早一条番茄钟的完成时间（用于判断番茄钟是否在任务勾选之前）。
@@ -80,8 +83,10 @@ public interface PomodoroRecordMapper extends BaseMapper<PomodoroRecord> {
      * @param userId 用户 ID
      * @return 总秒数
      */
-    @Select("SELECT COALESCE(SUM(duration_seconds), 0) FROM pomodoro_records WHERE user_id = #{userId} AND status = 'completed' AND completed_at >= #{date}")
-    long sumTodayDuration(@Param("userId") String userId, @Param("date") LocalDate date);
+    @Select("SELECT COALESCE(SUM(duration_seconds), 0) FROM pomodoro_records WHERE user_id = #{userId} AND status = 'completed' AND completed_at >= #{startDate} AND completed_at < #{endDate}")
+    long sumTodayDuration(@Param("userId") String userId,
+                         @Param("startDate") LocalDateTime startDate,
+                         @Param("endDate") LocalDateTime endDate);
 
     /**
      * 按日期分组统计每日番茄钟数和完成率。

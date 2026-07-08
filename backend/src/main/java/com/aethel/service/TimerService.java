@@ -294,11 +294,12 @@ public class TimerService {
      */
     public ApiResponse<?> getTodayRecords() {
         String userId = getCurrentUserId();
-        LocalDate today = userDateService.getToday(userId);
+        LocalDateTime[] range = userDateService.getTodayRange(userId);
+        LocalDateTime rangeStart = range[0], rangeEnd = range[1];
 
-        List<PomodoroRecord> records = pomodoroRecordMapper.findTodayByUserId(userId, today);
-        long completedCount = pomodoroRecordMapper.countTodayCompleted(userId, today);
-        long totalSeconds = pomodoroRecordMapper.sumTodayDuration(userId, today);
+        List<PomodoroRecord> records = pomodoroRecordMapper.findTodayByUserId(userId, rangeStart, rangeEnd);
+        long completedCount = pomodoroRecordMapper.countTodayCompleted(userId, rangeStart, rangeEnd);
+        long totalSeconds = pomodoroRecordMapper.sumTodayDuration(userId, rangeStart, rangeEnd);
 
         // 计算连续番茄钟数（连续完成无中断的个数）
         int streakCount = 0;

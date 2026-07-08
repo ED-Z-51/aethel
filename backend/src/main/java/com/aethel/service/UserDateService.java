@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 
 /**
@@ -41,9 +42,24 @@ public class UserDateService {
     }
 
     /**
-     * 从 user_profiles 获取用户的日重置时间，查不到时返回默认 00:00。
+     * 获取用户视角的"今天"的时间范围 [start, end)。
+     * start = getToday(userId).atTime(resetTime)
+     * end   = getToday(userId).plusDays(1).atTime(resetTime)
+     * 例如重置时间 04:00 时，用户"7月8日"的范围是 [7月8日 04:00 ~ 7月9日 04:00)
      */
-    private LocalTime getResetTime(String userId) {
+    public LocalDateTime[] getTodayRange(String userId) {
+        LocalTime resetTime = getResetTime(userId);
+        LocalDate today = computeToday(resetTime);
+        return new LocalDateTime[]{
+                today.atTime(resetTime),
+                today.plusDays(1).atTime(resetTime)
+        };
+    }
+
+    /**
+     * 获取用户设置的日重置时间。
+     */
+    public LocalTime getResetTime(String userId) {
         try {
             UserProfile profile = userProfileMapper.findByUserId(userId);
             if (profile != null && profile.getDailyResetTime() != null) {

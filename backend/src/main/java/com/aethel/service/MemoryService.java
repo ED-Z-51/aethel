@@ -1430,13 +1430,15 @@ public class MemoryService {
 
         // 2. 今日执行数据聚合
         LocalDate today = userDateService.getToday(userId);
+        LocalDateTime[] todayRange = userDateService.getTodayRange(userId);
+        LocalDateTime rangeStart = todayRange[0], rangeEnd = todayRange[1];
         StringBuilder dataSb = new StringBuilder();
         appendDailyTaskSnapshot(dataSb, userId, today);
 
         // 2a. 番茄钟今日详情
         try {
             List<PomodoroRecord> todayPomodoros = safeList(
-                    pomodoroRecordMapper.findTodayByUserId(userId, today));
+                    pomodoroRecordMapper.findTodayByUserId(userId, rangeStart, rangeEnd));
             if (!todayPomodoros.isEmpty()) {
                 long totalSec = todayPomodoros.stream()
                         .filter(r -> "completed".equals(r.getStatus()))
@@ -1685,12 +1687,14 @@ public class MemoryService {
     public Map<String, Object> buildFallbackDailyReport(String userId) {
         Map<String, Object> result = new LinkedHashMap<>();
         LocalDate today = userDateService.getToday(userId);
+        LocalDateTime[] todayRange = userDateService.getTodayRange(userId);
+        LocalDateTime rangeStart = todayRange[0], rangeEnd = todayRange[1];
         result.put("date", today.toString());
         result.put("fallback", true);
         result.put("message", "AI 洞察暂时不可用，以下为今日原始数据概览");
 
         try {
-            List<PomodoroRecord> pomodoros = safeList(pomodoroRecordMapper.findTodayByUserId(userId, today));
+            List<PomodoroRecord> pomodoros = safeList(pomodoroRecordMapper.findTodayByUserId(userId, rangeStart, rangeEnd));
             long totalSec = pomodoros.stream()
                     .filter(r -> "completed".equals(r.getStatus()))
                     .mapToLong(r -> r.getDurationSeconds() != null ? r.getDurationSeconds() : 0)
