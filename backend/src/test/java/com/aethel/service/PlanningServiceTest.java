@@ -16,9 +16,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
@@ -52,6 +54,7 @@ class PlanningServiceTest {
         planningService = new PlanningService(llmService, planMapper, planPhaseMapper,
                 planTaskMapper, taskChangeLogService, objectMapper, todoMapper,
                 memoryService, userProfileMapper, userDateService, taskCompletionMapper);
+        Mockito.lenient().when(userDateService.getToday(anyString())).thenReturn(LocalDate.of(2026, 7, 16));
     }
 
     // ==================== 生成规划 ====================

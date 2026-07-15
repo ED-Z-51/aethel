@@ -8,12 +8,14 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
+import org.mockito.Mockito;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -41,6 +43,10 @@ class ReportsServiceTest {
         reportsService = new ReportsService(pomodoroRecordMapper,
                 llmService, dailyReportMapper, taskAggregationService,
                 userDateService, userMapper);
+        Mockito.lenient().when(userDateService.getToday(anyString())).thenReturn(LocalDate.of(2026, 7, 16));
+        Mockito.lenient().when(userDateService.getTodayRange(anyString())).thenReturn(
+                new LocalDateTime[]{LocalDateTime.of(2026, 7, 16, 0, 0),
+                        LocalDateTime.of(2026, 7, 17, 0, 0)});
 
         Authentication auth = mock(Authentication.class);
         when(auth.getName()).thenReturn("user-001");
