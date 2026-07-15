@@ -702,6 +702,12 @@ public class MemoryService {
                 sb.append("【当前风险点】\n").append(profile.getRiskFactors()).append("\n\n");
             }
 
+            sb.append("\n\n【完成率计算说明】\n");
+            sb.append("本系统的完成率采用时间加权方式计算：\n");
+            sb.append("- 每个任务的完成率 = min(实际番茄钟时长, 预计时长) / 预计时长 × 100%\n");
+            sb.append("- 总完成率 = 所有任务实际番茄钟总时长 / 所有任务预计总时长 × 100%\n");
+            sb.append("- 已忽略的任务不计入完成率。\n");
+
             sb.append("请基于以上信息，为用户提供个性化的学习规划和执行建议。");
             if (profile.getWeaknessTags() != null && !profile.getWeaknessTags().isBlank()) {
                 sb.append("特别关注待加强项的提升。");
@@ -729,6 +735,26 @@ public class MemoryService {
 
     private void appendDailyTaskSnapshot(StringBuilder sb, String userId, LocalDate date) {
         DailyTaskSnapshot snapshot = buildDailyTaskSnapshot(userId, date);
+
+        // ── 批量查询当天番茄钟记录，按 task_id 聚合实际执行时间 ──
+        Map<String, Long> actualMinutesByTaskId = new HashMap<>();
+        long totalActualMinutes = 0;
+        try {
+            LocalDateTime[] todayRange = userDateService.getTodayRange(userId);
+            List<PomodoroRecord> todayPomodoros = safeList(
+                    pomodoroRecordMapper.findTodayByUserId(userId, todayRange[0], todayRange[1]));
+            for (PomodoroRecord r : todayPomodoros) {
+                if ("completed".equals(r.getStatus()) && r.getTaskId() != null) {
+                    long sec = r.getDurationSeconds() != null ? r.getDurationSeconds() : 0;
+                    long min = sec / 60;
+                    actualMinutesByTaskId.merge(r.getTaskId(), min, Long::sum);
+                    totalActualMinutes += min;
+                }
+            }
+        } catch (Exception e) {
+            log.warn("查询番茄钟实际时长失败: {}", e.getMessage());
+        }
+
         sb.append("【今日任务快照】\n");
         sb.append("- 日期：").append(date).append("\n");
         sb.append("- 当前应执行任务：").append(snapshot.completed).append("/").append(snapshot.total).append(" 已完成")
@@ -738,7 +764,10 @@ public class MemoryService {
 
         if (!snapshot.items.isEmpty()) {
             sb.append("- 明细：\n");
+            long totalEstimated = 0;
             for (DailyTaskItem item : snapshot.items) {
+                if (item.estimatedMinutes != null) totalEstimated += item.estimatedMinutes;
+
                 sb.append("  ").append(item.completed ? "✅ " : "❌ ")
                         .append(item.title)
                         .append(" | 来源：").append(item.sourceLabel);
@@ -748,8 +777,25 @@ public class MemoryService {
                 if (item.estimatedMinutes != null) {
                     sb.append(" | 预计：").append(item.estimatedMinutes).append("min");
                 }
+                // ── 实际番茄钟时长 + 完成率 ──
+                if (item.taskId != null && actualMinutesByTaskId.containsKey(item.taskId)) {
+                    long actualMin = actualMinutesByTaskId.get(item.taskId);
+                    sb.append(" | 实际：").append(actualMin).append("min");
+                    if (item.estimatedMinutes != null && item.estimatedMinutes > 0) {
+                        double rate = Math.min(100.0, (double) actualMin / item.estimatedMinutes * 100);
+                        sb.append("（完成率 ").append(String.format("%.0f", rate)).append("%）");
+                    }
+                }
                 sb.append("\n");
             }
+            // ── 总预计 vs 总实际汇总行 ──
+            sb.append("  ── 汇总：总预计 ").append(totalEstimated).append("min")
+                    .append(" | 总实际 ").append(totalActualMinutes).append("min");
+            if (totalEstimated > 0) {
+                double totalRate = Math.min(100.0, (double) totalActualMinutes / totalEstimated * 100);
+                sb.append(" | 时间加权完成率 ").append(String.format("%.1f", totalRate)).append("%");
+            }
+            sb.append("\n");
         }
 
         if (!snapshot.ignoredItems.isEmpty()) {
@@ -758,7 +804,7 @@ public class MemoryService {
                 sb.append("  · ").append(item.title).append(" | 来源：").append(item.sourceLabel).append("\n");
             }
         }
-        sb.append("- 说明：以上为当前数据库在该日期的权威任务状态。历史操作记录只作背景参考，不能覆盖这里的完成/未完成判断。\n\n");
+        sb.append("- 说明：以上为当前数据库在该日期的权威任务状态。完成率 = min(实际番茄钟, 预计时长) / 总预计时长（时间加权）。\n\n");
     }
 
     private DailyTaskSnapshot buildDailyTaskSnapshot(String userId, LocalDate date) {
@@ -786,6 +832,7 @@ public class MemoryService {
         item.completed = source.isCompleted();
         item.estimatedMinutes = source.getEstimatedMinutes();
         item.phaseName = source.getPhaseName();
+        item.taskId = source.getTaskId();
         return item;
     }
 
@@ -893,6 +940,7 @@ public class MemoryService {
         private boolean completed;
         private Integer estimatedMinutes;
         private String phaseName;
+        private String taskId;
     }
 
     private void appendSummaryUpdate(UserProfile profile, String updateText, LocalDateTime now) {
@@ -1481,7 +1529,10 @@ public class MemoryService {
                 + "请基于以上所有信息（用户画像 + 规划 + 执行数据 + 变更记录），"
                 + "执行以下任务：\n\n"
                 + "【第一步：输出今日执行详情摘要】\n"
-                + "  番茄钟完成情况、任务完成率、与昨日/上周对比\n\n"
+                + "  必须逐任务输出执行情况，每个任务需包含：预计时长、实际番茄钟时长、完成率。\n"
+                + "  格式：「任务名：预计Xmin，实际Ymin，完成率Z%」\n"
+                + "  然后输出总预计时间、总实际时间、总完成率（时间加权 = 总实际/总预计）。\n"
+                + "  已忽略的任务标注「已忽略」即可。最后与昨日/上周做简要对比。\n\n"
                 + "【第二步：判断是否需要调整】\n"
                 + "  检查以下条件：\n"
                 + "  - 今日有手动变更（task_change_log 中有今日记录）→ 需要调整\n"
@@ -1498,10 +1549,12 @@ public class MemoryService {
                 + "    → adjustment_asked = true\n"
                 + "    → 用户如果要更新规划，应在对话栏上方点击「确认AI规划」按钮重新提取草案\n\n"
                 + "【第四步：最终输出】\n"
-                + "先输出一段用户可读的日报总结（自然语言），必须包含以下 4 个小节，每节 1-3 条短句：\n"
-                + "1. 今日执行\n"
-                + "2. 发现的问题\n"
-                + "3. 是否需要调整\n"
+                + "先输出一段用户可读的日报总结（自然语言），必须包含以下 4 个小节：\n"
+                + "1. 今日执行 —— 每个任务的预计/实际时间 + 完成率，以及总预计/总实际/总完成率\n"
+                + "   格式：「任务名：预计Xmin，实际Ymin，完成率Z%」\n"
+                + "   末尾一行：「总预计：Xmin | 总实际：Ymin | 时间加权完成率：Z%」\n"
+                + "2. 发现的问题 —— 基于数据的具体偏差分析\n"
+                + "3. 是否需要调整 —— 明确给出 yes/no\n"
                 + "4. 下一步建议\n"
                 + "然后用 ===DAILY_REPORT_JSON=== 包裹以下 JSON：\n"
                 + "{\n"
@@ -1510,6 +1563,12 @@ public class MemoryService {
                 + "  \"pomodoro_count\": 数字,\n"
                 + "  \"pomodoro_minutes\": 数字,\n"
                 + "  \"completion_rate\": 数字(百分比),\n"
+                + "  \"rate_calculation\": \"time_weighted\",\n"
+                + "  \"task_details\": [\n"
+                + "    {\"title\": \"任务名\", \"estimated_minutes\": 数字, \"actual_minutes\": 数字, \"completion_rate\": 数字}\n"
+                + "  ],\n"
+                + "  \"total_estimated_minutes\": 数字,\n"
+                + "  \"total_actual_minutes\": 数字,\n"
                 + "  \"ai_insight\": \"AI 核心洞察\",\n"
                 + "  \"adjustment_asked\": true/false,\n"
                 + "  \"profile_updates\": {\n"
@@ -1520,6 +1579,7 @@ public class MemoryService {
                 + "  }\n"
                 + "}\n\n"
                 + "profile_updates 中的字段：只输出【有变化】的字段，没有变化就不要输出。\n"
+                + "task_details 中的 completion_rate = min(actual_minutes, estimated_minutes) / estimated_minutes * 100。\n"
                 + "规则：\n"
                 + "- 先输出日报总结文字，再输出 ===DAILY_REPORT_JSON=== JSON\n"
                 + "- JSON 只包在 ===DAILY_REPORT_JSON=== ... ===/DAILY_REPORT_JSON=== 之间\n"
