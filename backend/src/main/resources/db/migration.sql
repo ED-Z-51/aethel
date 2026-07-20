@@ -65,3 +65,20 @@ CREATE TABLE IF NOT EXISTS `daily_reports` (
   UNIQUE KEY `uk_user_date` (`user_id`,`report_date`),
   KEY `idx_report_user_date` (`user_id`,`report_date` DESC)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- conversation_summaries 表（对话上下文滑动窗口摘要系统，2026-07-20 新增）
+CREATE TABLE IF NOT EXISTS `conversation_summaries` (
+  `summary_id` varchar(64) NOT NULL,
+  `conversation_id` varchar(64) NOT NULL COMMENT '会话 ID',
+  `user_id` varchar(64) NOT NULL COMMENT '用户 ID',
+  `summary_text` text NOT NULL COMMENT '摘要内容',
+  `start_round` int NOT NULL COMMENT '覆盖的起始轮次（1-based）',
+  `end_round` int NOT NULL COMMENT '覆盖的结束轮次',
+  `summary_level` int DEFAULT '1' COMMENT '1=细粒度, 2=归档',
+  `message_count` int NOT NULL COMMENT '覆盖的消息数',
+  `token_estimate` int DEFAULT '0' COMMENT '原始消息字符数估算',
+  `created_at` datetime NOT NULL COMMENT '创建时间',
+  PRIMARY KEY (`summary_id`),
+  KEY `idx_conv_round` (`conversation_id`, `start_round`),
+  KEY `idx_user_conv` (`user_id`, `conversation_id`, `created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

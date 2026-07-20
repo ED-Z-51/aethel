@@ -1650,3 +1650,49 @@ cb90750 feat(deploy): 一键双击 run.bat 即构建前后端并启动
 68e2892 feat(user-date): 全局替换 LocalDate.now() 为 UserDateService.getToday()
 291a7d2 feat(user-date): UserDateService + 数据库日重置时间字段
 ```
+
+---
+
+## 2026-07-20 Session 43 — 对话上下文滑动窗口 + 两级摘要系统
+
+### 做了什么
+- **新建 `conversation_summaries` 表**：存储细粒度摘要（level=1）和归档摘要（level=2）
+- **新建实体+Mapper**：`ConversationSummary.java` + `ConversationSummaryMapper.java`
+- **MemoryService 新增摘要系统**（~350 行代码）：
+  - `buildContextMessages()` — 构造含摘要的上下文（轮次≥10 或 字符≥40,000 触发）
+  - `triggerSummarize()` / `innerSummarize()` — 异步摘要生成 + 归档压缩
+  - `generateEmergencySummary()` — 字符超限且无摘要时同步生成应急摘要
+  - 三个 Prompt 方法（细粒度/归档/应急）
+  - 辅助方法：`formatMessagesForSummary()` / `estimateTotalChars()`
+- **AgentController.chat()** — 替换为 `buildContextMessages()` + 末尾 `triggerSummarize()`
+- **AgentManageController.chat()** — 同样替换，定制 Agent 的 System Prompt 保持独立
+
+### 核心参数
+| 参数 | 值 | 说明 |
+|:----|:---|:------|
+| WINDOW_ROUNDS | 10 轮 | 轮次触发阈值 |
+| CHAR_THRESHOLD | 40,000 chars | 字符触发阈值 |
+| ARCHIVE_THRESHOLD | 3 条细粒度摘要 | 超过时触发归档压缩 |
+| RAW_WINDOW_NORMAL | 10 轮 | 正常时保留的原始消息 |
+| RAW_WINDOW_TIGHT | 5 轮 | 字符超限时保留的原始消息 |
+
+### 设计决策
+- **主 Agent 和定制 Agent 共用同一套逻辑**：System Prompt 各自独立，摘要/窗口完全统一
+- **字符阈值基于实际数据**：40,000 来自 Eric 的 Lady Marry 对话最大 10 轮窗口（37,367 chars），向上取整
+- **应急摘要兜底**：字符超限但无摘要时同步生成，防止第一轮长消息就触发 429
+
+### 当前分支
+- `feat/conv-summary`
+
+### 本次 git log
+```
+9c0e3ed feat(summary): 创建 ConversationSummary 实体和 Mapper
+20f2405 feat(summary): MemoryService 新增对话摘要系统
+cfc93e2 feat(summary): 主Agent和定制Agent集成摘要系统
+```
+
+### 下次开始前要了解的事
+1. 对话摘要系统已实现，需要建表后才能运行（`conversation_summaries`）
+2. 本地 MySQL 需执行 `CREATE TABLE conversation_summaries` 建表
+3. 重启后端后生效，已有对话首次触发字符阈值时会生成应急摘要
+4. `frontend/` 旧 Next.js 目录和 `docs/` 新文档未跟踪，可忽略

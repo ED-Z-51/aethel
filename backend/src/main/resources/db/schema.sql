@@ -410,4 +410,25 @@ CREATE TABLE `users` (
 /*!40101 SET COLLATION_CONNECTION=@OLD_COLLATION_CONNECTION */;
 /*!40111 SET SQL_NOTES=@OLD_SQL_NOTES */;
 
+-- 对话摘要表（2026-07-20 新增）
+DROP TABLE IF EXISTS `conversation_summaries`;
+/*!40101 SET @saved_cs_client     = @@character_set_client */;
+/*!40101 SET character_set_client = utf8mb4 */;
+CREATE TABLE `conversation_summaries` (
+  `summary_id` varchar(64) NOT NULL,
+  `conversation_id` varchar(64) NOT NULL COMMENT '会话 ID',
+  `user_id` varchar(64) NOT NULL COMMENT '用户 ID',
+  `summary_text` text NOT NULL COMMENT '摘要内容',
+  `start_round` int NOT NULL COMMENT '覆盖的起始轮次（1-based）',
+  `end_round` int NOT NULL COMMENT '覆盖的结束轮次',
+  `summary_level` int DEFAULT '1' COMMENT '1=细粒度, 2=归档',
+  `message_count` int NOT NULL COMMENT '覆盖的消息数',
+  `token_estimate` int DEFAULT '0' COMMENT '原始消息字符数估算',
+  `created_at` datetime NOT NULL COMMENT '创建时间',
+  PRIMARY KEY (`summary_id`),
+  KEY `idx_conv_round` (`conversation_id`,`start_round`),
+  KEY `idx_user_conv` (`user_id`,`conversation_id`,`created_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+/*!40101 SET character_set_client = @saved_cs_client */;
+
 -- Dump completed on 2026-06-11 19:43:24
