@@ -42,7 +42,9 @@
 package com.aethel.service;
 
 import com.aethel.entity.ChatMessage;
+import com.aethel.entity.ConversationSummary;
 import com.aethel.entity.DailyReport;
+import java.io.IOException;
 import com.aethel.entity.Plan;
 import com.aethel.entity.PlanPhase;
 import com.aethel.entity.PomodoroRecord;
@@ -54,6 +56,7 @@ import com.aethel.entity.UserProfile;
 import com.aethel.mapper.AgentMapper;
 import com.aethel.mapper.AgentReportMapper;
 import com.aethel.mapper.ChatMessageMapper;
+import com.aethel.mapper.ConversationSummaryMapper;
 import com.aethel.mapper.DailyReportMapper;
 import com.aethel.mapper.PlanMapper;
 import com.aethel.mapper.PlanPhaseMapper;
@@ -126,6 +129,7 @@ public class MemoryService {
     private final AgentReportMapper agentReportMapper;
     private final AgentMapper agentMapper;
     private final DailyReportMapper dailyReportMapper;
+    private final ConversationSummaryMapper conversationSummaryMapper;
     private final LLMService llmService;
     private final InfoPackageUpdateService infoPackageUpdateService;
     private final TaskAggregationService taskAggregationService;
@@ -1839,4 +1843,352 @@ public class MemoryService {
         }
     }
 
+    // ========================================================================
+    // 对话摘要系统 — 滑动窗口 + 两级摘要
+    // ========================================================================
+    // 参数（统一，主 Agent 和定制 Agent 共用）：
+    //   WINDOW_ROUNDS     = 10    — 轮次触发阈值
+    //   CHAR_THRESHOLD    = 40000 — 字符触发阈值（content.length()）
+    //   ARCHIVE_THRESHOLD = 3     — 细粒度摘要超过 3 条时触发归档
+    //   RAW_WINDOW_NORMAL = 10    — 正常时保留最近 10 轮原始消息
+    //   RAW_WINDOW_TIGHT  = 5     — 字符超限时保留最近 5 轮原始消息
+    // ========================================================================
+    private static final int WINDOW_ROUNDS = 10;
+    private static final int CHAR_THRESHOLD = 40000;
+    private static final int ARCHIVE_THRESHOLD = 3;
+    private static final int RAW_WINDOW_NORMAL = 10;
+    private static final int RAW_WINDOW_TIGHT = 5;
+
+    /**
+     * 估算一组消息的总字符数（直接使用 content.length()）。
+     */
+    private int estimateTotalChars(List<ChatMessage> messages) {
+        int total = 0;
+        for (ChatMessage m : messages) {
+            total += m.getContent().length();
+        }
+        return total;
+    }
+
+    /**
+     * 获取某个会话的当前轮次（一轮 = 1 条 user + 1 条 assistant）。
+     */
+    public int getCurrentRound(String conversationId, String userId) {
+        List<ChatMessage> messages = getConversationMessages(conversationId, userId);
+        return messages.size() / 2;
+    }
+
+    /**
+     * 构造发送给 LLM 的消息列表（含摘要 + 原始消息 + 字符阈值控制）。
+     * <p>主 Agent 和定制 Agent 共用同一套逻辑。</p>
+     */
+    public List<Map<String, String>> buildContextMessages(
+            String userId, String conversationId, String userMessage) {
+
+        List<ChatMessage> allMessages = getConversationMessages(conversationId, userId);
+        int totalRounds = allMessages.size() / 2;
+        int totalChars = estimateTotalChars(allMessages);
+
+        List<Map<String, String>> result = new ArrayList<>();
+
+        // 1. System Prompt
+        String systemPrompt = assembleSystemPrompt(userId);
+
+        // 2. 判断是否需要插入摘要（轮次超限 或 字符超限）
+        boolean needsSummary = totalRounds > WINDOW_ROUNDS || totalChars > CHAR_THRESHOLD;
+
+        if (needsSummary) {
+            ConversationSummary archive = conversationSummaryMapper.findLatestArchive(conversationId);
+            List<ConversationSummary> recentFine = conversationSummaryMapper
+                    .findRecentFineGrained(conversationId, 3);
+
+            // 应急摘要：字符超限但没有任何摘要时，同步生成一份
+            if (archive == null && recentFine.isEmpty() && totalChars > CHAR_THRESHOLD) {
+                log.warn("字符阈值触发但无摘要，同步生成应急摘要 (conv={}, chars={})",
+                        conversationId, totalChars);
+                try {
+                    String emergencyText = generateEmergencySummary(userId, conversationId, allMessages);
+                    ConversationSummary emergency = new ConversationSummary();
+                    emergency.setSummaryId(java.util.UUID.randomUUID().toString());
+                    emergency.setConversationId(conversationId);
+                    emergency.setUserId(userId);
+                    emergency.setSummaryText(emergencyText);
+                    emergency.setStartRound(1);
+                    emergency.setEndRound(totalRounds);
+                    emergency.setSummaryLevel(1);
+                    emergency.setMessageCount(allMessages.size());
+                    emergency.setTokenEstimate(totalChars);
+                    emergency.setCreatedAt(LocalDateTime.now());
+                    conversationSummaryMapper.insert(emergency);
+                    recentFine = List.of(emergency);
+                    log.info("应急摘要已生成并保存 (conv={})", conversationId);
+                } catch (Exception e) {
+                    log.error("生成应急摘要失败: {}", e.getMessage());
+                }
+            }
+
+            StringBuilder summaryBlock = new StringBuilder();
+            summaryBlock.append("【以下为早期对话的摘要，保留关键信息】\n\n");
+
+            if (archive != null) {
+                summaryBlock.append("【归档摘要（早期对话）】\n")
+                        .append(archive.getSummaryText()).append("\n\n");
+            }
+            for (ConversationSummary s : recentFine) {
+                summaryBlock.append("【第").append(s.getStartRound())
+                        .append("-").append(s.getEndRound())
+                        .append("轮摘要】\n")
+                        .append(s.getSummaryText()).append("\n\n");
+            }
+
+            result.add(Map.of("role", "system", "content",
+                    systemPrompt + "\n\n" + summaryBlock.toString()));
+        } else {
+            result.add(Map.of("role", "system", "content", systemPrompt));
+        }
+
+        // 3. 原始消息窗口：正常 10 轮，字符超限时缩为 5 轮
+        int recentRawRounds = Math.min(totalRounds, RAW_WINDOW_NORMAL);
+        if (needsSummary && totalRounds > RAW_WINDOW_NORMAL) {
+            recentRawRounds = Math.min(totalRounds, RAW_WINDOW_TIGHT);
+        }
+
+        List<ChatMessage> rawMessages = allMessages.size() > recentRawRounds * 2
+                ? allMessages.subList(allMessages.size() - recentRawRounds * 2, allMessages.size())
+                : allMessages;
+
+        for (ChatMessage msg : rawMessages) {
+            result.add(Map.of("role", msg.getRole(), "content", msg.getContent()));
+        }
+
+        // 4. 当前用户消息
+        result.add(Map.of("role", "user", "content", userMessage));
+
+        // 5. 超过 200 轮时记录日志
+        if (totalRounds > 200) {
+            log.info("对话 {} 已超过 200 轮（{}轮），建议用户新开窗口",
+                    conversationId, totalRounds);
+        }
+
+        return result;
+    }
+
+    /**
+     * 异步触发摘要检查。
+     * <p>在 chat() 返回回复后调用，不阻塞用户交互。</p>
+     */
+    public void triggerSummarize(String userId, String conversationId) {
+        CompletableFuture.runAsync(() -> {
+            try {
+                innerSummarize(userId, conversationId);
+            } catch (Exception e) {
+                log.error("异步生成摘要失败: {}", e.getMessage());
+            }
+        });
+    }
+
+    /**
+     * 摘要生成核心逻辑。
+     * <p>条件 A：每 10 轮生成细粒度摘要（或字符超限时补生成）</p>
+     * <p>条件 B：细粒度摘要超过 3 条时，归档压缩最旧的 2 条</p>
+     */
+    private void innerSummarize(String userId, String conversationId) {
+        List<ChatMessage> allMessages = getConversationMessages(conversationId, userId);
+        int totalRounds = allMessages.size() / 2;
+        int totalChars = estimateTotalChars(allMessages);
+
+        // 条件 A：每 10 轮生成细粒度摘要，或字符超限时补生成
+        boolean roundTrigger = totalRounds % WINDOW_ROUNDS == 0 && totalRounds >= WINDOW_ROUNDS;
+        boolean charTrigger = totalChars > CHAR_THRESHOLD;
+
+        if (roundTrigger || charTrigger) {
+            // 计算窗口区间
+            int windowSize = roundTrigger ? WINDOW_ROUNDS : Math.min(totalRounds, WINDOW_ROUNDS);
+            int startRound = totalRounds - windowSize + 1;
+            int endRound = totalRounds;
+
+            // 幂等性检查：该区间是否已有摘要
+            List<ConversationSummary> existing = conversationSummaryMapper
+                    .findByConversationId(conversationId);
+            boolean alreadyExists = existing.stream()
+                    .anyMatch(s -> s.getStartRound().equals(startRound)
+                            && s.getEndRound().equals(endRound)
+                            && s.getSummaryLevel() == 1);
+            if (alreadyExists) {
+                log.debug("区间 {}-{} 已有摘要，跳过", startRound, endRound);
+                return;
+            }
+
+            // 获取前置摘要（紧邻的前一段摘要，如果存在）
+            String previousSummary = null;
+            ConversationSummary prev = existing.stream()
+                    .filter(s -> s.getEndRound().equals(startRound - 1)
+                            && s.getSummaryLevel() == 1)
+                    .findFirst().orElse(null);
+            if (prev != null) {
+                previousSummary = prev.getSummaryText();
+            }
+
+            List<ChatMessage> windowMessages = allMessages.subList(
+                    (startRound - 1) * 2, allMessages.size());
+
+            String summaryText; try { summaryText = llmService.chatWithSystem(buildSummarizePrompt(previousSummary, windowMessages), "请生成对话摘要"); } catch (IOException e) { log.warn("细粒度摘要生成失败: {}", e.getMessage()); return; }
+
+            ConversationSummary summary = new ConversationSummary();
+            summary.setSummaryId(java.util.UUID.randomUUID().toString());
+            summary.setConversationId(conversationId);
+            summary.setUserId(userId);
+            summary.setSummaryText(summaryText);
+            summary.setStartRound(startRound);
+            summary.setEndRound(endRound);
+            summary.setSummaryLevel(1);
+            summary.setMessageCount(windowMessages.size());
+            summary.setTokenEstimate(totalChars);
+            summary.setCreatedAt(LocalDateTime.now());
+            conversationSummaryMapper.insert(summary);
+
+            log.info("已生成 {} 对话 {} 第 {}-{} 轮摘要（触发条件：{}）",
+                    conversationId.startsWith("agent_") ? "定制Agent" : "主Agent",
+                    conversationId, startRound, endRound,
+                    roundTrigger ? "轮次" : "字符");
+        }
+
+        // 条件 B：细粒度摘要超过 ARCHIVE_THRESHOLD 条，触发归档压缩
+        List<ConversationSummary> fineGrained = conversationSummaryMapper
+                .findRecentFineGrained(conversationId, 10);
+        if (fineGrained.size() > ARCHIVE_THRESHOLD) {
+            // 取最旧的 2 条（按 start_round 正序，findRecentFineGrained 返回的是倒序）
+            ConversationSummary oldest1 = fineGrained.get(fineGrained.size() - 1);
+            ConversationSummary oldest2 = fineGrained.get(fineGrained.size() - 2);
+
+            String archiveText; try { archiveText = llmService.chatWithSystem(buildArchivePrompt(List.of(oldest1, oldest2)), "请合并摘要"); } catch (IOException e) { log.warn("归档摘要合并失败: {}", e.getMessage()); return; }
+
+            ConversationSummary archive = new ConversationSummary();
+            archive.setSummaryId(java.util.UUID.randomUUID().toString());
+            archive.setConversationId(conversationId);
+            archive.setUserId(userId);
+            archive.setSummaryText(archiveText);
+            archive.setStartRound(Math.min(oldest1.getStartRound(), oldest2.getStartRound()));
+            archive.setEndRound(Math.max(oldest1.getEndRound(), oldest2.getEndRound()));
+            archive.setSummaryLevel(2);
+            archive.setMessageCount(oldest1.getMessageCount() + oldest2.getMessageCount());
+            archive.setTokenEstimate(oldest1.getTokenEstimate() + oldest2.getTokenEstimate());
+            archive.setCreatedAt(LocalDateTime.now());
+            conversationSummaryMapper.insert(archive);
+
+            // 删除被合并的 2 条细粒度摘要
+            conversationSummaryMapper.deleteById(oldest1.getSummaryId());
+            conversationSummaryMapper.deleteById(oldest2.getSummaryId());
+
+            log.info("已归档 {} 对话 {} 第 {}-{} 轮",
+                    conversationId.startsWith("agent_") ? "定制Agent" : "主Agent",
+                    conversationId,
+                    oldest1.getStartRound(), oldest2.getEndRound());
+        }
+    }
+
+    /**
+     * 同步生成应急摘要（字符超限且无摘要时调用，防止 429）。
+     */
+    private String generateEmergencySummary(String userId, String conversationId,
+                                             List<ChatMessage> allMessages) throws IOException {
+        String prompt = "你是一个对话摘要助手。请注意：当前对话的消息量较大，"
+                + "为了确保后续对话的流畅进行，需要立即生成一份完整的首次摘要。\n\n"
+                + "请根据以下全部对话内容，生成一份摘要。\n\n"
+                + "【要求】\n"
+                + "1. 以自然段落形式输出，不要分条列举\n"
+                + "2. 保留以下类型的信息（按优先级排序）：\n"
+                + "   - 用户的核心需求、目标、背景信息\n"
+                + "   - 已经确认的关键决策和计划安排\n"
+                + "   - 用户的个人情况、学习状态、遇到的困难\n"
+                + "   - AI 给出的重要建议和分析结论\n"
+                + "   - 用户对 AI 建议的接受或拒绝态度\n"
+                + "3. 忽略寒暄、重复确认、格式修正等无关内容\n"
+                + "4. 不要添加摘要中没有的信息，不要评价对话质量\n"
+                + "5. 不要出现「用户说」、「AI说」这类引用式表述，直接用叙述体\n\n"
+                + "【全部对话内容】\n" + formatMessagesForSummary(allMessages)
+                + "\n\n请输出摘要：";
+        return llmService.chatWithSystem(userId, prompt, "请生成对话摘要");
+    }
+
+    /**
+     * 构建细粒度摘要的 System Prompt。
+     */
+    private String buildSummarizePrompt(String previousSummary, List<ChatMessage> recentMessages) {
+        return "你是一个对话摘要助手。你的任务是将一段对话内容压缩为一份精炼但完整的摘要。\n\n"
+                + "【输入】\n"
+                + "以下是一段用户与 AI 助手的对话记录。"
+                + (previousSummary != null
+                ? "\n\n前置摘要（更早的对话总结，供参考和融合）：\n" + previousSummary
+                : "")
+                + "\n\n【输出要求】\n"
+                + "1. 以自然段落形式输出，不要分条列举\n"
+                + "2. 保留以下类型的信息（按优先级排序）：\n"
+                + "   - 用户明确表达的需求、目标、偏好、约束\n"
+                + "   - 确认的关键决策（如学习计划调整、策略变更、目标修改）\n"
+                + "   - 用户提到的个人情况（背景、时间安排、学习状态、困难）\n"
+                + "   - AI 给出的重要建议或分析结论\n"
+                + "   - 用户对 AI 建议的接受或拒绝态度\n"
+                + "3. 忽略以下内容：\n"
+                + "   - 寒暄、打招呼、道别\n"
+                + "   - 重复确认、格式修正（如「好的」「明白了」）\n"
+                + "   - 与当前主题无关的闲聊\n"
+                + "4. 不要添加摘要中没有的信息，不要评价对话质量\n"
+                + "5. 如果前置摘要不为空，将新信息与前置摘要融合输出，避免重复\n"
+                + "6. 不要出现「用户说」、「AI说」这类引用式表述，直接用叙述体\n\n"
+                + (previousSummary != null
+                ? "【前置摘要】\n" + previousSummary + "\n\n"
+                : "")
+                + "【本次对话内容】\n" + formatMessagesForSummary(recentMessages)
+                + "\n\n请输出摘要：";
+    }
+
+    /**
+     * 构建归档摘要的 System Prompt。
+     */
+    private String buildArchivePrompt(List<ConversationSummary> summaries) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("你是一个对话摘要合并助手。你的任务是将多条对话摘要合并为一条更紧凑的归档摘要。\n\n");
+        sb.append("【输入】\n");
+        sb.append("以下是同一段对话在不同阶段的摘要，它们覆盖了不同的时间范围，但内容可能有重叠。\n\n");
+        sb.append("【输出要求】\n");
+        sb.append("1. 以自然段落形式输出，不要分条列举\n");
+        sb.append("2. 只保留最关键的信息，去掉临时性、已过时或不再相关的内容：\n");
+        sb.append("   - 核心决策和不可逆的变更（如目标调整、策略切换）\n");
+        sb.append("   - 用户长期有效的特质和偏好（如「数学基础薄弱」）\n");
+        sb.append("   - 当前仍在执行中的计划或安排\n");
+        sb.append("3. 去除以下内容：\n");
+        sb.append("   - 已经解决或不再存在的问题\n");
+        sb.append("   - 临时性的状态描述（如「今天状态不好」）\n");
+        sb.append("   - 多条摘要中重复的信息（只保留一次）\n");
+        sb.append("4. 不要出现「用户说」、「AI说」这类引用式表述，直接用叙述体\n\n");
+        sb.append("【待合并的摘要】\n");
+        for (int i = 0; i < summaries.size(); i++) {
+            ConversationSummary s = summaries.get(i);
+            sb.append("--- 摘要 ").append(i + 1).append("（第 ")
+                    .append(s.getStartRound()).append("-").append(s.getEndRound())
+                    .append(" 轮）---\n");
+            sb.append(s.getSummaryText()).append("\n\n");
+        }
+        sb.append("请输出合并后的归档摘要：");
+        return sb.toString();
+    }
+
+    /**
+     * 将消息列表格式化为摘要可读的文本。
+     * 截断过长的单条消息，避免摘要 Prompt 本身超长。
+     */
+    private String formatMessagesForSummary(List<ChatMessage> messages) {
+        StringBuilder sb = new StringBuilder();
+        for (ChatMessage msg : messages) {
+            String role = "user".equals(msg.getRole()) ? "用户" : "AI";
+            String content = msg.getContent();
+            if (content.length() > 500) {
+                content = content.substring(0, 500)
+                        + "…（此处省略" + (content.length() - 500) + "字）";
+            }
+            sb.append(role).append("：").append(content).append("\n\n");
+        }
+        return sb.toString();
+    }
 }
