@@ -130,26 +130,9 @@ public class AgentController {
                 conversationId = UUID.randomUUID().toString();
             }
 
-            /* ③ 加载该会话的历史消息 */
-            List<ChatMessage> history = memoryService.getConversationMessages(conversationId, userId);
-            List<Map<String, String>> messages = new ArrayList<>();
-
-            /*
-             * ④ 组装 System Prompt——这是记忆系统的核心
-             *    assembleSystemPrompt() 从 user_profiles + plans + plan_tasks
-             *    + task_completions + pomodoro_records + task_change_log 聚合
-             *    拼成一段完整文本，告诉 AI "用户是谁、目标是什么、执行得怎么样"
-             */
-            String systemPrompt = memoryService.assembleSystemPrompt(userId);
-            messages.add(Map.of("role", "system", "content", systemPrompt));
-
-            /* ⑤ 历史消息——让 AI 看到之前的对话上下文 */
-            for (ChatMessage msg : history) {
-                messages.add(Map.of("role", msg.getRole(), "content", msg.getContent()));
-            }
-
-            /* ⑥ 当前用户消息 */
-            messages.add(Map.of("role", "user", "content", request.getMessage()));
+            /* ③ 构建消息列表（含摘要 + 原始消息 + 字符阈值控制） */
+            List<Map<String, String>> messages = memoryService.buildContextMessages(
+                    userId, conversationId, request.getMessage());
 
             /* ⑦ 保存用户消息到数据库 chat_messages 表 */
             memoryService.saveMessage(userId, conversationId, "user", request.getMessage());
@@ -171,7 +154,10 @@ public class AgentController {
              */
             memoryService.maybeTriggerSelfNote(userId, conversationId);
 
-            /* ⑪ 返回是否有画像，供前端判断是否显示冷启动 */
+            /* ⑪ 异步触发摘要检查 */
+            memoryService.triggerSummarize(userId, conversationId);
+
+            /* ⑫ 返回是否有画像，供前端判断是否显示冷启动 */
             boolean hasProfile = memoryService.getUserProfile(userId) != null;
             ChatResponse data = new ChatResponse(reply, hasProfile,
                     hasProfile ? null : "COLD_START_NEEDED", conversationId);

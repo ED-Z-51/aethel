@@ -136,10 +136,6 @@ public class AgentManageController {
                 conversationId = "agent_" + agentId + "_" + userId + "_" + java.time.LocalDate.now();
             }
 
-            // 加载该会话的历史消息
-            List<ChatMessage> history = memoryService.getConversationMessages(conversationId, userId);
-            List<Map<String, String>> messages = new ArrayList<>();
-
             // 构建 Agent 专属系统提示——角色模板 + 用户描述 + 行为规则
             String systemPrompt = buildAgentRolePrompt(agent.getName(), agent.getRole(), agent.getDescription());
 
@@ -171,15 +167,14 @@ public class AgentManageController {
                 } catch (Exception ignored) {}
             }
 
-            messages.add(Map.of("role", "system", "content", systemPrompt));
-
-            // 历史消息
-            for (ChatMessage msg : history) {
-                messages.add(Map.of("role", msg.getRole(), "content", msg.getContent()));
+            // 构建消息列表（含摘要 + 原始消息 + 字符阈值控制）
+            // 使用 buildContextMessages() 但替换其中的 System Prompt 为定制 Agent 的
+            List<Map<String, String>> messages = memoryService.buildContextMessages(
+                    userId, conversationId, message);
+            // 替换第一条消息（System Prompt）为定制 Agent 的专属 Prompt
+            if (!messages.isEmpty()) {
+                messages.set(0, Map.of("role", "system", "content", systemPrompt));
             }
-
-            // 当前消息
-            messages.add(Map.of("role", "user", "content", message));
 
             // 保存用户消息
             memoryService.saveMessage(userId, conversationId, "user", message);
@@ -189,6 +184,9 @@ public class AgentManageController {
 
             // 保存 AI 回复
             memoryService.saveMessage(userId, conversationId, "assistant", reply);
+
+            // 异步触发摘要检查
+            memoryService.triggerSummarize(userId, conversationId);
 
             return ApiResponse.success(Map.of(
                     "reply", reply,
