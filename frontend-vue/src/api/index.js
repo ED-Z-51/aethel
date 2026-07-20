@@ -231,9 +231,9 @@ export const agentsApi = {
 
 // ========== API Key 设置 API ==========
 export const settingsApi = {
-  getApiKey() { return get("/api-keys") },
-  saveApiKey(key, model, apiUrl) { return post("/api-keys", { key, model, api_url: apiUrl }) },
-  deleteApiKey() { return del("/api-keys") },
+  getApiKey() { return get("/settings/api-key") },
+  saveApiKey(key, model, apiUrl) { return post("/settings/api-key", { api_key: key, model, api_url: apiUrl }) },
+  deleteApiKey() { return del("/settings/api-key") },
 }
 
 // ========== 记忆系统 API ==========
