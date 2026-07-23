@@ -1275,6 +1275,36 @@ def36a8 refactor(db): 移除adjustments表和所有相关代码（规划已转�
 
 ---
 
+## 2026-07-24 Session 38 — 重复周期功能 + 日报/效率日历修复 + 数据恢复
+
+### 做了什么
+- **重复周期功能（v2.4）**：`PlanTask` 新增 `repeatType`/`repeatConfig` 字段，支持 daily/weekday/weekend/odd_day/even_day/interval/monthly/weekly/custom 共 9 种重复周期；`TaskAggregationService` 新增 `matchesRepeatSchedule()` 全类型匹配逻辑
+- **日报修复**：`extractDailyReview` 只取今日对话消息+注入今日任务快照，避免 LLM 混淆日期用旧数据；返回 `json_data` 供前端确认保存
+- **日历创建任务修复**：Calendar.vue 新增「手动任务/规划任务」切换+重复周期选择器；修复创建规划任务时 `estimatedMinutes` 未传入的问题
+- **起始日期支持**：`PlanTask` 新增 `effectiveStartDate` 字段，`TaskAggregationService` 新增过滤逻辑；Calendar.vue 创建规划任务时传入 `effectiveStartDate`
+- **效率日历修复**：`DashboardService.getDailyCompletion30d()` 对过去日期使用 `task_completions` 表固定数据，今日才用实时聚合，色卡不再随任务调整变化
+- **前端同步**：所有任务入口（Planning/Calendar/Todos）均支持重复周期选择/编辑/显示标签
+- **数据恢复**：恢复 Eric 用户误忽略的"408科目刷题"任务（45条 ignore 记录全清）+ 7月23日完成记录；恢复原始"高数强化刷题"(210min)和"线代巩固练习"(60min)任务，创建新的交替任务(odd_day/even_day)从7月24日开始生效
+
+### 决策记录
+- `effective_start_date` + `effective_end_date` 双端约束：任务在 [start_date, end_date] 范围内显示，NULL 表示不限制
+- 效率日历过去日期使用 `task_completions` 历史记录而非实时聚合，确保历史数据固定不变
+- 重复周期数据结构：`repeat_type` 枚举 + `repeat_config` JSON 配置，灵活支持各类周期
+
+### 编译状态
+- ✅ Maven compile 通过
+
+### 当前进度
+- 重复周期功能：✅ 全部入口同步完成
+- 日报修复：✅ 已修复
+- 效率日历固定：✅ 已修复
+- 数据恢复：✅ 已完成
+
+### 下次开始前要了解的事
+- 重复周期功能已全部实现，所有任务入口均支持
+
+---
+
 ## 2026-06-18 Session 26 — 一致性修复与保守优化
 
 ### 做了什么
