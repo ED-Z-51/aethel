@@ -351,8 +351,11 @@ async function handleExtractDailyReport() {
     if (res.code === 200 && res.data?.reply) {
       // 以消息形式推入对话
       messages.value.push({ id: nextId++, role: "assistant", content: res.data.reply })
-      // 更新 dailyReportData 供确认按钮使用
-      dailyReportData.value = { reply: res.data.reply, json_data: {} }
+      // 更新 dailyReportData 供确认按钮使用（含 json_data 确保完整数据保存）
+      dailyReportData.value = {
+        reply: res.data.reply,
+        json_data: res.data.json_data || {},
+      }
       // 切换到确认日报
       dailyReviewPhase.value = 'report'
       loadConversationList()

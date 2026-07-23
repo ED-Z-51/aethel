@@ -238,20 +238,68 @@ public class DashboardService {
         LocalDate start = today.minusDays(60);
         List<Map<String, Object>> result = new ArrayList<>();
         try {
+            // 对过去日期：使用 task_completions 表固定数据，不对应今日之后的任务调整而变化
+            // 对今日：使用实时聚合数据
+            // 对未来日期：不显示
+            Map<LocalDate, Map<String, Long>> historicalCompletion = getHistoricalCompletionRate(userId, start, today);
             Set<LocalDate> activeDates = getExecutionDates(userId, start, today);
-            for (TaskAggregationService.DailyTaskSnapshot snapshot :
-                    taskAggregationService.getDailySnapshots(userId, start, today)) {
+
+            for (LocalDate date = start; !date.isAfter(today); date = date.plusDays(1)) {
                 Map<String, Object> item = new LinkedHashMap<>();
-                item.put("date", snapshot.getDate().toString());
-                boolean hasData = activeDates.contains(snapshot.getDate());
+                item.put("date", date.toString());
+                boolean hasData = activeDates.contains(date);
                 item.put("has_data", hasData);
+
                 if (hasData) {
-                    item.put("rate", Math.round(snapshot.getCompletionRate() * 100.0) / 100.0);
+                    if (date.isBefore(today)) {
+                        // 过去日期：使用 task_completions 固定数据，不受当前规划调整影响
+                        Map<String, Long> stats = historicalCompletion.getOrDefault(date, Map.of());
+                        long total = stats.getOrDefault("total", 0L);
+                        long completed = stats.getOrDefault("completed", 0L);
+                        double rate = total > 0 ? (double) completed / total : 0.0;
+                        item.put("rate", Math.round(rate * 100.0) / 100.0);
+                    } else {
+                        // 今日：使用实时聚合
+                        TaskAggregationService.DailyTaskSnapshot snapshot =
+                                taskAggregationService.getDailySnapshot(userId, date);
+                        item.put("rate", Math.round(snapshot.getCompletionRate() * 100.0) / 100.0);
+                    }
                 }
                 result.add(item);
             }
         } catch (Exception e) {
             log.warn("获取效率日历失败: {}", e.getMessage());
+        }
+        return result;
+    }
+
+    /**
+     * 获取历史日期的固定完成率数据（基于 task_completions 表，不受当前规划调整影响）。
+     * 对于今天之前的日期，只统计该日期实际完成/忽略的任务数，而非基于当前规划任务数。
+     */
+    private Map<LocalDate, Map<String, Long>> getHistoricalCompletionRate(String userId, LocalDate start, LocalDate today) {
+        Map<LocalDate, Map<String, Long>> result = new LinkedHashMap<>();
+        try {
+            // 查询该日期范围内的所有 task_completions 记录
+            List<TaskCompletion> completions = taskCompletionMapper.findByUserIdAndDateRange(userId, start, today);
+            for (TaskCompletion tc : completions) {
+                if (tc.getCompletionDate() == null) continue;
+                LocalDate date = tc.getCompletionDate();
+                if (date.isBefore(today)) {
+                    Map<String, Long> stats = result.computeIfAbsent(date, k -> {
+                        Map<String, Long> map = new LinkedHashMap<>();
+                        map.put("total", 0L);
+                        map.put("completed", 0L);
+                        return map;
+                    });
+                    stats.put("total", stats.get("total") + 1);
+                    if (Boolean.TRUE.equals(tc.getCompleted())) {
+                        stats.put("completed", stats.get("completed") + 1);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            log.warn("获取历史完成率失败: {}", e.getMessage());
         }
         return result;
     }

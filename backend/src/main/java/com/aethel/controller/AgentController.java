@@ -47,6 +47,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.io.IOException;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.*;
 import java.util.UUID;
 
@@ -726,40 +727,78 @@ public class AgentController {
                 return ApiResponse.error("对话历史为空，请先生成初始日报");
             }
 
-            // 2. 构建提取 prompt
+            // 2. 只取今天的对话消息（避免 LLM 混淆日期）
+            LocalDate today = userDateService.getToday(userId);
+            List<ChatMessage> todayMessages = messages.stream()
+                    .filter(m -> m.getCreatedAt() != null
+                            && m.getCreatedAt().toLocalDate().equals(today))
+                    .toList();
+            // 如果今天没有消息，回退到最近 24h 的消息
+            if (todayMessages.isEmpty()) {
+                LocalDateTime cutoff = today.atStartOfDay();
+                todayMessages = messages.stream()
+                        .filter(m -> m.getCreatedAt() != null
+                                && m.getCreatedAt().isAfter(cutoff))
+                        .toList();
+            }
+            // 如果仍然为空，取最后 20 条消息
+            if (todayMessages.isEmpty()) {
+                todayMessages = messages.size() > 20
+                        ? messages.subList(messages.size() - 20, messages.size())
+                        : messages;
+            }
+
+            // 3. 构建提取 prompt（明确指定日期）
             StringBuilder conversationText = new StringBuilder();
-            for (ChatMessage msg : messages) {
+            for (ChatMessage msg : todayMessages) {
                 String role = "assistant".equals(msg.getRole()) ? "AI" : "用户";
                 conversationText.append(role).append("：").append(msg.getContent()).append("\n\n");
             }
 
-            String extractPrompt = "你是一个日报整理助手。以下是用户和 AI 关于今日日报的完整对话，包含初始日报、用户反馈、AI 修正回复。\n\n"
-                    + "请根据全部对话内容，输出**最终版日报**。要求：\n"
-                    + "1. 包含三部分：今日执行、发现的问题、下一步建议\n"
-                    + "2. 必须体现用户反馈后被采纳的修正内容\n"
-                    + "3. 用合理的 markdown 格式输出\n"
-                    + "4. 不要包含「根据对话」这类引用式表述，直接输出日报正文\n\n"
-                    + "对话记录：\n" + conversationText;
+            // 获取今日任务快照，注入 prompt 让 LLM 参考最新数据
+            String todayTaskSnapshot = memoryService.assembleDailyTaskSnapshotForPrompt(userId, today);
 
-            // 3. 调 LLM 合成最终版
+            String extractPrompt = "你是一个日报整理助手。请根据用户和 AI 关于今日（" + today + "）日报的对话，"
+                    + "以及今日实际任务执行数据，输出**今日（" + today + "）的最终版日报**。\n\n"
+                    + "【今日任务执行数据】\n" + todayTaskSnapshot + "\n\n"
+                    + "【对话记录（仅今日）】\n" + conversationText + "\n\n"
+                    + "要求：\n"
+                    + "1. 日报日期必须是 " + today + "，不要写其他日期\n"
+                    + "2. 包含三部分：今日执行、发现的问题、下一步建议\n"
+                    + "3. 必须体现用户反馈后采纳的修正内容\n"
+                    + "4. 用合理的 markdown 格式输出\n"
+                    + "5. 不要包含「根据对话」这类引用式表述，直接输出日报正文\n"
+                    + "6. 今日任务执行数据是权威来源，以此为准，对话中的估算数据仅供参考";
+
+            // 4. 调 LLM 合成最终版
             String llmReply = llmService.chatWithSystem(userId, extractPrompt,
-                    "请根据对话记录生成最终版日报");
+                    "请根据对话记录和今日数据生成今日（" + today + "）的最终版日报");
 
-            // 4. 清理可能的 SAVE_PLAN 残留
+            // 5. 清理可能的 SAVE_PLAN 残留
             int spStart = llmReply.indexOf("[SAVE_PLAN]");
             if (spStart != -1) {
                 llmReply = llmReply.substring(0, spStart).trim();
             }
 
-            String reportTitle = "📅 " + userDateService.getToday(userId) + " 日报（最终版）\n\n";
+            String reportTitle = "📅 " + today + " 日报（最终版）\n\n";
             String finalReply = reportTitle + llmReply;
 
-            // 5. 保存到 chat_messages（作为 assistant 消息）
+            // 6. 保存到 chat_messages（作为 assistant 消息）
             memoryService.saveMessage(userId, conversationId, "assistant", finalReply);
 
-            // 6. 返回给前端
+            // 7. 提取今日聚合数据作为 json_data（供前端确认时保存，确保基于最新任务数据）
+            Map<String, Object> jsonData = new LinkedHashMap<>();
+            try {
+                jsonData = memoryService.buildFallbackDailyReport(userId);
+                jsonData.put("date", today.toString());
+            } catch (Exception e) {
+                log.warn("提取日报json_data失败: {}", e.getMessage());
+            }
+
+            // 8. 返回给前端（含 json_data 供确认保存使用）
             return ApiResponse.success(Map.of(
                     "reply", finalReply,
+                    "json_data", jsonData,
                     "conversation_id", conversationId
             ));
 
