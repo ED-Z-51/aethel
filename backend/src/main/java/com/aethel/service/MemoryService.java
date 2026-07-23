@@ -781,6 +781,13 @@ public class MemoryService {
                 if (item.estimatedMinutes != null) {
                     sb.append(" | 预计：").append(item.estimatedMinutes).append("min");
                 }
+                // v2.4: 显示重复周期
+                if (item.repeatType != null && !item.repeatType.isBlank()) {
+                    sb.append(" | 重复：").append(item.repeatType);
+                    if (item.repeatConfig != null && !item.repeatConfig.isBlank()) {
+                        sb.append("(").append(item.repeatConfig).append(")");
+                    }
+                }
                 // ── 实际番茄钟时长 + 完成率 ──
                 if (item.taskId != null && actualMinutesByTaskId.containsKey(item.taskId)) {
                     long actualMin = actualMinutesByTaskId.get(item.taskId);
@@ -837,6 +844,8 @@ public class MemoryService {
         item.estimatedMinutes = source.getEstimatedMinutes();
         item.phaseName = source.getPhaseName();
         item.taskId = source.getTaskId();
+        item.repeatType = source.getRepeatType();
+        item.repeatConfig = source.getRepeatConfig();
         return item;
     }
 
@@ -945,6 +954,8 @@ public class MemoryService {
         private Integer estimatedMinutes;
         private String phaseName;
         private String taskId;
+        private String repeatType;
+        private String repeatConfig;
     }
 
     private void appendSummaryUpdate(UserProfile profile, String updateText, LocalDateTime now) {
@@ -1591,6 +1602,47 @@ public class MemoryService {
                 + "- 如果需要调整，只给自然语言建议，并把 adjustment_asked 设为 true";
 
         return basePrompt + "\n" + dataSb + dailyReviewInstruction;
+    }
+
+    /**
+     * 供外部调用的今日任务快照方法（用于日报提取等场景）。
+     * 返回纯文本格式的今日任务执行情况，与 appendDailyTaskSnapshot 逻辑一致但不含 System Prompt。
+     */
+    public String assembleDailyTaskSnapshotForPrompt(String userId, LocalDate date) {
+        StringBuilder sb = new StringBuilder();
+        appendDailyTaskSnapshot(sb, userId, date);
+        // 追加番茄钟汇总
+        try {
+            LocalDateTime[] todayRange = userDateService.getTodayRange(userId);
+            List<PomodoroRecord> todayPomodoros = safeList(
+                    pomodoroRecordMapper.findTodayByUserId(userId, todayRange[0], todayRange[1]));
+            if (!todayPomodoros.isEmpty()) {
+                long totalSec = todayPomodoros.stream()
+                        .filter(r -> "completed".equals(r.getStatus()))
+                        .mapToLong(r -> r.getDurationSeconds() != null ? r.getDurationSeconds() : 0)
+                        .sum();
+                sb.append("【今日番茄钟】\n");
+                sb.append("- 完成次数：").append(todayPomodoros.size()).append("\n");
+                sb.append("- 专注总时长：").append(totalSec / 60).append(" 分钟\n");
+            }
+        } catch (Exception e) {
+            log.warn("聚合番茄钟数据失败: {}", e.getMessage());
+        }
+        // 追加今日变更记录
+        try {
+            List<TaskChangeLog> todayChanges = taskChangeLogService.getRecentChanges(userId);
+            if (!todayChanges.isEmpty()) {
+                sb.append("【今日用户操作】\n");
+                for (TaskChangeLog ch : todayChanges) {
+                    sb.append("- ").append(nullToEmpty(ch.getSummary()))
+                            .append(" | 来源：").append(nullToEmpty(ch.getSource()))
+                            .append("\n");
+                }
+            }
+        } catch (Exception e) {
+            log.warn("聚合CRUD变更失败: {}", e.getMessage());
+        }
+        return sb.toString();
     }
 
     /**

@@ -77,6 +77,7 @@ import org.springframework.stereotype.Service;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -85,6 +86,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+
+import com.fasterxml.jackson.databind.JsonNode;
 
 @Slf4j
 @Service
@@ -128,16 +131,18 @@ public class TaskAggregationService {
             List<PlanPhase> phases = safeList(planPhaseMapper.findActivePhasesByDate(plan.getPlanId(), date));
             for (PlanPhase phase : phases) {
                 List<PlanTask> tasks = safeList(planTaskMapper.findByPhaseId(phase.getPhaseId()));
-                // 次日生效：只查当天仍有效的任务（effective_end_date=NULL 或 >= 查询日期）
+                // 次日生效： effective_end_date（NULL 或 >= 查询日期）+ effective_start_date（NULL 或 <= 查询日期）
                 tasks = tasks.stream()
                         .filter(t -> t.getEffectiveEndDate() == null || !t.getEffectiveEndDate().isBefore(date))
+                        .filter(t -> t.getEffectiveStartDate() == null || !t.getEffectiveStartDate().isAfter(date))
                         .toList();
                 for (PlanTask task : tasks) {
                     String category = normalizeCategory(task);
                     if (!"daily_recurring".equals(category) && !"weekly".equals(category)) {
                         continue;
                     }
-                    if ("weekly".equals(category) && !matchesWeeklySchedule(date, task.getWeeklySchedule())) {
+                    // v2.4: 使用新的重复周期匹配逻辑（支持 daily/weekly/interval/odd_day/even_day/weekday/weekend/monthly/custom）
+                    if (!matchesRepeatSchedule(date, task)) {
                         continue;
                     }
                     String title = task.getTitle() != null ? task.getTitle() : "";
@@ -241,6 +246,9 @@ public class TaskAggregationService {
         item.setCompletedAt(completion != null ? completion.getCompletedAt() : null);
         item.setEstimatedMinutes(task.getEstimatedMinutes() != null ? task.getEstimatedMinutes() : 0);
         item.setPhaseName(phase.getName());
+        // v2.4: 重复周期
+        item.setRepeatType(task.getRepeatType());
+        item.setRepeatConfig(task.getRepeatConfig());
         return item;
     }
 
@@ -271,7 +279,78 @@ public class TaskAggregationService {
         return category;
     }
 
-    private boolean matchesWeeklySchedule(LocalDate date, String weeklySchedule) {
+    /**
+     * 判断指定日期是否匹配任务的重复周期（v2.4 扩展）。
+     * <p>
+     * 支持以下重复周期类型：
+     * <ul>
+     *   <li>{@code daily} — 每天执行</li>
+     *   <li>{@code weekly} — 每周特定日期（由 weeklySchedule 或 repeatConfig 指定）</li>
+     *   <li>{@code interval} — 每 N 天执行一次（由 repeatConfig 指定间隔天数）</li>
+     *   <li>{@code odd_day} — 单日执行（日期为奇数）</li>
+     *   <li>{@code even_day} — 双日执行（日期为偶数）</li>
+     *   <li>{@code weekday} — 工作日（周一至周五）</li>
+     *   <li>{@code weekend} — 周末（周六、周日）</li>
+     *   <li>{@code monthly} — 每月特定日期执行（由 repeatConfig 指定日期）</li>
+     *   <li>{@code custom} — 自定义周期（由 repeatConfig 指定 JSON 配置）</li>
+     * </ul>
+     * </p>
+     *
+     * @param date 查询日期
+     * @param task 任务实体（含 repeatType、repeatConfig、weeklySchedule）
+     * @return true 如果该日期应执行此任务
+     */
+    private boolean matchesRepeatSchedule(LocalDate date, PlanTask task) {
+        String repeatType = task.getRepeatType();
+        // 没有设置重复类型 → 退回到旧逻辑：如果是 daily_recurring 则每天执行，weekly 则按 weeklySchedule 匹配
+        if (repeatType == null || repeatType.isBlank()) {
+            String category = normalizeCategory(task);
+            if ("daily_recurring".equals(category)) {
+                return true; // 每日任务，每天执行
+            }
+            // 旧版 weekly 任务：按 weeklySchedule 匹配
+            String weeklySchedule = task.getWeeklySchedule();
+            return matchesWeeklyScheduleLegacy(date, weeklySchedule);
+        }
+
+        return switch (repeatType) {
+            case "daily" -> true; // 每天执行
+            case "weekday" -> {
+                DayOfWeek dow = date.getDayOfWeek();
+                yield dow != DayOfWeek.SATURDAY && dow != DayOfWeek.SUNDAY;
+            }
+            case "weekend" -> {
+                DayOfWeek dow = date.getDayOfWeek();
+                yield dow == DayOfWeek.SATURDAY || dow == DayOfWeek.SUNDAY;
+            }
+            case "odd_day" -> date.getDayOfMonth() % 2 == 1;
+            case "even_day" -> date.getDayOfMonth() % 2 == 0;
+            case "weekly" -> {
+                // 优先使用 repeatConfig，回退到 weeklySchedule
+                String schedule = task.getRepeatConfig();
+                if (schedule == null || schedule.isBlank()) {
+                    schedule = task.getWeeklySchedule();
+                }
+                yield matchesWeeklyScheduleLegacy(date, schedule);
+            }
+            case "interval" -> matchesIntervalSchedule(date, task);
+            case "monthly" -> matchesMonthlySchedule(date, task);
+            case "custom" -> matchesCustomSchedule(date, task);
+            default -> {
+                // 未知类型，按旧逻辑处理
+                String category = normalizeCategory(task);
+                if ("daily_recurring".equals(category)) {
+                    yield true;
+                }
+                yield matchesWeeklyScheduleLegacy(date, task.getWeeklySchedule());
+            }
+        };
+    }
+
+    /**
+     * 旧版 weeklySchedule 匹配逻辑（兼容已有数据）。
+     */
+    private boolean matchesWeeklyScheduleLegacy(LocalDate date, String weeklySchedule) {
         if (weeklySchedule == null || weeklySchedule.isBlank()) {
             return false;
         }
@@ -286,6 +365,116 @@ public class TaskAggregationService {
         return Arrays.stream(weeklySchedule.split("[,，;；\\s]+"))
                 .filter(s -> !s.isBlank())
                 .anyMatch(s -> dayName.equals(s.trim().toLowerCase()));
+    }
+
+    /**
+     * 间隔天数匹配：每 N 天执行一次。
+     * repeatConfig 格式：{"interval_days": 3, "start_date": "2026-07-01"}
+     * start_date 为可选的起始日期，默认从任务创建日期或阶段开始日期算起。
+     */
+    private boolean matchesIntervalSchedule(LocalDate date, PlanTask task) {
+        String config = task.getRepeatConfig();
+        if (config == null || config.isBlank()) {
+            return false;
+        }
+        try {
+            com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+            JsonNode root = mapper.readTree(config);
+            int intervalDays = root.has("interval_days") ? root.get("interval_days").asInt() : 1;
+            if (intervalDays <= 0) intervalDays = 1;
+
+            // 计算起始日期：优先使用配置中的 start_date，否则用任务创建时间的前一天
+            LocalDate startDate;
+            if (root.has("start_date") && !root.get("start_date").isNull()) {
+                startDate = LocalDate.parse(root.get("start_date").asText());
+            } else {
+                // 默认从 today 往前推一个周期开始算
+                startDate = date.minusDays(intervalDays);
+            }
+
+            // 如果 date 在 startDate 之前，不匹配
+            if (date.isBefore(startDate)) {
+                return false;
+            }
+
+            // 计算从 startDate 到 date 的天数差
+            long daysBetween = ChronoUnit.DAYS.between(startDate, date);
+            return daysBetween % intervalDays == 0;
+        } catch (Exception e) {
+            log.warn("解析 interval 配置失败: {}", e.getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * 每月特定日期匹配。
+     * repeatConfig 格式：{"month_day": 15} 或 {"month_day": -1}（月末）
+     */
+    private boolean matchesMonthlySchedule(LocalDate date, PlanTask task) {
+        String config = task.getRepeatConfig();
+        if (config == null || config.isBlank()) {
+            return false;
+        }
+        try {
+            com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+            JsonNode root = mapper.readTree(config);
+            int monthDay = root.has("month_day") ? root.get("month_day").asInt() : 1;
+
+            if (monthDay == -1) {
+                // 月末：判断是否为当月最后一天
+                return date.getDayOfMonth() == date.lengthOfMonth();
+            }
+            // 判断是否为当月指定日期
+            // 如果指定日期 > 当月最大天数，则在当月最后一天执行
+            int lastDayOfMonth = date.lengthOfMonth();
+            int effectiveDay = Math.min(monthDay, lastDayOfMonth);
+            return date.getDayOfMonth() == effectiveDay;
+        } catch (Exception e) {
+            log.warn("解析 monthly 配置失败: {}", e.getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * 自定义周期匹配。
+     * repeatConfig 格式：
+     *   {"days": [1, 3, 5]} — 每月1号、3号、5号执行
+     *   {"weekdays": ["monday", "wednesday", "friday"]} — 每周一三五执行
+     */
+    private boolean matchesCustomSchedule(LocalDate date, PlanTask task) {
+        String config = task.getRepeatConfig();
+        if (config == null || config.isBlank()) {
+            return false;
+        }
+        try {
+            com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+            JsonNode root = mapper.readTree(config);
+
+            // 按日期匹配：{"days": [1, 15, 20]}
+            if (root.has("days") && root.get("days").isArray()) {
+                int dayOfMonth = date.getDayOfMonth();
+                for (JsonNode d : root.get("days")) {
+                    if (d.asInt() == dayOfMonth) {
+                        return true;
+                    }
+                }
+            }
+
+            // 按星期几匹配：{"weekdays": ["monday", "wednesday", "friday"]}
+            if (root.has("weekdays") && root.get("weekdays").isArray()) {
+                String dayName = date.getDayOfWeek().name().toLowerCase();
+                for (JsonNode wd : root.get("weekdays")) {
+                    if (wd.asText().equalsIgnoreCase(dayName)) {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        } catch (Exception e) {
+            log.warn("解析 custom 配置失败: {}", e.getMessage());
+            return false;
+        }
     }
 
     private <T> List<T> safeList(List<T> list) {
@@ -348,6 +537,9 @@ public class TaskAggregationService {
         private LocalDateTime completedAt;
         private Integer estimatedMinutes;
         private String phaseName;
+        // v2.4: 重复周期
+        private String repeatType;
+        private String repeatConfig;
 
         public Map<String, Object> toTodoMap() {
             Map<String, Object> map = new LinkedHashMap<>();
@@ -361,6 +553,8 @@ public class TaskAggregationService {
             map.put("status", completed ? "completed" : "pending");
             map.put("due_date", dueDate != null ? dueDate.toString() : null);
             map.put("completed_at", completedAt);
+            map.put("repeat_type", repeatType);
+            map.put("repeat_config", repeatConfig);
             return map;
         }
 
@@ -373,6 +567,8 @@ public class TaskAggregationService {
             map.put("source", source);
             map.put("phase_name", phaseName != null ? phaseName : "");
             map.put("estimated_minutes", estimatedMinutes);
+            map.put("repeat_type", repeatType);
+            map.put("repeat_config", repeatConfig);
             return map;
         }
     }

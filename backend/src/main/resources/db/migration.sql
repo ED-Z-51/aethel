@@ -82,3 +82,9 @@ CREATE TABLE IF NOT EXISTS `conversation_summaries` (
   KEY `idx_conv_round` (`conversation_id`, `start_round`),
   KEY `idx_user_conv` (`user_id`, `conversation_id`, `created_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+-- ============================================================
+-- v2.4 重复周期扩展：plan_tasks 新增 repeat_type 和 repeat_config 列
+-- ============================================================
+ALTER TABLE plan_tasks ADD COLUMN repeat_type VARCHAR(20) DEFAULT NULL COMMENT '重复周期类型：daily/weekly/interval/odd_day/even_day/weekday/weekend/monthly/custom';
+ALTER TABLE plan_tasks ADD COLUMN repeat_config VARCHAR(200) DEFAULT NULL COMMENT '重复周期配置（JSON）：interval→{"interval_days":3}, monthly→{"month_day":15}, custom→{"cron":"..."}或{"days":[1,3,5]}';

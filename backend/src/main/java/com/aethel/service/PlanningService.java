@@ -875,6 +875,11 @@ public class PlanningService {
                 taskMap.put("priority", task.getPriority());
                 taskMap.put("estimated_minutes", task.getEstimatedMinutes());
                 taskMap.put("completed", task.getCompleted());
+                // v2.4: 重复周期
+                taskMap.put("repeat_type", task.getRepeatType());
+                taskMap.put("repeat_config", task.getRepeatConfig());
+                taskMap.put("effective_start_date", task.getEffectiveStartDate() != null ? task.getEffectiveStartDate().toString() : null);
+                taskMap.put("effective_end_date", task.getEffectiveEndDate() != null ? task.getEffectiveEndDate().toString() : null);
 
                 String cat = task.getTaskCategory();
                 if ("phase_goal".equals(cat)) {
@@ -1062,6 +1067,19 @@ public class PlanningService {
                 throw new IllegalArgumentException("里程碑日期格式错误，应为 YYYY-MM-DD");
             }
         }
+        // v2.4: 重复周期
+        if (request.getRepeatType() != null && !request.getRepeatType().isBlank()) {
+            task.setRepeatType(request.getRepeatType());
+            task.setRepeatConfig(request.getRepeatConfig());
+        }
+        // v2.4: 有效起始日期
+        if (request.getEffectiveStartDate() != null && !request.getEffectiveStartDate().isBlank()) {
+            try {
+                task.setEffectiveStartDate(LocalDate.parse(request.getEffectiveStartDate()));
+            } catch (Exception e) {
+                throw new IllegalArgumentException("有效起始日期格式错误，应为 YYYY-MM-DD");
+            }
+        }
         planTaskMapper.insert(task);
 
         recordManualChange(request.getPlanId(), userId, "task", task.getTaskId(), "create",
@@ -1108,6 +1126,14 @@ public class PlanningService {
         if (request.getCompleted() != null) {
             changes.add(Map.of("field", "completed", "old", String.valueOf(task.getCompleted()), "new", String.valueOf(request.getCompleted())));
             task.setCompleted(request.getCompleted());
+        }
+        // v2.4: 重复周期更新
+        if (request.getRepeatType() != null) {
+            changes.add(Map.of("field", "repeat_type", "old", task.getRepeatType() != null ? task.getRepeatType() : "", "new", request.getRepeatType()));
+            task.setRepeatType(request.getRepeatType());
+            if (request.getRepeatConfig() != null) {
+                task.setRepeatConfig(request.getRepeatConfig());
+            }
         }
         planTaskMapper.updateById(task);
 

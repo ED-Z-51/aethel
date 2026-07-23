@@ -34,4 +34,13 @@ public class CreateTaskRequest {
 
     /** 里程碑日期（当 taskCategory=milestone 时必填） */
     private String milestoneDate;
+
+    /** 重复周期类型（v2.4）：daily/weekly/interval/odd_day/even_day/weekday/weekend/monthly/custom */
+    private String repeatType;
+
+    /** 重复周期配置（v2.4，JSON 格式） */
+    private String repeatConfig;
+
+    /** 有效起始日期（v2.4，该日期之前不展示该任务） */
+    private String effectiveStartDate;
 }

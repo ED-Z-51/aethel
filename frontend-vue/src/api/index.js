@@ -161,17 +161,27 @@ export const planningApi = {
   },
   deletePhase(phaseId) { return del("/plans/phases/" + phaseId) },
   createTask(data) {
-    return post("/plans/tasks", {
+    const body = {
       phase_id: data.phaseId, plan_id: data.planId, title: data.title,
       type: data.type || data.taskCategory || "daily", priority: data.priority,
       estimated_minutes: data.estimatedMinutes, task_category: data.taskCategory,
-    })
+    }
+    // v2.4: 重复周期
+    if (data.repeatType) body.repeat_type = data.repeatType
+    if (data.repeatConfig) body.repeat_config = data.repeatConfig
+    // v2.4: 有效起始日期
+    if (data.effectiveStartDate) body.effective_start_date = data.effectiveStartDate
+    return post("/plans/tasks", body)
   },
   updateTask(data) {
-    return put("/plans/tasks", {
+    const body = {
       task_id: data.taskId, title: data.title, completed: data.completed,
       priority: data.priority, estimated_minutes: data.estimatedMinutes,
-    })
+    }
+    // v2.4: 重复周期
+    if (data.repeatType) body.repeat_type = data.repeatType
+    if (data.repeatConfig) body.repeat_config = data.repeatConfig
+    return put("/plans/tasks", body)
   },
   deleteTask(taskId) { return del("/plans/tasks/" + taskId) },
 }

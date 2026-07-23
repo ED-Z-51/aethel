@@ -101,7 +101,7 @@
                 {{ todo.stage }}
               </span>
               <span :class="['text-[10px]', isPlanningTodo(todo) ? 'text-blue-500' : 'text-muted-foreground']">
-                {{ todo.source === "weekly" ? "周任务" : todo.source === "daily_recurring" ? "每日" : "手动" }}
+                {{ todo.source === "weekly" ? "周任务" : todo.source === "daily_recurring" ? repeatLabel(todo) : "手动" }}
               </span>
             </div>
             <div v-if="todo.estimated_minutes" class="flex items-center gap-2 mt-1">
@@ -138,7 +138,27 @@
             <label class="text-xs text-muted-foreground block mb-1">截止日期</label>
             <input v-model="editDueDate" type="date" class="w-full px-4 py-2.5 rounded-md border border-input bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring mb-4" />
           </template>
-          <p v-else class="text-xs text-muted-foreground mb-4">规划同步任务会更新该规划任务本身，后续日期也会使用新的名称和预计时长。</p>
+          <template v-else>
+            <p class="text-xs text-muted-foreground mb-3">规划同步任务会更新该规划任务本身，后续日期也会使用新的名称和预计时长。</p>
+            <!-- v2.4: 重复周期 -->
+            <div class="border-t border-border pt-3 mb-3">
+              <div class="flex flex-wrap gap-1.5 mb-2">
+                <span class="text-[10px] text-muted-foreground self-center mr-1">🔄 重复：</span>
+                <button v-for="opt in repeatOptions" :key="opt.value" @click="editRepeatType=opt.value"
+                  :class="['px-2 py-0.5 rounded text-[10px] border transition-colors', editRepeatType===opt.value ? 'bg-primary/80 text-primary-foreground border-primary' : 'border-border text-muted-foreground hover:bg-muted']">{{ opt.label }}</button>
+              </div>
+              <div v-if="editRepeatType==='interval'" class="flex items-center gap-2 text-xs">
+                <span class="text-muted-foreground">每</span>
+                <input v-model="editRepeatIntervalDays" type="number" min="1" max="365" class="w-14 text-xs px-1.5 py-0.5 rounded border border-border bg-background text-center" />
+                <span class="text-muted-foreground">天</span>
+              </div>
+              <div v-if="editRepeatType==='monthly'" class="flex items-center gap-2 text-xs">
+                <span class="text-muted-foreground">每月</span>
+                <input v-model="editRepeatMonthDay" type="number" min="1" max="31" class="w-14 text-xs px-1.5 py-0.5 rounded border border-border bg-background text-center" />
+                <span class="text-muted-foreground">号</span>
+              </div>
+            </div>
+          </template>
           <div class="flex justify-end gap-2">
             <button @click="editingTodo=null" class="px-4 py-2.5 rounded-lg border border-border hover:bg-muted text-sm">取消</button>
             <button @click="handleUpdate" :disabled="!editTitle.trim()" class="px-4 py-2.5 rounded-lg bg-primary text-primary-foreground hover:bg-primary/90 text-sm font-medium disabled:opacity-40">保存</button>
@@ -166,8 +186,41 @@ const newStage = ref(""); const newDueDate = ref(getLocalDateStr())
 const newEstimatedMinutes = ref("")
 const editingTodo = ref(null); const editTitle = ref(""); const editDueDate = ref(""); const editEstimatedMinutes = ref("")
 const stageOptions = ref([])
+// v2.4: 重复周期编辑
+const editRepeatType = ref("daily")
+const editRepeatIntervalDays = ref(3)
+const editRepeatMonthDay = ref(1)
+const repeatOptions = [
+  {value:"daily", label:"每天"},
+  {value:"weekday", label:"工作日"},
+  {value:"weekend", label:"周末"},
+  {value:"odd_day", label:"单日"},
+  {value:"even_day", label:"双日"},
+  {value:"interval", label:"间隔"},
+  {value:"monthly", label:"每月"},
+  {value:"weekly", label:"每周N"},
+]
 const filters = [{key:"all",label:"全部"},{key:"daily_recurring",label:"每日任务"},{key:"planning",label:"规划同步"},{key:"manual",label:"手动添加"}]
 const priorityColors = { P0: "text-red-500 bg-red-500/10", P1: "text-yellow-500 bg-yellow-500/10", P2: "text-green-500 bg-green-500/10" }
+// v2.4: 重复周期标签
+const repeatLabels = {
+  daily: "每天", weekday: "工作日", weekend: "周末",
+  odd_day: "单日", even_day: "双日",
+  interval: "间隔", monthly: "每月", weekly: "每周N", custom: "自定义",
+}
+function repeatLabel(task) {
+  const type = task.repeat_type || task.repeatType || ""
+  if (!type) return task.source === "weekly" ? "周任务" : "每日"
+  if (type === "daily") return "每天"
+  const label = repeatLabels[type] || type
+  if (type === "interval" && (task.repeat_config || task.repeatConfig)) {
+    try { const cfg = JSON.parse(task.repeat_config || task.repeatConfig); if (cfg.interval_days) return `每${cfg.interval_days}天` } catch {}
+  }
+  if (type === "monthly" && (task.repeat_config || task.repeatConfig)) {
+    try { const cfg = JSON.parse(task.repeat_config || task.repeatConfig); if (cfg.month_day) return `每月${cfg.month_day}号` } catch {}
+  }
+  return label
+}
 
 const filteredTodos = computed(() => {
   if (filter.value === "all") return todos.value
@@ -226,6 +279,14 @@ function openEdit(todo) {
   editTitle.value = todo.title || ""
   editDueDate.value = todo.due_date || getLocalDateStr()
   editEstimatedMinutes.value = todo.estimated_minutes != null ? String(todo.estimated_minutes) : ""
+  // v2.4: 初始化重复周期编辑值
+  const rt = todo.repeat_type || todo.repeatType || "daily"
+  editRepeatType.value = rt
+  if (rt === 'interval' && (todo.repeat_config || todo.repeatConfig)) {
+    try { const cfg = JSON.parse(todo.repeat_config || todo.repeatConfig); editRepeatIntervalDays.value = cfg.interval_days || 3 } catch {}
+  } else if (rt === 'monthly' && (todo.repeat_config || todo.repeatConfig)) {
+    try { const cfg = JSON.parse(todo.repeat_config || todo.repeatConfig); editRepeatMonthDay.value = cfg.month_day || 1 } catch {}
+  }
 }
 
 async function handleUpdate() {
@@ -240,11 +301,22 @@ async function handleUpdate() {
       estimated_minutes: hasMinutes ? String(minutes) : undefined,
     })
   } else if (editingTodo.value.plan_task_id) {
-    res = await planningApi.updateTask({
+    // v2.4: 编辑时同步重复周期
+    const body = {
       taskId: editingTodo.value.plan_task_id,
       title: editTitle.value.trim(),
       estimatedMinutes: hasMinutes ? minutes : undefined,
-    })
+    }
+    const rt = editRepeatType.value
+    if (rt !== (editingTodo.value.repeat_type || editingTodo.value.repeatType || 'daily')) {
+      body.repeatType = rt
+      if (rt === 'interval') {
+        body.repeatConfig = JSON.stringify({ interval_days: parseInt(editRepeatIntervalDays.value) || 3 })
+      } else if (rt === 'monthly') {
+        body.repeatConfig = JSON.stringify({ month_day: parseInt(editRepeatMonthDay.value) || 1 })
+      }
+    }
+    res = await planningApi.updateTask(body)
   }
   if (!res || res.code === 200) {
     editingTodo.value = null

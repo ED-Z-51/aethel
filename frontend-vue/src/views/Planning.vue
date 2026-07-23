@@ -121,7 +121,7 @@
               <span class="text-xs text-muted-foreground">{{ ms.milestoneDate ? ms.milestoneDate.substring(0,10) : "" }}</span>
             </div>
           </div>
-          <!-- weekly tasks -->
+          <!-- weekly tasks (v2.4: 显示重复周期) -->
           <div v-if="stage.weeklyTasks.length" class="mb-4">
             <h3 class="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2 flex items-center gap-1">
               <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> 周任务</h3>
@@ -131,7 +131,19 @@
                   <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path v-if="wt.completed" d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline v-if="wt.completed" points="22 4 12 14.01 9 11.01"/><circle v-else cx="12" cy="12" r="10"/></svg>
                 </button>
                 <span class="text-sm" :class="wt.completed ? 'text-muted-foreground line-through' : ''">{{ wt.title }}</span><span v-if="newItemIds.has(wt.taskId)" class="ml-1 inline-flex px-1.5 py-0.5 rounded-full text-[10px] font-medium bg-blue-500/10 text-blue-600 animate-pulse">NEW</span></div>
-              <span class="text-xs text-muted-foreground">🔄 {{ wt.weeklySchedule || "每周" }}</span>
+              <span class="text-xs text-muted-foreground">🔄 {{ repeatLabel(wt) }}</span>
+            </div>
+          </div>
+          <!-- daily tasks (v2.4: 显示重复周期) -->
+          <div v-if="stage.tasks.filter(t=>t.taskCategory==='daily_recurring').length" class="mb-4">
+            <h3 class="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2 flex items-center gap-1">
+              <svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg> 每日任务</h3>
+            <div v-for="(dt,di) in stage.tasks.filter(t=>t.taskCategory==='daily_recurring')" :key="di" class="flex items-center justify-between px-2 py-1.5 rounded-md bg-green-500/5 border border-green-500/10 mb-1">
+              <div class="flex items-center gap-2">
+                <span class="text-sm">{{ dt.title }}</span>
+                <span v-if="dt.estimatedMinutes" class="text-xs text-muted-foreground">({{ dt.estimatedMinutes }}min)</span>
+                <span v-if="dt.repeatType" class="text-[10px] text-purple-500">🔄 {{ repeatLabel(dt) }}</span>
+              </div>
             </div>
           </div>
           <!-- edit tasks -->
@@ -149,14 +161,31 @@
               <div class="flex items-center gap-2">
                 <input v-model="newTaskTitle" placeholder="输入任务名称" autofocus class="flex-1 px-2 py-1 text-sm rounded border border-border bg-background" />
                 <button @click="handleAddTask(si)" :disabled="!newTaskTitle.trim()" class="px-2.5 py-1 rounded bg-primary text-primary-foreground text-xs disabled:opacity-50">添加</button>
-                <button @click="showNewTaskFor=null;newTaskTitle='';newTaskCategory='daily_recurring'" class="p-1 rounded text-muted-foreground"><svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+                <button @click="showNewTaskFor=null;newTaskTitle='';newTaskCategory='daily_recurring';newRepeatType='daily'" class="p-1 rounded text-muted-foreground"><svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
               </div>
               <div class="flex gap-1.5">
                 <button v-for="opt in catOptions" :key="opt.value" @click="newTaskCategory=opt.value"
                   :class="['px-2 py-0.5 rounded text-[10px] border transition-colors', newTaskCategory===opt.value ? 'bg-primary text-primary-foreground border-primary' : 'border-border text-muted-foreground hover:bg-muted']">{{ opt.label }}</button>
               </div>
+              <!-- v2.4: 重复周期选择器 -->
+              <div v-if="newTaskCategory==='daily_recurring'||newTaskCategory==='weekly'" class="flex flex-wrap gap-1.5 pt-1 border-t border-border/50">
+                <span class="text-[10px] text-muted-foreground self-center mr-1">🔄 重复：</span>
+                <button v-for="opt in repeatOptions" :key="opt.value" @click="newRepeatType=opt.value"
+                  :class="['px-2 py-0.5 rounded text-[10px] border transition-colors', newRepeatType===opt.value ? 'bg-primary/80 text-primary-foreground border-primary' : 'border-border text-muted-foreground hover:bg-muted']">{{ opt.label }}</button>
+              </div>
+              <!-- v2.4: 间隔天数/月日配置 -->
+              <div v-if="newRepeatType==='interval'" class="flex items-center gap-2 text-xs">
+                <span class="text-muted-foreground">每</span>
+                <input v-model="newRepeatIntervalDays" type="number" min="1" max="365" class="w-14 text-xs px-1.5 py-0.5 rounded border border-border bg-background text-center" />
+                <span class="text-muted-foreground">天</span>
+              </div>
+              <div v-if="newRepeatType==='monthly'" class="flex items-center gap-2 text-xs">
+                <span class="text-muted-foreground">每月</span>
+                <input v-model="newRepeatMonthDay" type="number" min="1" max="31" class="w-14 text-xs px-1.5 py-0.5 rounded border border-border bg-background text-center" />
+                <span class="text-muted-foreground">号</span>
+              </div>
             </div>
-            <button v-else @click="showNewTaskFor=si;showNewStage=false" class="flex items-center gap-1 px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground hover:bg-muted rounded-md w-full border border-dashed border-border mt-2">
+            <button v-else @click="showNewTaskFor=si;showNewStage=false;newRepeatType='daily'" class="flex items-center gap-1 px-3 py-1.5 text-xs text-muted-foreground hover:text-foreground hover:bg-muted rounded-md w-full border border-dashed border-border mt-2">
               <svg class="h-3 w-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>新增任务
             </button>
           </div>
@@ -177,8 +206,49 @@ const versionHistory = ref([]); const showNewStage = ref(false); const newStageN
 const showNewTaskFor = ref(null); const newTaskTitle = ref(""); const newTaskCategory = ref("daily_recurring")
 const newItemIds = ref(new Set())
 const catOptions = [{value:"phase_goal",label:"🎯 阶段目标"},{value:"daily_recurring",label:"📋 每日任务"},{value:"weekly",label:"📆 周任务"},{value:"milestone",label:"📅 重要节点"}]
+// v2.4: 重复周期选项
+const newRepeatType = ref("daily")
+const newRepeatIntervalDays = ref(3)
+const newRepeatMonthDay = ref(1)
+const repeatOptions = [
+  {value:"daily", label:"每天"},
+  {value:"weekday", label:"工作日"},
+  {value:"weekend", label:"周末"},
+  {value:"odd_day", label:"单日"},
+  {value:"even_day", label:"双日"},
+  {value:"interval", label:"间隔"},
+  {value:"monthly", label:"每月"},
+  {value:"weekly", label:"每周N"},
+]
 
 function formatDate(d) { if(!d) return ""; const dt = new Date(d); return dt.getFullYear()+"."+String(dt.getMonth()+1).padStart(2,"0")+"."+String(dt.getDate()).padStart(2,"0") }
+
+// v2.4: 重复周期标签
+const repeatLabels = {
+  daily: "每天", weekday: "工作日", weekend: "周末",
+  odd_day: "单日", even_day: "双日",
+  interval: "间隔", monthly: "每月", weekly: "每周N",
+  custom: "自定义",
+}
+function repeatLabel(task) {
+  const type = task.repeatType || task.repeat_type || ""
+  if (!type) return "每周"
+  const label = repeatLabels[type] || type
+  if (type === "interval" && task.repeatConfig) {
+    try {
+      const cfg = JSON.parse(task.repeatConfig)
+      if (cfg.interval_days) return `每${cfg.interval_days}天`
+    } catch {}
+  }
+  if (type === "monthly" && task.repeatConfig) {
+    try {
+      const cfg = JSON.parse(task.repeatConfig)
+      if (cfg.month_day) return `每月${cfg.month_day}号`
+    } catch {}
+  }
+  if (type === "weekly" && task.weeklySchedule) return "每周" + task.weeklySchedule
+  return label
+}
 
 async function loadPlan() {
   try {
@@ -190,8 +260,8 @@ async function loadPlan() {
         progress: p.progress || 0, status: p.status || "pending", dailyHours: p.daily_hours || p.dailyHours || undefined,
         goals: (p.goals || []).map(g => ({ taskId: g.taskId || g.task_id || "", title: g.title || "", completed: g.completed || false })),
         milestones: (p.milestones || []).map(m => ({ taskId: m.taskId || m.task_id || "", title: m.title || "", milestoneDate: m.milestoneDate || m.milestone_date || "", completed: m.completed || false })),
-        weeklyTasks: (p.weeklyTasks || p.weekly_tasks || []).map(w => ({ taskId: w.taskId || w.task_id || "", title: w.title || "", completed: w.completed || false, estimatedMinutes: w.estimatedMinutes, weeklySchedule: w.weeklySchedule || w.weekly_schedule || "" })),
-        tasks: (p.tasks || []).map(t => ({ taskId: t.taskId || "", title: t.title || "", completed: t.completed || false, estimatedMinutes: t.estimatedMinutes, taskCategory: t.taskCategory || t.task_category || "" })),
+        weeklyTasks: (p.weeklyTasks || p.weekly_tasks || []).map(w => ({ taskId: w.taskId || w.task_id || "", title: w.title || "", completed: w.completed || false, estimatedMinutes: w.estimatedMinutes, weeklySchedule: w.weeklySchedule || w.weekly_schedule || "", repeatType: w.repeatType || w.repeat_type || "", repeatConfig: w.repeatConfig || w.repeat_config || "" })),
+        tasks: (p.tasks || []).map(t => ({ taskId: t.taskId || "", title: t.title || "", completed: t.completed || false, estimatedMinutes: t.estimatedMinutes, taskCategory: t.taskCategory || t.task_category || "", repeatType: t.repeatType || t.repeat_type || "", repeatConfig: t.repeatConfig || t.repeat_config || "" })),
       }))
       versionHistory.value = d.versionHistory || [{ version: d.version || "v1.0", updated_at: d.updatedAt || "", description: "当前版本" }]
     }
@@ -218,9 +288,28 @@ async function handleAddTask(si) {
   if(!newTaskTitle.value.trim()) return
   const stage = stages.value[si]; if(!stage?.phaseId) return
   const planId = await getPlanId(); if(!planId) return
-  const res = await planningApi.createTask({phaseId:stage.phaseId,planId,title:newTaskTitle.value.trim(),taskCategory:newTaskCategory.value})
+  // v2.4: 构建重复周期配置
+  let repeatType = null
+  let repeatConfig = null
+  if (newTaskCategory.value === 'daily_recurring' || newTaskCategory.value === 'weekly') {
+    repeatType = newRepeatType.value
+    if (repeatType === 'interval') {
+      repeatConfig = JSON.stringify({ interval_days: parseInt(newRepeatIntervalDays.value) || 3 })
+    } else if (repeatType === 'monthly') {
+      repeatConfig = JSON.stringify({ month_day: parseInt(newRepeatMonthDay.value) || 1 })
+    }
+  }
+  const res = await planningApi.createTask({
+    phaseId: stage.phaseId,
+    planId,
+    title: newTaskTitle.value.trim(),
+    taskCategory: newTaskCategory.value,
+    repeatType,
+    repeatConfig,
+  })
   if (res.data?.task_id) newItemIds.value = new Set([...newItemIds.value, res.data.task_id])
-  showNewTaskFor.value=null; newTaskTitle.value=""; newTaskCategory.value="daily_recurring"; await loadPlan()
+  showNewTaskFor.value=null; newTaskTitle.value=""; newTaskCategory.value="daily_recurring"; newRepeatType.value="daily"
+  await loadPlan()
 }
 
 async function handleDeleteTask(tid) { if(!confirm("确定删除？")) return; await planningApi.deleteTask(tid); await loadPlan() }

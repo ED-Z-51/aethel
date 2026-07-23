@@ -28,4 +28,10 @@ public class UpdateTaskRequest {
     private Integer estimatedMinutes;
 
     private Boolean completed;
+
+    /** 重复周期类型（v2.4）：daily/weekly/interval/odd_day/even_day/weekday/weekend/monthly/custom */
+    private String repeatType;
+
+    /** 重复周期配置（v2.4，JSON 格式） */
+    private String repeatConfig;
 }
