@@ -8,14 +8,12 @@ import com.aethel.mapper.PlanTaskMapper;
 import com.aethel.mapper.TaskCompletionMapper;
 import com.aethel.mapper.TodoMapper;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -24,7 +22,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-@Slf4j
 @Service
 @RequiredArgsConstructor
 public class TodoService {
@@ -42,30 +39,6 @@ public class TodoService {
                                       Integer estimatedMinutes, LocalDate startDate) {
         String userId = getCurrentUserId();
 
-        // 日重置时间修正：如果 due_date 等于实际今天且当前时间在重置时间之前，
-        // 则将 due_date 调整为用户的逻辑今天（即实际今天 - 1）
-        LocalDate adjustedDueDate = dueDate;
-        if (dueDate != null) {
-            LocalTime resetTime = userDateService.getResetTime(userId);
-            LocalTime now = LocalTime.now();
-            LocalDate wallClockToday = LocalDate.now();
-            if (now.isBefore(resetTime) && dueDate.equals(wallClockToday)) {
-                adjustedDueDate = userDateService.getToday(userId);
-                log.debug("调整todo due_date: {} → {} (重置时间={}, 用户={})",
-                        dueDate, adjustedDueDate, resetTime, userId);
-            }
-        }
-        // startDate 同理调整
-        LocalDate adjustedStartDate = startDate;
-        if (startDate != null) {
-            LocalTime resetTime = userDateService.getResetTime(userId);
-            LocalTime now = LocalTime.now();
-            LocalDate wallClockToday = LocalDate.now();
-            if (now.isBefore(resetTime) && startDate.equals(wallClockToday)) {
-                adjustedStartDate = userDateService.getToday(userId);
-            }
-        }
-
         Todo todo = new Todo();
         todo.setUserId(userId);
         todo.setTitle(title);
@@ -74,8 +47,8 @@ public class TodoService {
         todo.setSource(source != null ? source : "manual");
         todo.setPlanTaskId(planTaskId);
         todo.setStatus("pending");
-        todo.setDueDate(adjustedDueDate);
-        todo.setStartDate(adjustedStartDate);
+        todo.setDueDate(dueDate);
+        todo.setStartDate(startDate);
         todo.setEstimatedMinutes(estimatedMinutes != null ? estimatedMinutes : 0);
         todo.setCreatedAt(LocalDateTime.now());
         todoMapper.insert(todo);
@@ -101,10 +74,11 @@ public class TodoService {
             List<TaskAggregationService.TaskItem> combined = new ArrayList<>(
                     taskAggregationService.getDailySnapshot(userId, filterDate).getItems());
 
-            // 如果在重置时段内（逻辑今天 ≠ 实际今天），也要包含实际今天的任务
-            // 因为用户创建任务时 due_date 存的是实际今天的日期
+            // 仅在查看逻辑今天且逻辑今天 ≠ 实际今天时，才合并实际今天的任务
+            // 避免手动创建的未来日期任务混入逻辑今天的视图
+            LocalDate logicalToday = userDateService.getToday(userId);
             LocalDate wallClockToday = LocalDate.now();
-            if (!filterDate.equals(wallClockToday)) {
+            if (filterDate.equals(logicalToday) && !logicalToday.equals(wallClockToday)) {
                 List<TaskAggregationService.TaskItem> wallClockItems =
                         taskAggregationService.getDailySnapshot(userId, wallClockToday).getItems();
                 // 去重合并
@@ -212,14 +186,6 @@ public class TodoService {
             todo.setTitle(title);
         }
         if (dueDate != null) {
-            // 日重置时间修正：同 createTodo 逻辑
-            String userId = getCurrentUserId();
-            LocalTime resetTime = userDateService.getResetTime(userId);
-            LocalTime now = LocalTime.now();
-            LocalDate wallClockToday = LocalDate.now();
-            if (now.isBefore(resetTime) && dueDate.equals(wallClockToday)) {
-                dueDate = userDateService.getToday(userId);
-            }
             todo.setDueDate(dueDate);
         }
         if (estimatedMinutes != null) {
