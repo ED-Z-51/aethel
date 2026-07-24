@@ -74,19 +74,22 @@ public class TodoService {
             List<TaskAggregationService.TaskItem> combined = new ArrayList<>(
                     taskAggregationService.getDailySnapshot(userId, filterDate).getItems());
 
-            // 仅在查看逻辑今天且逻辑今天 ≠ 实际今天时，才合并实际今天的任务
-            // 避免手动创建的未来日期任务混入逻辑今天的视图
+            // 仅在查看逻辑今天且逻辑今天 ≠ 实际今天时，才合并实际今天的手动任务
+            // 原因：重置时段内用户创建的手动任务 due_date 存的是实际今天的日期，
+            // 需要合并到逻辑今天的视图中；但规划任务（daily_recurring/weekly）已按
+            // 重复周期正确匹配，不能合并（否则会混入逻辑今天不该出现的任务）
             LocalDate logicalToday = userDateService.getToday(userId);
             LocalDate wallClockToday = LocalDate.now();
             if (filterDate.equals(logicalToday) && !logicalToday.equals(wallClockToday)) {
                 List<TaskAggregationService.TaskItem> wallClockItems =
                         taskAggregationService.getDailySnapshot(userId, wallClockToday).getItems();
-                // 去重合并
+                // 去重合并（仅合并手动任务）
                 Set<String> existingKeys = new java.util.HashSet<>();
                 for (TaskAggregationService.TaskItem item : combined) {
                     existingKeys.add(item.getId());
                 }
                 for (TaskAggregationService.TaskItem item : wallClockItems) {
+                    if (!"manual".equals(item.getSource())) continue; // 只合并手动任务
                     if (!existingKeys.contains(item.getId())) {
                         combined.add(item);
                         existingKeys.add(item.getId());
