@@ -155,10 +155,11 @@ async function loadSettings() {
     // 加载用户画像中的日重置时间
     const profileRes = await memoryApi.getProfile()
     if (profileRes.code === 200 && profileRes.data) {
-      const rt = profileRes.data.daily_reset_time
+      // getProfile 已通过 snakeToCamel 转换，字段名为 dailyResetTime
+      const rt = profileRes.data.dailyResetTime || profileRes.data.daily_reset_time
       if (rt) {
         // 后端返回 "04:00:00"，time input 需要 "04:00"（去掉 :00 秒部分）
-        dailyResetTime.value = rt.length > 5 ? rt.substring(0, 5) : rt
+        dailyResetTime.value = typeof rt === 'string' && rt.length > 5 ? rt.substring(0, 5) : String(rt)
       }
     }
   } catch { /* ignore */ }
