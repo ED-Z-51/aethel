@@ -28,15 +28,19 @@
  */
 package com.aethel.service;
 
+import com.aethel.entity.DailyReport;
 import com.aethel.entity.Plan;
 import com.aethel.entity.PlanPhase;
 import com.aethel.entity.PlanTask;
 import com.aethel.entity.TaskCompletion;
+import com.aethel.mapper.DailyReportMapper;
 import com.aethel.mapper.PlanMapper;
 import com.aethel.mapper.PlanPhaseMapper;
 import com.aethel.mapper.PlanTaskMapper;
 import com.aethel.mapper.PomodoroRecordMapper;
 import com.aethel.mapper.TaskCompletionMapper;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -64,6 +68,8 @@ public class DashboardService {
     private final TaskCompletionMapper taskCompletionMapper;
     private final TaskAggregationService taskAggregationService;
     private final UserDateService userDateService;
+    private final DailyReportMapper dailyReportMapper;
+    private final ObjectMapper objectMapper = new ObjectMapper();
 
     public Map<String, Object> getMetrics() {
         String userId = getCurrentUserId();
@@ -239,14 +245,27 @@ public class DashboardService {
         List<Map<String, Object>> result = new ArrayList<>();
         try {
             Set<LocalDate> activeDates = getExecutionDates(userId, start, today);
-            for (TaskAggregationService.DailyTaskSnapshot snapshot :
-                    taskAggregationService.getDailySnapshots(userId, start, today)) {
+            // 批量查询日期范围内的日报，用于过去日期的固定完成率
+            Map<LocalDate, Double> reportRates = getDailyReportRates(userId, start, today);
+
+            for (LocalDate date = start; !date.isAfter(today); date = date.plusDays(1)) {
                 Map<String, Object> item = new LinkedHashMap<>();
-                item.put("date", snapshot.getDate().toString());
-                boolean hasData = activeDates.contains(snapshot.getDate());
+                item.put("date", date.toString());
+                boolean hasData = activeDates.contains(date);
                 item.put("has_data", hasData);
+
                 if (hasData) {
-                    item.put("rate", Math.round(snapshot.getCompletionRate() * 100.0) / 100.0);
+                    double rate;
+                    if (date.isBefore(today) && reportRates.containsKey(date)) {
+                        // 过去日期且有日报：使用日报保存的快照完成率（固定）
+                        rate = reportRates.get(date);
+                    } else {
+                        // 今天或没有日报的过去日期：使用实时聚合
+                        TaskAggregationService.DailyTaskSnapshot snapshot =
+                                taskAggregationService.getDailySnapshot(userId, date);
+                        rate = snapshot.getCompletionRate();
+                    }
+                    item.put("rate", Math.round(rate * 100.0) / 100.0);
                 }
                 result.add(item);
             }
@@ -254,6 +273,41 @@ public class DashboardService {
             log.warn("获取效率日历失败: {}", e.getMessage());
         }
         return result;
+    }
+
+    /**
+     * 从 daily_reports 表中读取过去日期的完成率快照。
+     * 日报 finalize 时保存的 content.json_data.completion_rate 是时间加权完成率，
+     * 以此作为效率日历过去日期的固定值，不受后续任务调整影响。
+     */
+    private Map<LocalDate, Double> getDailyReportRates(String userId, LocalDate start, LocalDate today) {
+        Map<LocalDate, Double> rates = new LinkedHashMap<>();
+        try {
+            List<DailyReport> reports = dailyReportMapper.findRecentByUserId(userId, 90);
+            for (DailyReport report : reports) {
+                if (report.getReportDate() == null || report.getContent() == null) continue;
+                // 只取今天之前的日报
+                if (!report.getReportDate().isBefore(today)) continue;
+                // 只取 final 状态的日报
+                if (!"final".equals(report.getStatus())) continue;
+                // 解析 content 中的 json_data.completion_rate
+                try {
+                    JsonNode root = objectMapper.readTree(report.getContent());
+                    JsonNode jsonData = root.get("json_data");
+                    if (jsonData != null && jsonData.has("completion_rate")) {
+                        double rate = jsonData.get("completion_rate").asDouble();
+                        if (rate >= 0 && rate <= 1.0) {
+                            rates.put(report.getReportDate(), rate);
+                        }
+                    }
+                } catch (Exception ignored) {
+                    // 单条日报解析失败不影响其他日期
+                }
+            }
+        } catch (Exception e) {
+            log.warn("读取日报完成率快照失败: {}", e.getMessage());
+        }
+        return rates;
     }
 
 
