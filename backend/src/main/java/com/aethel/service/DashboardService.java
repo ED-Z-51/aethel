@@ -55,6 +55,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @Slf4j
 @Service
@@ -280,6 +282,10 @@ public class DashboardService {
      * 日报 finalize 时保存的 content.json_data.completion_rate 是时间加权完成率，
      * 以此作为效率日历过去日期的固定值，不受后续任务调整影响。
      */
+    // 匹配 reply 中 "时间加权完成率：62.9%" 或 "完成率：62.9%" 或 "总完成率50%"
+    private static final Pattern COMPLETION_RATE_PATTERN =
+            Pattern.compile("(?:时间加权)?完成率[：:]?\\s*(\\d+\\.?\\d*)\\s*%");
+
     private Map<LocalDate, Double> getDailyReportRates(String userId, LocalDate start, LocalDate today) {
         Map<LocalDate, Double> rates = new LinkedHashMap<>();
         try {
@@ -290,24 +296,47 @@ public class DashboardService {
                 if (!report.getReportDate().isBefore(today)) continue;
                 // 只取 final 状态的日报
                 if (!"final".equals(report.getStatus())) continue;
-                // 解析 content 中的 json_data.completion_rate
-                try {
-                    JsonNode root = objectMapper.readTree(report.getContent());
-                    JsonNode jsonData = root.get("json_data");
-                    if (jsonData != null && jsonData.has("completion_rate")) {
-                        double rate = jsonData.get("completion_rate").asDouble();
-                        if (rate >= 0 && rate <= 1.0) {
-                            rates.put(report.getReportDate(), rate);
-                        }
-                    }
-                } catch (Exception ignored) {
-                    // 单条日报解析失败不影响其他日期
+                Double rate = extractCompletionRate(report.getContent());
+                if (rate != null) {
+                    rates.put(report.getReportDate(), rate);
                 }
             }
         } catch (Exception e) {
             log.warn("读取日报完成率快照失败: {}", e.getMessage());
         }
         return rates;
+    }
+
+    /**
+     * 从日报 content JSON 中提取完成率（0-1 范围）。
+     * 优先从 json_data.completion_rate 读取，其次从 reply 文本中正则解析。
+     */
+    private Double extractCompletionRate(String content) {
+        try {
+            JsonNode root = objectMapper.readTree(content);
+            JsonNode jsonData = root.get("json_data");
+            // 优先：json_data.completion_rate（可能是百分比如 50 或小数如 0.5）
+            if (jsonData != null && jsonData.has("completion_rate")) {
+                double rate = jsonData.get("completion_rate").asDouble();
+                if (rate >= 0 && rate <= 100) {
+                    return rate > 1.0 ? rate / 100.0 : rate;
+                }
+            }
+            // 次优：从 reply 文本中正则提取
+            JsonNode replyNode = root.get("reply");
+            if (replyNode != null && !replyNode.asText().isBlank()) {
+                Matcher matcher = COMPLETION_RATE_PATTERN.matcher(replyNode.asText());
+                if (matcher.find()) {
+                    double rate = Double.parseDouble(matcher.group(1));
+                    if (rate >= 0 && rate <= 100) {
+                        return rate / 100.0;
+                    }
+                }
+            }
+        } catch (Exception ignored) {
+            // 单条解析失败不影响其他
+        }
+        return null;
     }
 
 
