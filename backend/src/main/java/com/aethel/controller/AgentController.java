@@ -36,6 +36,7 @@ import com.aethel.service.LLMService;
 import com.aethel.service.MemoryService;
 import com.aethel.service.PlanningService;
 import com.aethel.service.InfoPackageUpdateService;
+import com.aethel.service.TaskAggregationService;
 import com.aethel.service.UserDateService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.swagger.v3.oas.annotations.Operation;
@@ -72,6 +73,7 @@ public class AgentController {
     private final MemoryService memoryService;
     private final PlanningService planningService;
     private final InfoPackageUpdateService infoPackageUpdateService;
+    private final TaskAggregationService taskAggregationService;
     private final ObjectMapper objectMapper;
     private final UserDateService userDateService;
 
@@ -673,7 +675,18 @@ public class AgentController {
                 conversationId = (String) request.getOrDefault("conversationId", "");
             }
 
-            // ⑧ 保存日报到 daily_reports 表（如已有当日记录则覆盖更新）
+            // ⑧ 计算当日完成率，写入 json_data 供效率日历使用
+            // 使用 TaskAggregationService 的实时时间加权完成率，和日报口径一致
+            try {
+                TaskAggregationService.DailyTaskSnapshot snapshot = taskAggregationService.getDailySnapshot(userId, today);
+                double completionRate = Math.round(snapshot.getCompletionRate() * 100.0) / 100.0;
+                // 转成百分比（如 0.654 → 65.4），与历史 json_data 中 completion_rate 的格式一致
+                jsonData.put("completion_rate", (int) Math.round(completionRate * 100));
+            } catch (Exception e) {
+                log.warn("计算日报完成率失败，不影响保存: {}", e.getMessage());
+            }
+
+            // ⑨ 保存日报到 daily_reports 表（如已有当日记录则覆盖更新）
             String contentJson = objectMapper.writeValueAsString(Map.of(
                     "reply", reply,
                     "json_data", jsonData
