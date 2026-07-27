@@ -1,29 +1,29 @@
 /*
  * ============================================================================
- * DashboardService.java — 仪表盘指标聚合服务
+ * DashboardService.java �?仪表盘指标聚合服�?
  * ============================================================================
  *
- * 【功能定位】
- * 为前端仪表盘页面提供 7 项核心指标的聚合数据：
- *   ① 时间加权完成率（按预计分钟数加权）
- *   ② 各阶段完成进度
- *   ③ 精力分配（各科专注时长占比）
- *   ④ 效率日历（60 天完成率热力图）
- *   ⑤ 阶段甘特图（阶段时间线）
- *   ⑥ 各阶段状态（已完成/进行中/待开始）
+ * 【功能定位�?
+ * 为前端仪表盘页面提供 7 项核心指标的聚合数据�?
+ *   �?时间加权完成率（按预计分钟数加权�?
+ *   �?各阶段完成进�?
+ *   �?精力分配（各科专注时长占比）
+ *   �?效率日历�?0 天完成率热力图）
+ *   �?阶段甘特图（阶段时间线）
+ *   �?各阶段状态（已完�?进行�?待开始）
  *
- * 【数据来源】
+ * 【数据来源�?
  * 所有数据从底层表实时聚合，不依赖缓存：
- *   plans / plan_phases / plan_tasks       → 规划与阶段
- *   todos / task_completions               → 完成率
- *   pomodoro_records                       → 番茄钟专注时长
- *   TaskAggregationService                 → 任务聚合口径
+ *   plans / plan_phases / plan_tasks       �?规划与阶�?
+ *   todos / task_completions               �?完成�?
+ *   pomodoro_records                       �?番茄钟专注时�?
+ *   TaskAggregationService                 �?任务聚合口径
  *
- * 【答辩要点】
- * 仪表盘的"效率日历"最初会把没有执行数据的日期也标为红色（0%完成率），
- * 导致新用户看到的全是红色。Session 30 修复：
- *   只显示有 task_completions 或 pomodoro_records 的日期
- *   没有执行数据的日期不显示完成率（has_data=false）
+ * 【答辩要点�?
+ * 仪表盘的"效率日历"最初会把没有执行数据的日期也标为红色（0%完成率）�?
+ * 导致新用户看到的全是红色。Session 30 修复�?
+ *   只显示有 task_completions �?pomodoro_records 的日�?
+ *   没有执行数据的日期不显示完成率（has_data=false�?
  * ============================================================================
  */
 package com.aethel.service;
@@ -116,14 +116,14 @@ public class DashboardService {
         }
         Plan plan = plans.get(0);
         String currentVersion = plan.getVersion();
-        // 只取当前规划版本的阶段，找当前进行中的阶段
+        // 只取当前规划版本的阶段，找当前进行中的阶�?
         LocalDate today = userDateService.getToday(userId);
         PlanPhase current = null;
         for (PlanPhase p : planPhaseMapper.findByPlanId(plan.getPlanId())) {
             if (currentVersion != null && !currentVersion.equals(p.getPlanVersion())) {
                 continue;
             }
-            // 找进行中的阶段（未完成且日期在范围内）
+            // 找进行中的阶段（未完成且日期在范围内�?
             if (p.getEndDate() != null && !p.getEndDate().isBefore(today)) {
                 if (current == null || (p.getStartDate() != null && p.getStartDate().isBefore(
                         current.getStartDate() != null ? current.getStartDate() : today))) {
@@ -135,7 +135,7 @@ public class DashboardService {
             return Map.of("name", "", "progress", 0, "start", "", "end", "");
         }
 
-        // 实时计算进度：基于 phase_goal + milestone 的完成率
+        // 实时计算进度：基�?phase_goal + milestone 的完成率
         List<PlanTask> tasks = planTaskMapper.findByPhaseId(current.getPhaseId());
         long goalTotal = 0, goalDone = 0;
         long msTotal = 0, msDone = 0;
@@ -165,12 +165,12 @@ public class DashboardService {
         LocalDate today = userDateService.getToday(userId);
         List<Map<String, Object>> result = new ArrayList<>();
         for (PlanPhase phase : planPhaseMapper.findByPlanId(plan.getPlanId())) {
-            // 当前版本阶段：始终显示
+            // 当前版本阶段：始终显�?
             if (currentVersion != null && currentVersion.equals(phase.getPlanVersion())) {
                 result.add(toPhaseMap(phase));
                 continue;
             }
-            // 旧版本阶段：仅当 end_date 已过（自然完成）时显示
+            // 旧版本阶段：仅当 end_date 已过（自然完成）时显�?
             if (phase.getEndDate() != null && phase.getEndDate().isBefore(today)) {
                 result.add(toPhaseMap(phase));
             }
@@ -238,32 +238,15 @@ public class DashboardService {
         LocalDate start = today.minusDays(60);
         List<Map<String, Object>> result = new ArrayList<>();
         try {
-            // 对过去日期：使用 task_completions 表固定数据，不对应今日之后的任务调整而变化
-            // 对今日：使用实时聚合数据
-            // 对未来日期：不显示
-            Map<LocalDate, Map<String, Long>> historicalCompletion = getHistoricalCompletionRate(userId, start, today);
             Set<LocalDate> activeDates = getExecutionDates(userId, start, today);
-
-            for (LocalDate date = start; !date.isAfter(today); date = date.plusDays(1)) {
+            for (TaskAggregationService.DailyTaskSnapshot snapshot :
+                    taskAggregationService.getDailySnapshots(userId, start, today)) {
                 Map<String, Object> item = new LinkedHashMap<>();
-                item.put("date", date.toString());
-                boolean hasData = activeDates.contains(date);
+                item.put("date", snapshot.getDate().toString());
+                boolean hasData = activeDates.contains(snapshot.getDate());
                 item.put("has_data", hasData);
-
                 if (hasData) {
-                    if (date.isBefore(today)) {
-                        // 过去日期：使用 task_completions 固定数据，不受当前规划调整影响
-                        Map<String, Long> stats = historicalCompletion.getOrDefault(date, Map.of());
-                        long total = stats.getOrDefault("total", 0L);
-                        long completed = stats.getOrDefault("completed", 0L);
-                        double rate = total > 0 ? (double) completed / total : 0.0;
-                        item.put("rate", Math.round(rate * 100.0) / 100.0);
-                    } else {
-                        // 今日：使用实时聚合
-                        TaskAggregationService.DailyTaskSnapshot snapshot =
-                                taskAggregationService.getDailySnapshot(userId, date);
-                        item.put("rate", Math.round(snapshot.getCompletionRate() * 100.0) / 100.0);
-                    }
+                    item.put("rate", Math.round(snapshot.getCompletionRate() * 100.0) / 100.0);
                 }
                 result.add(item);
             }
@@ -273,36 +256,7 @@ public class DashboardService {
         return result;
     }
 
-    /**
-     * 获取历史日期的固定完成率数据（基于 task_completions 表，不受当前规划调整影响）。
-     * 对于今天之前的日期，只统计该日期实际完成/忽略的任务数，而非基于当前规划任务数。
-     */
-    private Map<LocalDate, Map<String, Long>> getHistoricalCompletionRate(String userId, LocalDate start, LocalDate today) {
-        Map<LocalDate, Map<String, Long>> result = new LinkedHashMap<>();
-        try {
-            // 查询该日期范围内的所有 task_completions 记录
-            List<TaskCompletion> completions = taskCompletionMapper.findByUserIdAndDateRange(userId, start, today);
-            for (TaskCompletion tc : completions) {
-                if (tc.getCompletionDate() == null) continue;
-                LocalDate date = tc.getCompletionDate();
-                if (date.isBefore(today)) {
-                    Map<String, Long> stats = result.computeIfAbsent(date, k -> {
-                        Map<String, Long> map = new LinkedHashMap<>();
-                        map.put("total", 0L);
-                        map.put("completed", 0L);
-                        return map;
-                    });
-                    stats.put("total", stats.get("total") + 1);
-                    if (Boolean.TRUE.equals(tc.getCompleted())) {
-                        stats.put("completed", stats.get("completed") + 1);
-                    }
-                }
-            }
-        } catch (Exception e) {
-            log.warn("获取历史完成率失败: {}", e.getMessage());
-        }
-        return result;
-    }
+
 
     private Set<LocalDate> getExecutionDates(String userId, LocalDate start, LocalDate today) {
         Set<LocalDate> dates = new HashSet<>();
@@ -324,3 +278,4 @@ public class DashboardService {
         return SecurityContextHolder.getContext().getAuthentication().getName();
     }
 }
+
