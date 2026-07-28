@@ -282,11 +282,9 @@ public class DashboardService {
      * 日报 finalize 时保存的 content.json_data.completion_rate 是时间加权完成率，
      * 以此作为效率日历过去日期的固定值，不受后续任务调整影响。
      */
-    // 优先匹配 "时间加权完成率：62.9%" "时间加权完成率 | 62.9%" "时间加权完成率** | | | **62.9%**"
-    private static final Pattern TIME_WEIGHTED_RATE_PATTERN =
-            Pattern.compile("时间加权完成率[^0-9]*(\\d+\\.?\\d*)\\s*%");
-    // 兜底匹配 "完成率：50.8%" 或 "完成率 | 50.8%"（取最后一个匹配，即总完成率而非单个任务）
-    private static final Pattern GENERIC_RATE_PATTERN =
+    // 匹配 "完成率：35.4%" "修正后总完成率：45.4%" "完成率 | 62.9%" "完成率** | | | **62.9%**"
+    // 取最后一个匹配（最后出现的通常是总完成率，而非单个任务）
+    private static final Pattern COMPLETION_RATE_PATTERN =
             Pattern.compile("完成率[^0-9]*(\\d+\\.?\\d*)\\s*%");
 
     private Map<LocalDate, Double> getDailyReportRates(String userId, LocalDate start, LocalDate today) {
@@ -312,42 +310,33 @@ public class DashboardService {
 
     /**
      * 从日报 content JSON 中提取完成率（0-1 范围）。
-     * 优先：json_data.completion_rate（结构化数据，100%精确）
-     * 次优：reply 文本中匹配"时间加权完成率"（精确到总完成率）
-     * 兜底：reply 文本中取最后一个"完成率X%"（排除单个任务的完成率）
+     * 优先：json_data.completion_rate（>0 才视为有效，结构化数据）
+     * 兜底：reply 文本中取最后一个"完成率X%"（最后出现的通常是总完成率）
      */
     private Double extractCompletionRate(String content) {
         try {
             JsonNode root = objectMapper.readTree(content);
             JsonNode jsonData = root.get("json_data");
-            // 优先：json_data.completion_rate（可能是百分比如 50 或小数如 0.5）
+
+            // 优先：json_data.completion_rate（>0 才视为有效，0 可能是错误默认值）
             if (jsonData != null && jsonData.has("completion_rate")) {
                 double rate = jsonData.get("completion_rate").asDouble();
-                if (rate >= 0 && rate <= 100) {
+                if (rate > 0 && rate <= 100) {
                     return rate > 1.0 ? rate / 100.0 : rate;
                 }
             }
-            // 从 reply 文本中正则提取
+
+            // 兜底：从 reply 文本中取最后一个"完成率X%"
+            // 最后出现的通常是总完成率（如"修正后总完成率：45.4%"），
+            // 而非单个任务的完成率（如"完成率 100%"）
             JsonNode replyNode = root.get("reply");
             if (replyNode != null && !replyNode.asText().isBlank()) {
-                String reply = replyNode.asText();
-
-                // 次优：先匹配"时间加权完成率"（精确到总完成率，排除单个任务）
-                Matcher twMatcher = TIME_WEIGHTED_RATE_PATTERN.matcher(reply);
-                if (twMatcher.find()) {
-                    double rate = Double.parseDouble(twMatcher.group(1));
-                    if (rate >= 0 && rate <= 100) {
-                        return rate / 100.0;
-                    }
-                }
-
-                // 兜底：取最后一个"完成率X%"（排除表头，排除单个任务，只取最后一个即总完成率）
-                Matcher genMatcher = GENERIC_RATE_PATTERN.matcher(reply);
+                Matcher matcher = COMPLETION_RATE_PATTERN.matcher(replyNode.asText());
                 double lastRate = -1;
-                while (genMatcher.find()) {
-                    lastRate = Double.parseDouble(genMatcher.group(1));
+                while (matcher.find()) {
+                    lastRate = Double.parseDouble(matcher.group(1));
                 }
-                if (lastRate >= 0 && lastRate <= 100) {
+                if (lastRate > 0 && lastRate <= 100) {
                     return lastRate / 100.0;
                 }
             }
