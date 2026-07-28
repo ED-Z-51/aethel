@@ -7,6 +7,7 @@ import com.aethel.entity.Timer;
 import com.aethel.mapper.PomodoroRecordMapper;
 import com.aethel.mapper.TimerMapper;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,6 +34,7 @@ import java.util.Map;
  * @author 人员B
  * @since 2026-06-04
  */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class TimerService {
@@ -246,7 +248,18 @@ public class TimerService {
     public ApiResponse<?> getCurrentTimer() {
         String userId = getCurrentUserId();
 
-        // 先清理超时的
+        // 先自动完成所有超时的番茄钟（确保 pomodoro_records 有记录）
+        // 解决浏览器息屏/切换应用导致前端无法调用 complete 接口的问题
+        List<Timer> expiredTimers = timerMapper.findExpiredTimers(userId);
+        for (Timer expired : expiredTimers) {
+            try {
+                completeTimer(expired.getTimerId());
+            } catch (Exception e) {
+                log.warn("自动完成过期番茄钟失败 timerId={}: {}", expired.getTimerId(), e.getMessage());
+            }
+        }
+
+        // 再清理超时的（兜底，防止有遗漏）
         timerMapper.expireOvertimeTimers(userId);
 
         Timer timer = timerMapper.findActiveByUserId(userId);

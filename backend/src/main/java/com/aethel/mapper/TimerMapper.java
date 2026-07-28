@@ -2,6 +2,8 @@ package com.aethel.mapper;
 
 import com.aethel.entity.Timer;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import java.util.List;
+import java.util.List;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
@@ -35,4 +37,11 @@ public interface TimerMapper extends BaseMapper<Timer> {
      */
     @Update("UPDATE timers SET status = 'completed', elapsed_seconds = duration_minutes * 60 WHERE user_id = #{userId} AND status = 'running' AND end_time < NOW()")
     void expireOvertimeTimers(String userId);
+
+    /**
+     * 查找所有超时的 running 番茄钟（在自动完成前先找出它们，确保 pomodoro_records 有记录）。
+     * 用于解决浏览器息屏/切换应用导致前端无法调用 complete 接口的问题。
+     */
+    @Select("SELECT * FROM timers WHERE user_id = #{userId} AND status = 'running' AND end_time < NOW()")
+    List<Timer> findExpiredTimers(String userId);
 }
